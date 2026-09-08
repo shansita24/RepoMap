@@ -1,0 +1,274 @@
+"""Language-neutral graphs built from the IR: imports, dependencies, calls, cycles.
+
+Resolution is conservative. An import edge or a call edge is only recorded when
+a concrete repo file / symbol is identified. Everything else is reported with an
+honest status (``external`` / ``unresolved`` / ``ambiguous``) — never guessed.
+"""
+from __future__ import annotations
+
+import posixpath
+import sys
+from collections import defaultdict
+from typing import Any
+
+from .model import FileAnalysis
+
+_LANG_EXT = {
+    "python": (".py",), "javascript": (".js", ".jsx", ".mjs", ".cjs"),
+    "typescript": (".ts", ".tsx", ".mts", ".cts", ".d.ts"),
+    "java": (".java",), "go": (".go",), "rust": (".rs",),
+    "c": (".c", ".h"), "cpp": (".cpp", ".cc", ".cxx", ".hpp", ".hh", ".h"),
+    "csharp": (".cs",), "php": (".php",),
+}
+
+
+def build(files: list[FileAnalysis], *, mermaid_limit: int = 60) -> dict[str, Any]:
+    by_path = {fa.path: fa for fa in files}
+    paths = set(by_path)
+
+    _resolve_imports(files, paths)
+    import_edges = _import_edges(files)
+    _resolve_calls(files)
+    call_edges = _call_edges(files)
+
+    cycles = _cycles(import_edges)
+    fan_in: dict[str, int] = defaultdict(int)
+    for _src, dsts in import_edges.items():
+        for d in dsts:
+            fan_in[d] += 1
+
+    return {
+        "import_edges": {k: sorted(v) for k, v in import_edges.items() if v},
+        "call_edges": call_edges,
+        "cycles": cycles,
+        "most_depended_on": sorted(fan_in.items(), key=lambda kv: (-kv[1], kv[0]))[:20],
+        "fan_out": {k: len(v) for k, v in import_edges.items() if v},
+        "mermaid_import": _mermaid(import_edges, mermaid_limit),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Imports
+# ---------------------------------------------------------------------------
+
+def _module_index(paths: set[str]) -> dict[str, set[str]]:
+    """Map a bunch of lookup keys -> the repo files they could denote."""
+    idx: dict[str, set[str]] = defaultdict(set)
+    for p in paths:
+        stem = posixpath.splitext(p)[0]
+        parts = stem.split("/")
+        # python dotted module
+        idx[".".join(parts)].add(p)
+        if parts[-1] == "index" or parts[-1] == "__init__":
+            idx[".".join(parts[:-1])].add(p)
+            idx["/".join(parts[:-1])].add(p)
+        # progressively shorter path suffixes: "a/b/c", "b/c", "c"
+        for i in range(len(parts)):
+            idx["/".join(parts[i:])].add(p)
+        idx[parts[-1]].add(p)
+    return idx
+
+
+def _resolve_imports(files: list[FileAnalysis], paths: set[str]) -> None:
+    idx = _module_index(paths)
+
+    for fa in files:
+        here = posixpath.dirname(fa.path)
+        for imp in fa.imports:
+            mod = imp.module or ""
+            target = _resolve_one(mod, imp.names, here, idx, paths, fa.language)
+            if target:
+                imp.resolved_file = target
+                imp.kind = "internal"
+            elif imp.kind not in ("stdlib", "internal"):
+                imp.kind = "external"
+
+
+def _resolve_one(mod: str, names: list[str], here: str, idx: dict[str, set[str]],
+                 paths: set[str], language: str | None) -> str | None:
+    if not mod:
+        return None
+    exts = _LANG_EXT.get(language or "", ())
+
+    # relative imports: ./  ../  or python-style leading dots
+    if mod.startswith((".", "./", "../")):
+        if language == "python":
+            up = len(mod) - len(mod.lstrip("."))
+            base = here
+            for _ in range(max(up - 1, 0)):
+                base = posixpath.dirname(base)
+            tail = mod[up:].replace(".", "/")
+            cand_base = posixpath.normpath(posixpath.join(base, tail)) if tail else base
+            cands = [f"{cand_base}.py", f"{cand_base}/__init__.py"]
+            for n in names:
+                cands += [f"{cand_base}/{n}.py", f"{cand_base}/{n}/__init__.py"]
+            return next((c for c in cands if c in paths), None)
+        cand = posixpath.normpath(posixpath.join(here, mod))
+        for c in (cand, *(f"{cand}{e}" for e in exts),
+                  *(f"{cand}/index{e}" for e in exts)):
+            if c in paths:
+                return c
+        return None
+
+    # absolute: try most-specific keys first (module + imported name),
+    # then the bare module, then path-suffixes, then the trailing type name.
+    keys: list[str] = []
+    for n in names:
+        keys += [f"{mod}.{n}", f"{mod}/{n}"]
+    keys += [mod, mod.replace(".", "/"), mod.replace("::", "/")]
+    if "/" in mod:
+        segs = mod.split("/")
+        keys += ["/".join(segs[i:]) for i in range(len(segs))]
+    keys.append(mod.replace("::", ".").split(".")[-1])
+    for k in keys:
+        hits = idx.get(k)
+        if hits and len(hits) == 1:
+            return next(iter(hits))
+    return None
+
+
+def _import_edges(files: list[FileAnalysis]) -> dict[str, set[str]]:
+    edges: dict[str, set[str]] = {fa.path: set() for fa in files}
+    for fa in files:
+        for imp in fa.imports:
+            if imp.resolved_file and imp.resolved_file != fa.path:
+                edges[fa.path].add(imp.resolved_file)
+    return edges
+
+
+# ---------------------------------------------------------------------------
+# Calls
+# ---------------------------------------------------------------------------
+
+def _resolve_calls(files: list[FileAnalysis]) -> None:
+    # Resolution is scoped per language — a call is never linked to a symbol in
+    # another language (cross-language calls are only surfaced via endpoints).
+    by_qual: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)   # lang -> qual -> (file,_)
+    by_name: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
+    ext_prefixes: dict[str, set[str]] = defaultdict(set)
+
+    for fa in files:
+        for s in fa.symbols:
+            if s.kind in ("function", "method", "constructor"):
+                by_qual[s.language][s.qualified_name] = (s.file, s.language)
+                by_name[s.language][s.name].append((s.qualified_name, s.file))
+        for imp in fa.imports:
+            if imp.kind in ("external", "stdlib"):
+                ext_prefixes[fa.language or ""].add(
+                    imp.module.split("/")[0].split(".")[0].split("::")[0])
+                ext_prefixes[fa.language or ""].update(imp.names)
+
+    for fa in files:
+        lang = fa.language or ""
+        q_by_qual = by_qual.get(lang, {})
+        q_by_name = by_name.get(lang, {})
+        for c in fa.calls:
+            name = c.callee_name
+            expr = (c.callee_expr or name).split("(")[0]
+            qualified = any(sep in expr for sep in (".", "::", "->"))
+
+            # 1) exact qualified match (same language)
+            if expr in q_by_qual:
+                _mark(c, expr, q_by_qual[expr][0])
+                continue
+            # 2) suffix qualified match, e.g. "Class.method"
+            norm = expr.replace("::", ".").replace("->", ".")
+            suffix = ".".join(norm.split(".")[-2:])
+            qmatch = [q for q in q_by_qual if q == suffix or q.endswith("." + suffix)]
+            if len(qmatch) == 1:
+                _mark(c, qmatch[0], q_by_qual[qmatch[0]][0])
+                continue
+            # 3) unique simple-name match — ONLY for unqualified calls
+            if not qualified:
+                cands = q_by_name.get(name, [])
+                if len(cands) == 1:
+                    _mark(c, cands[0][0], cands[0][1])
+                    continue
+                if len(cands) > 1:
+                    c.status = "ambiguous"
+                    continue
+            # 4) from an imported / stdlib module?
+            head = norm.split(".")[0]
+            if head in ext_prefixes.get(lang, ()) or name in ext_prefixes.get(lang, ()):
+                c.status = "external"
+                continue
+            c.status = "unresolved"
+
+
+def _mark(call, qual: str, file: str) -> None:
+    call.status = "resolved"
+    call.callee_symbol = qual
+    call.callee_file = file
+
+
+def _call_edges(files: list[FileAnalysis]) -> list[dict[str, Any]]:
+    edges: list[dict[str, Any]] = []
+    for fa in files:
+        for c in fa.calls:
+            if c.status == "resolved" and c.caller and c.callee_symbol:
+                edges.append({
+                    "caller": c.caller, "callee": c.callee_symbol,
+                    "file": c.file, "line": c.line, "language": c.language,
+                })
+    return edges
+
+
+# ---------------------------------------------------------------------------
+# Cycles (on the file-level import graph)
+# ---------------------------------------------------------------------------
+
+def _cycles(edges: dict[str, set[str]]) -> list[list[str]]:
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 20_000))
+    WHITE, GREY, BLACK = 0, 1, 2
+    color = defaultdict(int)
+    stack: list[str] = []
+    out: list[list[str]] = []
+
+    def dfs(n: str) -> None:
+        color[n] = GREY
+        stack.append(n)
+        for m in edges.get(n, ()):
+            if color[m] == GREY:
+                out.append(stack[stack.index(m):] + [m])
+            elif color[m] == WHITE:
+                dfs(m)
+        stack.pop()
+        color[n] = BLACK
+
+    for n in list(edges):
+        if color[n] == WHITE:
+            dfs(n)
+
+    uniq, seen = [], set()
+    for c in out:
+        k = frozenset(c)
+        if k not in seen:
+            seen.add(k)
+            uniq.append(c)
+    return uniq
+
+
+# ---------------------------------------------------------------------------
+
+def _mermaid(edges: dict[str, set[str]], limit: int) -> str:
+    flat = [(s, d) for s, ds in edges.items() for d in ds]
+    if not flat:
+        return ""
+    truncated = len(flat) > limit
+    flat = flat[:limit]
+    lines = ["graph LR"]
+    for s, d in flat:
+        lines.append(f"    {_nid(s)}[{_lbl(s)}] --> {_nid(d)}[{_lbl(d)}]")
+    if truncated:
+        lines.append(f"    %% ... {len(flat)} of many edges shown")
+    return "\n".join(lines)
+
+
+def _nid(p: str) -> str:
+    return "n" + "".join(ch if ch.isalnum() else "_" for ch in p)
+
+
+def _lbl(p: str) -> str:
+    base = posixpath.basename(p)
+    return base if base not in ("__init__.py", "index.ts", "index.js", "mod.rs") \
+        else posixpath.basename(posixpath.dirname(p)) + "/" + base

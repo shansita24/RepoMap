@@ -1,0 +1,7 @@
+# Metadata lives in setup.cfg so this installs on old setuptools (57.x) too.
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
