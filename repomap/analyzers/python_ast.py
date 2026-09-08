@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import ast
 
-from ..model import Call, Endpoint, FileAnalysis, Import, Symbol
+from ..model import Assign, Call, Endpoint, FileAnalysis, Import, Symbol
 from .base import LanguageAnalyzer
 
 _HTTP_METHODS = {"get", "post", "put", "delete", "patch", "head", "options", "trace"}
@@ -24,7 +24,7 @@ _PY_STDLIB = frozenset("""
 
 class PythonAstAnalyzer(LanguageAnalyzer):
     name = "python-ast"
-    version = 2
+    version = 4   # v3: Assign + Call.args; v4: f-string interpolation markers kept
 
     def languages(self) -> set[str]:
         return {"python"}
@@ -88,6 +88,7 @@ class _Walker:
             self._function(node, isinstance(node, ast.AsyncFunctionDef))
         else:
             self._calls(node, caller=self._qual(None))
+            self._assigns(node, func=self._qual(None) if self.stack else None)
 
     def _qual(self, name: str | None) -> str:
         base = ".".join(n for n, _ in self.stack)
@@ -160,6 +161,7 @@ class _Walker:
                 self._top(child)
             else:
                 self._calls(child, caller=qual)
+                self._assigns(child, func=qual)
         self.stack.pop()
 
     # -- calls ----------------------------------------------------
@@ -170,12 +172,39 @@ class _Walker:
                 self.fa.calls.append(
                     Call(file=self.fa.path, language="python", callee_expr=expr,
                          callee_name=expr.split(".")[-1],
-                         line=getattr(sub, "lineno", 0), caller=caller).finalize()
+                         line=getattr(sub, "lineno", 0), caller=caller,
+                         args=[_argtext(a) for a in sub.args]
+                              + [_argtext(k.value) for k in sub.keywords]).finalize()
                 )
                 if isinstance(sub.func, ast.Name) and sub.func.id in {
                     "path", "re_path", "url"
                 }:
                     self._django_route(sub)
+
+    # -- assignments (for taint) --------------------------------
+    def _assigns(self, node: ast.AST, func: str | None) -> None:
+        for sub in ast.walk(node):
+            targets: list[ast.expr] = []
+            value: ast.expr | None = None
+            if isinstance(sub, ast.Assign):
+                targets, value = list(sub.targets), sub.value
+            elif isinstance(sub, ast.AnnAssign) and sub.value is not None:
+                targets, value = [sub.target], sub.value
+            elif isinstance(sub, ast.AugAssign):
+                targets, value = [sub.target], sub.value
+            elif isinstance(sub, ast.NamedExpr):
+                targets, value = [sub.target], sub.value
+            if value is None:
+                continue
+            for tgt in _flatten_targets(targets):
+                self.fa.assigns.append(
+                    Assign(file=self.fa.path, language="python", func=func,
+                           target=tgt, rhs=_argtext(value),
+                           line=getattr(sub, "lineno", 0),
+                           rhs_names=_names_in(value),
+                           rhs_call=_expr(value.func) if isinstance(value, ast.Call)
+                           else None).finalize()
+                )
 
     # -- endpoints ------------------------------------------------
     def _endpoints(self, node) -> None:
@@ -248,6 +277,66 @@ def _expr(node: ast.AST | None) -> str:
     if isinstance(node, ast.Subscript):
         return f"{_expr(node.value)}[...]"
     return type(node).__name__
+
+
+def _argtext(node: ast.AST | None, _depth: int = 0) -> str:
+    """Compact but identifier-preserving rendering of an expression."""
+    if node is None or _depth > 6:
+        return "?"
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return f"{_argtext(node.value, _depth + 1)}.{node.attr}"
+    if isinstance(node, ast.Call):
+        inner = ", ".join(_argtext(a, _depth + 1) for a in node.args)
+        return f"{_argtext(node.func, _depth + 1)}({inner})"
+    if isinstance(node, ast.Constant):
+        return repr(node.value)
+    if isinstance(node, ast.Subscript):
+        return f"{_argtext(node.value, _depth + 1)}[{_argtext(node.slice, _depth + 1)}]"
+    if isinstance(node, (ast.BinOp,)):
+        return f"{_argtext(node.left, _depth + 1)} + {_argtext(node.right, _depth + 1)}"
+    if isinstance(node, ast.JoinedStr):  # f-string — keep interpolation markers
+        return "f'" + "".join(
+            "{" + _argtext(v.value, _depth + 1) + "}" if isinstance(v, ast.FormattedValue)
+            else (str(v.value) if isinstance(v, ast.Constant) else "")
+            for v in node.values
+        ) + "'"
+    if isinstance(node, ast.BoolOp):
+        return " op ".join(_argtext(v, _depth + 1) for v in node.values)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return "[" + ", ".join(_argtext(e, _depth + 1) for e in node.elts) + "]"
+    if isinstance(node, ast.Starred):
+        return "*" + _argtext(node.value, _depth + 1)
+    if isinstance(node, ast.IfExp):
+        return f"{_argtext(node.body, _depth + 1)} if _ else {_argtext(node.orelse, _depth + 1)}"
+    return type(node).__name__
+
+
+def _names_in(node: ast.AST) -> list[str]:
+    out: list[str] = []
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Name):
+            out.append(sub.id)
+        elif isinstance(sub, ast.Attribute):
+            out.append(sub.attr)
+    # de-dupe, keep order
+    seen: set[str] = set()
+    return [n for n in out if not (n in seen or seen.add(n))]
+
+
+def _flatten_targets(targets: list[ast.expr]) -> list[str]:
+    out: list[str] = []
+    for t in targets:
+        if isinstance(t, ast.Name):
+            out.append(t.id)
+        elif isinstance(t, ast.Attribute):
+            out.append(_argtext(t))
+        elif isinstance(t, ast.Subscript):
+            out.append(_argtext(t.value))
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            out.extend(_flatten_targets(list(t.elts)))
+    return out
 
 
 def _first_str(call: ast.Call) -> str | None:

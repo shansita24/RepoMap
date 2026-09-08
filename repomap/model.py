@@ -25,7 +25,15 @@ IMPORT_KINDS = {"internal", "external", "stdlib", "unknown"}
 
 CALL_STATUS = {"resolved", "unresolved", "external", "ambiguous"}
 
-SECURITY_CATEGORIES = {"source", "sink"}
+SECURITY_CATEGORIES = {"source", "sink", "sanitizer"}
+
+SEVERITY = {"info", "low", "medium", "high", "critical"}
+
+#: how sure the engine is that a data-flow path is real
+FLOW_CERTAINTY = {"proven", "likely", "possible"}
+
+#: outcome of a hypothesis / finding validation
+VALIDATION = {"validated", "refuted", "insufficient", "not-run"}
 
 
 def make_id(*parts: Any) -> str:
@@ -85,10 +93,34 @@ class Call:
     status: str = "unresolved"         # resolved|unresolved|external|ambiguous
     callee_symbol: str | None = None   # qualified_name when resolved
     callee_file: str | None = None
+    args: list[str] = field(default_factory=list)   # raw text, one per argument
     id: str = ""
 
     def finalize(self) -> "Call":
         self.id = make_id("call", self.file, self.caller, self.callee_expr, self.line)
+        return self
+
+
+@dataclass
+class Assign:
+    """One value definition inside a function: ``target = rhs``.
+
+    Emitted by analyzers; consumed by the taint engine. Deliberately shallow —
+    ``rhs`` is the verbatim expression text, ``rhs_names`` the identifiers it
+    references, ``rhs_call`` the callee expression when the RHS is a call.
+    """
+    file: str
+    language: str
+    func: str | None            # enclosing symbol qualified_name (None = module scope)
+    target: str
+    rhs: str
+    line: int
+    rhs_names: list[str] = field(default_factory=list)
+    rhs_call: str | None = None
+    id: str = ""
+
+    def finalize(self) -> "Assign":
+        self.id = make_id("asg", self.file, self.func, self.target, self.line)
         return self
 
 
@@ -124,6 +156,173 @@ class SecurityLocation:
         return self
 
 
+# ===========================================================================
+# Security-layer IR — derived by repomap/securityscan.py, not cached per file.
+# Every entity is JSON-serialisable and has a deterministic id.
+# ===========================================================================
+
+@dataclass
+class DataFlowStep:
+    kind: str                          # source|param|assign|arg|return|sanitizer|sink
+    expr: str
+    file: str
+    line: int
+    symbol: str | None = None          # enclosing function qualified_name
+    note: str | None = None
+
+
+@dataclass
+class DataFlowPath:
+    source_category: str               # e.g. http-parameter
+    sink_category: str                 # e.g. sql-execution
+    steps: list[DataFlowStep]
+    certainty: str = "possible"        # proven|likely|possible
+    sanitized: bool = False
+    sanitizer: str | None = None
+    hops: int = 0                      # inter-procedural hops on the path
+    file: str = ""
+    line: int = 0
+    id: str = ""
+
+    def finalize(self) -> "DataFlowPath":
+        sig = "|".join(f"{s.file}:{s.line}:{s.kind}" for s in self.steps)
+        self.id = make_id("flow", self.source_category, self.sink_category, sig)
+        if self.steps:
+            self.file, self.line = self.steps[-1].file, self.steps[-1].line
+        return self
+
+
+@dataclass
+class Finding:
+    rule_id: str
+    title: str
+    severity: str                      # info|low|medium|high|critical
+    confidence: float                  # 0.0 - 1.0
+    cwe: str | None
+    owasp: str | None
+    file: str
+    line: int
+    language: str
+    message: str
+    evidence: list[str] = field(default_factory=list)   # "file:line — note"
+    reasoning: str = ""
+    endpoint: str | None = None
+    source: str | None = None
+    sink: str | None = None
+    flow_id: str | None = None
+    remediation: str = ""
+    related_tests: list[str] = field(default_factory=list)
+    validation: str = "not-run"        # validated|refuted|insufficient|not-run
+    status: str = "reported"           # reported|suppressed
+    id: str = ""
+
+    def finalize(self) -> "Finding":
+        self.id = make_id("find", self.rule_id, self.file, self.line, self.sink or "")
+        return self
+
+    @property
+    def band(self) -> str:
+        c = self.confidence
+        return ("very-high" if c >= 0.81 else "high" if c >= 0.61
+                else "medium" if c >= 0.31 else "low")
+
+
+@dataclass
+class Dependency:
+    ecosystem: str                     # pypi|npm|maven|go|cargo|nuget|composer
+    name: str
+    version: str | None
+    manifest: str
+    line: int = 0
+    direct: bool = True
+    scope: str | None = None           # runtime|dev|test|build
+    id: str = ""
+
+    def finalize(self) -> "Dependency":
+        self.id = make_id("dep", self.ecosystem, self.name, self.manifest)
+        return self
+
+
+@dataclass
+class SecretLocation:
+    file: str
+    line: int
+    kind: str                          # api-key|token|password|private-key|conn-string|...
+    evidence: str                      # REDACTED
+    entropy: float = 0.0
+    id: str = ""
+
+    def finalize(self) -> "SecretLocation":
+        self.id = make_id("secret", self.file, self.line, self.kind)
+        return self
+
+
+@dataclass
+class AuthPoint:
+    kind: str                          # authentication|authorization|guard|role-check|ownership-check
+    mechanism: str                     # jwt|session|oauth|rbac|decorator|middleware|framework
+    file: str
+    line: int
+    language: str
+    symbol: str | None = None
+    endpoint: str | None = None
+    evidence: str = ""
+    id: str = ""
+
+    def finalize(self) -> "AuthPoint":
+        self.id = make_id("auth", self.file, self.line, self.kind, self.mechanism)
+        return self
+
+
+@dataclass
+class DbOperation:
+    kind: str                          # query|exec|raw|orm-query|transaction|connection
+    library: str
+    file: str
+    line: int
+    language: str
+    symbol: str | None = None
+    raw_sql: bool = False
+    evidence: str = ""
+    id: str = ""
+
+    def finalize(self) -> "DbOperation":
+        self.id = make_id("dbop", self.file, self.line, self.kind)
+        return self
+
+
+@dataclass
+class ExternalService:
+    kind: str                          # http|graphql|queue|cloud|webhook|grpc
+    file: str
+    line: int
+    language: str
+    target: str | None = None          # url / host when statically available
+    method: str | None = None
+    symbol: str | None = None
+    evidence: str = ""
+    id: str = ""
+
+    def finalize(self) -> "ExternalService":
+        self.id = make_id("extsvc", self.file, self.line, self.kind, self.target or "")
+        return self
+
+
+@dataclass
+class TestCase:
+    kind: str                          # unit|integration|security|api|auth
+    name: str
+    file: str
+    line: int
+    language: str
+    covers: list[str] = field(default_factory=list)   # symbol qualified_names / endpoint keys
+    id: str = ""
+
+    def finalize(self) -> "TestCase":
+        self.id = make_id("test", self.file, self.name, self.line)
+        return self
+
+
 @dataclass
 class FileAnalysis:
     """Everything one analyzer extracted from one file. Cached verbatim as JSON."""
@@ -140,6 +339,7 @@ class FileAnalysis:
     calls: list[Call] = field(default_factory=list)
     endpoints: list[Endpoint] = field(default_factory=list)
     security: list[SecurityLocation] = field(default_factory=list)
+    assigns: list[Assign] = field(default_factory=list)
     error: str | None = None
 
     # -- serialisation -----------------------------------------------------
@@ -159,6 +359,7 @@ class FileAnalysis:
             "calls": [asdict(c) for c in self.calls],
             "endpoints": [asdict(e) for e in self.endpoints],
             "security": [asdict(s) for s in self.security],
+            "assigns": [asdict(a) for a in self.assigns],
         }
 
     @staticmethod
@@ -178,4 +379,5 @@ class FileAnalysis:
             calls=[Call(**c) for c in d.get("calls", [])],
             endpoints=[Endpoint(**e) for e in d.get("endpoints", [])],
             security=[SecurityLocation(**s) for s in d.get("security", [])],
+            assigns=[Assign(**a) for a in d.get("assigns", [])],
         )

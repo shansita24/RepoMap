@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-from ..model import Call, Endpoint, FileAnalysis, Import, Symbol
+from ..model import Assign, Call, Endpoint, FileAnalysis, Import, Symbol
 from .base import LanguageAnalyzer
 
 try:
@@ -40,6 +40,7 @@ class LangSpec:
     defs_query: str
     import_query: str = ""
     call_query: str = ""
+    assign_query: str = ""          # captures: @target @rhs  (for taint)
     ns_capture: str = "package"     # capture used as qualified-name prefix
     stdlib: frozenset[str] = frozenset()
     strip_import: Callable[[str], str] = lambda s: s.strip('"\'<> ')
@@ -50,7 +51,7 @@ class LangSpec:
 
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
-    version = 3
+    version = 4   # v4: Call.args + Assign facts
 
     def __init__(self, specs: list[LangSpec]):
         self._specs = {s.name: s for s in specs}
@@ -67,13 +68,22 @@ class TreeSitterAnalyzer(LanguageAnalyzer):
         if _TS_OK:
             try:
                 lang = get_language(spec.ts_name)
-                spec._q = {
-                    "defs": Query(lang, spec.defs_query) if spec.defs_query else None,
-                    "imports": Query(lang, spec.import_query) if spec.import_query else None,
-                    "calls": Query(lang, spec.call_query) if spec.call_query else None,
-                }
                 get_parser(spec.ts_name)
-                ok = True
+                # Compile each query independently: a broken *optional* query
+                # (e.g. assigns) must not disable the whole language.
+                spec._q = {}
+                for key, text in (("defs", spec.defs_query),
+                                  ("imports", spec.import_query),
+                                  ("calls", spec.call_query),
+                                  ("assigns", spec.assign_query)):
+                    if not text:
+                        spec._q[key] = None
+                        continue
+                    try:
+                        spec._q[key] = Query(lang, text)
+                    except Exception:
+                        spec._q[key] = None
+                ok = spec._q.get("defs") is not None
             except Exception:
                 ok = False
         self._ready[spec.name] = ok
@@ -145,6 +155,7 @@ class _Ctx:
         self._symbols()
         self._imports()
         self._calls()
+        self._assigns()
         if self.spec.endpoints:
             self.spec.endpoints(self)
 
@@ -261,8 +272,51 @@ class _Ctx:
             self.fa.calls.append(
                 Call(file=self.fa.path, language=self.spec.name, callee_expr=expr,
                      callee_name=name, line=callnode.start_point[0] + 1,
-                     caller=caller.qualified_name if caller else None).finalize()
+                     caller=caller.qualified_name if caller else None,
+                     args=_arg_texts(callnode)).finalize()
             )
+
+    def _assigns(self) -> None:
+        for _pat, caps in self._matches("assigns"):
+            tgt = (caps.get("target") or [None])[0]
+            rhs = (caps.get("rhs") or [None])[0]
+            if tgt is None or rhs is None:
+                continue
+            func = self._enclosing(tgt)
+            rhs_txt = self._txt(rhs)
+            rcall = None
+            if "call" in rhs.type or rhs.type.endswith("_expression"):
+                fn = rhs.child_by_field_name("function")
+                if fn is not None:
+                    rcall = self._txt(fn)
+            self.fa.assigns.append(
+                Assign(file=self.fa.path, language=self.spec.name,
+                       func=func.qualified_name if func else None,
+                       target=self._txt(tgt), rhs=rhs_txt[:200],
+                       line=tgt.start_point[0] + 1,
+                       rhs_names=_idents(rhs_txt), rhs_call=rcall).finalize()
+            )
+
+
+_IDENT_RE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+
+
+def _idents(text: str) -> list[str]:
+    seen: set[str] = set()
+    return [t for t in _IDENT_RE.findall(text) if not (t in seen or seen.add(t))]
+
+
+def _arg_texts(callnode) -> list[str]:
+    args = callnode.child_by_field_name("arguments")
+    if args is None:
+        for c in callnode.children:
+            if c.type in ("arguments", "argument_list"):
+                args = c
+                break
+    if args is None:
+        return []
+    return [c.text.decode("utf-8", "replace")[:200]
+            for c in args.named_children if c.type not in ("comment",)]
 
 
 def _receiver_type(text: str) -> str:

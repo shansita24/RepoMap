@@ -22,7 +22,7 @@ from typing import Any
 
 from .model import FileAnalysis
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -104,6 +104,72 @@ CREATE TABLE IF NOT EXISTS security_locations (
     category TEXT, subcategory TEXT, evidence TEXT, symbol TEXT
 );
 
+CREATE TABLE IF NOT EXISTS assigns (
+    id TEXT, repo_id INTEGER NOT NULL, file TEXT, language TEXT, func TEXT,
+    target TEXT, rhs TEXT, line INTEGER, rhs_names TEXT, rhs_call TEXT
+);
+
+-- ------------------------------------------------------------------ security
+CREATE TABLE IF NOT EXISTS data_flow_paths (
+    id TEXT, repo_id INTEGER NOT NULL, source_category TEXT, sink_category TEXT,
+    certainty TEXT, sanitized INTEGER, sanitizer TEXT, hops INTEGER,
+    file TEXT, line INTEGER, steps_json TEXT
+);
+CREATE TABLE IF NOT EXISTS findings (
+    id TEXT, repo_id INTEGER NOT NULL, rule_id TEXT, title TEXT, severity TEXT,
+    confidence REAL, cwe TEXT, owasp TEXT, file TEXT, line INTEGER, language TEXT,
+    message TEXT, reasoning TEXT, endpoint TEXT, source TEXT, sink TEXT,
+    flow_id TEXT, remediation TEXT, validation TEXT, status TEXT
+);
+CREATE TABLE IF NOT EXISTS finding_evidence (
+    finding_id TEXT, repo_id INTEGER NOT NULL, ord INTEGER, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS dependencies (
+    id TEXT, repo_id INTEGER NOT NULL, ecosystem TEXT, name TEXT, version TEXT,
+    manifest TEXT, line INTEGER, direct INTEGER, scope TEXT
+);
+CREATE TABLE IF NOT EXISTS secret_locations (
+    id TEXT, repo_id INTEGER NOT NULL, file TEXT, line INTEGER, kind TEXT,
+    evidence TEXT, entropy REAL
+);
+CREATE TABLE IF NOT EXISTS auth_points (
+    id TEXT, repo_id INTEGER NOT NULL, kind TEXT, mechanism TEXT, file TEXT,
+    line INTEGER, language TEXT, symbol TEXT, endpoint TEXT, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS db_operations (
+    id TEXT, repo_id INTEGER NOT NULL, kind TEXT, library TEXT, file TEXT,
+    line INTEGER, language TEXT, symbol TEXT, raw_sql INTEGER, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS external_services (
+    id TEXT, repo_id INTEGER NOT NULL, kind TEXT, file TEXT, line INTEGER,
+    language TEXT, target TEXT, method TEXT, symbol TEXT, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS tests (
+    id TEXT, repo_id INTEGER NOT NULL, kind TEXT, name TEXT, file TEXT,
+    line INTEGER, language TEXT, covers TEXT
+);
+CREATE TABLE IF NOT EXISTS security_graph_nodes (
+    id TEXT, repo_id INTEGER NOT NULL, kind TEXT, label TEXT, ref TEXT, attrs TEXT
+);
+CREATE TABLE IF NOT EXISTS security_graph_edges (
+    repo_id INTEGER NOT NULL, src TEXT, dst TEXT, kind TEXT
+);
+
+-- ------------------------------------------------------------------- agent
+CREATE TABLE IF NOT EXISTS investigations (
+    id TEXT PRIMARY KEY, repo_id INTEGER NOT NULL, objective TEXT, plan_json TEXT,
+    started_at REAL, finished_at REAL, duration_sec REAL, budget INTEGER,
+    llm TEXT, summary TEXT
+);
+CREATE TABLE IF NOT EXISTS hypotheses (
+    id TEXT, investigation_id TEXT, statement TEXT, target TEXT, status TEXT,
+    confidence REAL, evidence_json TEXT
+);
+CREATE TABLE IF NOT EXISTS agent_actions (
+    investigation_id TEXT, ord INTEGER, tool TEXT, args_json TEXT,
+    result_summary TEXT, ts REAL
+);
+
 CREATE INDEX IF NOT EXISTS ix_sym_repo_kind   ON symbols(repo_id, kind);
 CREATE INDEX IF NOT EXISTS ix_sym_repo_qual   ON symbols(repo_id, qualified_name);
 CREATE INDEX IF NOT EXISTS ix_sym_repo_file   ON symbols(repo_id, file);
@@ -112,9 +178,22 @@ CREATE INDEX IF NOT EXISTS ix_call_repo_caller ON calls(repo_id, caller);
 CREATE INDEX IF NOT EXISTS ix_call_repo_name  ON calls(repo_id, callee_name);
 CREATE INDEX IF NOT EXISTS ix_ep_repo         ON endpoints(repo_id);
 CREATE INDEX IF NOT EXISTS ix_sec_repo        ON security_locations(repo_id);
+CREATE INDEX IF NOT EXISTS ix_asg_repo_func   ON assigns(repo_id, func);
+CREATE INDEX IF NOT EXISTS ix_find_repo_rule  ON findings(repo_id, rule_id);
+CREATE INDEX IF NOT EXISTS ix_find_repo_sev   ON findings(repo_id, severity);
+CREATE INDEX IF NOT EXISTS ix_flow_repo       ON data_flow_paths(repo_id);
+CREATE INDEX IF NOT EXISTS ix_dep_repo        ON dependencies(repo_id);
+CREATE INDEX IF NOT EXISTS ix_auth_repo       ON auth_points(repo_id);
+CREATE INDEX IF NOT EXISTS ix_dbop_repo       ON db_operations(repo_id);
 """
 
-_INDEX_TABLES = ("symbols", "imports", "calls", "endpoints", "security_locations")
+_INDEX_TABLES = ("symbols", "imports", "calls", "endpoints",
+                 "security_locations", "assigns")
+
+_SECURITY_TABLES = ("data_flow_paths", "findings", "finding_evidence",
+                    "dependencies", "secret_locations", "auth_points",
+                    "db_operations", "external_services", "tests",
+                    "security_graph_nodes", "security_graph_edges")
 
 
 class Store:
@@ -132,7 +211,7 @@ class Store:
         ).fetchone() if self._has_table("meta") else None
         if cur is not None and int(cur["value"]) != SCHEMA_VERSION:
             # simplest safe migration: drop derived + cache tables, keep nothing
-            for t in ("files", *_INDEX_TABLES, "analysis_runs"):
+            for t in ("files", *_INDEX_TABLES, *_SECURITY_TABLES, "analysis_runs"):
                 self.conn.execute(f"DROP TABLE IF EXISTS {t}")
         self.conn.executescript(SCHEMA)
         self.conn.execute(
@@ -239,6 +318,79 @@ class Store:
                     (s.id, repo_id, s.file, s.language, s.line, s.category,
                      s.subcategory, s.evidence, s.symbol),
                 )
+            for a in fa.assigns:
+                self.conn.execute(
+                    "INSERT INTO assigns VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (a.id, repo_id, a.file, a.language, a.func, a.target, a.rhs,
+                     a.line, json.dumps(a.rhs_names), a.rhs_call),
+                )
+
+    # -- security layer (written by `repomap security`) ----------
+    def write_security(self, repo_id: int, sec: dict[str, Any]) -> None:
+        for t in _SECURITY_TABLES:
+            self.conn.execute(f"DELETE FROM {t} WHERE repo_id=?", (repo_id,))
+        for p in sec.get("data_flow_paths", []):
+            self.conn.execute(
+                "INSERT INTO data_flow_paths VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (p["id"], repo_id, p["source_category"], p["sink_category"],
+                 p["certainty"], int(p["sanitized"]), p.get("sanitizer"),
+                 p["hops"], p["file"], p["line"], json.dumps(p["steps"])))
+        for f in sec.get("findings", []):
+            self.conn.execute(
+                "INSERT INTO findings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (f["id"], repo_id, f["rule_id"], f["title"], f["severity"],
+                 f["confidence"], f.get("cwe"), f.get("owasp"), f["file"], f["line"],
+                 f["language"], f["message"], f.get("reasoning", ""), f.get("endpoint"),
+                 f.get("source"), f.get("sink"), f.get("flow_id"),
+                 f.get("remediation", ""), f.get("validation", "not-run"),
+                 f.get("status", "reported")))
+            for i, ev in enumerate(f.get("evidence", [])):
+                self.conn.execute("INSERT INTO finding_evidence VALUES(?,?,?,?)",
+                                  (f["id"], repo_id, i, ev))
+        for d in sec.get("dependencies", []):
+            self.conn.execute(
+                "INSERT INTO dependencies VALUES(?,?,?,?,?,?,?,?,?)",
+                (d["id"], repo_id, d["ecosystem"], d["name"], d.get("version"),
+                 d["manifest"], d.get("line", 0), int(d.get("direct", True)),
+                 d.get("scope")))
+        for s in sec.get("secrets", []):
+            self.conn.execute("INSERT INTO secret_locations VALUES(?,?,?,?,?,?,?)",
+                              (s["id"], repo_id, s["file"], s["line"], s["kind"],
+                               s["evidence"], s.get("entropy", 0.0)))
+        for a in sec.get("auth_points", []):
+            self.conn.execute(
+                "INSERT INTO auth_points VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (a["id"], repo_id, a["kind"], a["mechanism"], a["file"], a["line"],
+                 a["language"], a.get("symbol"), a.get("endpoint"), a.get("evidence", "")))
+        for o in sec.get("db_operations", []):
+            self.conn.execute(
+                "INSERT INTO db_operations VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (o["id"], repo_id, o["kind"], o["library"], o["file"], o["line"],
+                 o["language"], o.get("symbol"), int(o.get("raw_sql", False)),
+                 o.get("evidence", "")))
+        for x in sec.get("external_services", []):
+            self.conn.execute(
+                "INSERT INTO external_services VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (x["id"], repo_id, x["kind"], x["file"], x["line"], x["language"],
+                 x.get("target"), x.get("method"), x.get("symbol"), x.get("evidence", "")))
+        for t in sec.get("tests", []):
+            self.conn.execute(
+                "INSERT INTO tests VALUES(?,?,?,?,?,?,?,?)",
+                (t["id"], repo_id, t["kind"], t["name"], t["file"], t["line"],
+                 t["language"], json.dumps(t.get("covers", []))))
+        for n in sec.get("graph_nodes", []):
+            self.conn.execute("INSERT INTO security_graph_nodes VALUES(?,?,?,?,?,?)",
+                              (n["id"], repo_id, n["kind"], n["label"],
+                               n.get("ref"), json.dumps(n.get("attrs", {}))))
+        for e in sec.get("graph_edges", []):
+            self.conn.execute("INSERT INTO security_graph_edges VALUES(?,?,?,?)",
+                              (repo_id, e["src"], e["dst"], e["kind"]))
+
+    def rows(self, table: str, repo_id: int, where: str = "", params: tuple = ()) -> list:
+        q = f"SELECT * FROM {table} WHERE repo_id=?"
+        if where:
+            q += " AND " + where
+        return list(self.conn.execute(q, (repo_id, *params)))
 
     # -- runs -------------------------------------------------------
     def record_run(self, repo_id: int, info: dict[str, Any]) -> int:

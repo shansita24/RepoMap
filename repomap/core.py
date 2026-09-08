@@ -34,6 +34,7 @@ def analyze_repo(
     rebuild: bool = False,
     since: str | None = None,
     extra_ignores: tuple[str, ...] = (),
+    security: bool = False,
     progress: Progress = lambda *_: None,
 ) -> dict[str, Any]:
     started = time.time()
@@ -157,6 +158,16 @@ def analyze_repo(
         store.record_run(repo_id, run_info)
         store.commit()
 
+    security_model: dict[str, Any] | None = None
+    if security:
+        from .securityscan import run as run_security
+        # pass ALL files: dependency/secret scanning needs manifests + config
+        # files that carry no symbols (status "ignored").
+        security_model = run_security(results, graphs, repo)
+        if use_cache:
+            store.write_security(repo_id, security_model)
+            store.commit()
+
     stats = {
         **run_info,
         "files_unsupported": n_unsupported,
@@ -167,6 +178,10 @@ def analyze_repo(
         "changed_files": sorted(changed) if changed is not None else None,
     }
     model = build_model(repo, results, graphs, stats, sec)
+    if security_model is not None:
+        for k in ("_lang_by_file", "_handlers_reaching_db"):
+            security_model.pop(k, None)
+        model["security"] = security_model
     store.close()
     return model
 

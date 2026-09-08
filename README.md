@@ -1,237 +1,127 @@
 # RepoMap
 
-A **language-neutral repository intelligence engine**. Point it at any repo — a
-single-language library or a mixed-language monorepo — and it produces a
-structured inventory of what's inside: symbols (functions, classes, types),
-imports and dependencies, a call graph, HTTP API endpoints, and
-*security-relevant locations* (taint sources and sensitive sinks — **not**
-vulnerability findings).
+An **agentic security code-intelligence platform** in three layers:
 
-Results land in an incremental **SQLite knowledge store**; re-runs only re-parse
-files whose content hash changed. The output is designed to be the
-code-understanding foundation for an agentic SAST system.
-
-## 1. What it is / why it exists
-
-Static "where is everything and what talks to what" is the boring prerequisite
-for almost every code-analysis task — SAST, refactoring, review triage, agent
-context. RepoMap does that once, deterministically, incrementally, across
-languages, and writes the result somewhere a machine can consume it. It does
-**not** run an LLM, embed anything, or claim a bug exists.
-
-## 2. Supported languages
-
-| Language | Parser | Status |
-|---|---|---|
-| Python | stdlib `ast` | working |
-| JavaScript | Tree-sitter | working |
-| TypeScript | Tree-sitter | working |
-| Java | Tree-sitter | working |
-| Go | Tree-sitter | working |
-| Rust | Tree-sitter | working |
-| C | Tree-sitter | working |
-| C++ | Tree-sitter | working |
-| C# | Tree-sitter | working |
-| PHP | Tree-sitter | working |
-
-Any other language (Kotlin, Swift, Ruby, Scala, Dart, Lua, Shell, …) is
-**detected and recorded as file metadata** with analyzer status `unsupported`;
-it never aborts the scan. Adding a language = adding one `LangSpec`
-(`repomap/analyzers/specs.py`) — no core changes.
-
-## 3. Architecture
-
-```mermaid
-flowchart TD
-    CLI[RepoMap CLI] --> SCAN[Repository scanner<br/>git ls-files / walk]
-    SCAN --> DET[Language detector<br/>ext · filename · shebang]
-    DET --> REG[Analyzer registry]
-    REG --> PY[Python analyzer<br/>stdlib ast]
-    REG --> TS[Tree-sitter analyzer<br/>1 LangSpec per language]
-    REG --> X[future analyzer plugins]
-    PY --> IR[Common Intermediate Representation<br/>Symbol · Import · Call · Endpoint · SecurityLocation]
-    TS --> IR
-    X --> IR
-    IR --> GRAPH[Graphs<br/>imports · calls · cycles]
-    IR --> SEC[Security-relevant pass]
-    IR --> STORE[(SQLite knowledge store)]
-    GRAPH --> REP[Reports<br/>Markdown · JSON · Mermaid]
-    SEC --> REP
-    STORE --> REP
-    STORE --> FUT[future: embedding / semantic memory<br/>then AI SAST agents]
+```
+AGENTIC     planner · investigator · hypotheses · validator · tools   (optional LLM)
+SECURITY    Source/Sink/Sanitizer catalog · taint engine · rule engine ·
+            security knowledge graph · dependency & secret analysis     (deterministic)
+CORE        discovery · language detection · IR · analyzers · import/call
+            graph · SQLite knowledge store · incremental cache          (deterministic)
 ```
 
-The rule: **language-specific parsing is isolated from language-neutral
-repository intelligence**. The core (`discovery`, `store`, `graph`, `report_*`,
-`security`) only ever touches the IR in `repomap/model.py`; it contains no
-`if language == …` branching.
+The lower two layers are **fully deterministic** and independently usable. The
+agent consumes them only through a stable tool API (`repomap/query.py`) and always
+has a deterministic fallback — the LLM reasons and orchestrates, it is never the
+source of truth.
 
-## 4. Installation
+## What it does
+
+| Command | Deterministic? | Output |
+|---|---|---|
+| `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
+| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph |
+| `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
+| `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence |
+| `repomap investigate <repo> "<objective>"` | yes (LLM optional) | an auditable agentic investigation: plan → hypotheses → evidence → validation → confirmed findings |
+| `repomap investigation <id>` | yes | replay a stored investigation |
+
+Plus `status`, `languages`, `symbols`, `graph`, `clean`.
+
+## Languages
+
+Working analyzers: **Python** (stdlib `ast`), and via **Tree-sitter**:
+JavaScript, TypeScript, Java, Go, Rust, C, C++, C#, PHP. Any other language is
+recorded as file metadata (`status=unsupported`) and never crashes the scan.
+
+## Install
 
 ```bash
 cd repomap
 pip install -e .
 ```
 
-Python ≥ 3.10. Dependencies: `tree-sitter` + `tree-sitter-language-pack`
-(prebuilt grammars, downloaded/cached on first use). SQLite is stdlib.
+Python ≥ 3.10. Runtime deps: `tree-sitter` + `tree-sitter-language-pack`
+(grammars cached on first use). SQLite is stdlib. **No LLM dependency in the core
+or security layers.**
 
-## 5. CLI
+## Examples
 
 ```bash
-repomap analyze <repo>                 # -> <repo>/.repomap/report.md + report.json
-repomap analyze <repo> --format md     # one format
-repomap analyze <repo> -o report.md    # explicit file (extension picks format)
-repomap analyze <repo> --since HEAD~20 # trust cache for files unchanged since a ref
-repomap analyze <repo> --ignore vendor --ignore gen   # extra skip dirs
-repomap analyze <repo> --rebuild       # clear cache, re-parse everything
-
-repomap status    <repo>               # cache + last-run summary
-repomap languages <repo>               # per-language file / analyzer coverage
-repomap symbols   <repo> [--kind method --language go]
-repomap graph     <repo>               # import graph as mermaid
-repomap clean     <repo>               # delete the knowledge store
+repomap analyze   ./myrepo
+repomap security  ./myrepo
+repomap findings  ./myrepo --severity high
+repomap attack-surface ./myrepo
+repomap trace     ./myrepo "HTTP input" "SQL execution"
+repomap ask       ./myrepo "Where are authentication checks implemented?"
+repomap investigate ./myrepo "Find broken access control vulnerabilities"
 ```
 
-## 6. Example output
-
-`repomap analyze` on the `requests` library:
+Sample `security` run (a small vulnerable Flask app):
 
 ```
-requests: 130 files, 37 analyzed / 0 unsupported (37 parsed, 0 cached, 0 pruned) in 0.45s
-  830 symbols | 0 endpoints | 426 call edges | 8 security-relevant | 5 cycles
+sectest: 5 findings (critical:1 high:2 medium:2) | 3 flows (3 unsanitised) |
+         3 endpoints (3 unguarded) | 1 secrets
+
+[critical 0.90] command-injection  CWE-78  app.py:16
+[high     0.95] sqli               CWE-89  app.py:10
+[high     0.62] hardcoded-secret   CWE-798 app.py:24
+[medium   0.90] open-redirect      CWE-601 app.py:22
+[medium   0.50] missing-authorization CWE-862 app.py:7
 ```
 
-The Markdown report has 18 sections (executive summary → language breakdown →
-API attack surface → functions → types → imports → call graph →
-security-relevant locations → dependency graph → cycles → cache → parser
-coverage → limitations → metadata). The JSON mirror is a flat, language-neutral
-document (`repository`, `analysis`, `languages`, `files`, `symbols`, `imports`,
-`calls`, `endpoints`, `security_locations`, `cycles`, `statistics`) with stable
-entity ids.
+## How the security engine works
 
-## 7. Incremental caching
+- **Taint** (`taint.py`): intra-procedural tainted-identifier propagation to a
+  fixpoint, plus shallow (≤3-hop) inter-procedural chaining across **resolved**
+  call edges only. Sanitised flows are recorded and marked, never dropped.
+  Certainty is `likely` / `possible` — never `proven`.
+- **Rules** (`rules.py`): deterministic predicates over data-flow paths +
+  structural context. Each `Finding` has an evidence chain of real `file:line`
+  locations and a **confidence computed from evidence** (source known, sink
+  known, complete path, no sanitiser, no authz, static certainty, test present).
+- **Not a vulnerability oracle**: a finding is a *lead with evidence*. Flows
+  through a detected sanitiser are `suppressed`; `missing-authorization` requires
+  a parameterised route + a detected resource lookup + zero authz points.
 
-`.repomap/repomap.db` holds one `files` row per source file:
-`(repo, path, sha256, language, analyzer, analyzer_version, status, facts_json)`.
+## SQLite knowledge store
 
-On each run: hash every file → cache hit if `(sha256, analyzer, analyzer_version)`
-match → rehydrate the IR from `facts_json` without parsing. Changed/new files are
-parsed; deleted files are pruned. The normalised tables (`symbols`, `imports`,
-`calls`, `endpoints`, `security_locations`) are rebuilt from the full IR each run
-so they stay consistent and indexed.
+One file (`.repomap/repomap.db`). Parse-layer tables (`files` cache + `symbols`,
+`imports`, `calls`, `endpoints`, `security_locations`, `assigns`) plus
+security-layer tables (`data_flow_paths`, `findings`, `finding_evidence`,
+`dependencies`, `secret_locations`, `auth_points`, `db_operations`,
+`external_services`, `tests`, `security_graph_*`) and agent tables
+(`investigations`, `hypotheses`, `agent_actions`). Content-hash incremental cache;
+`analyzer_version` / `PIPELINE_VERSION` / `TAINT_VERSION` / `RULES_VERSION`
+invalidation; multi-repo, multi-run.
 
-```
-First run:              37 parsed / 0 cached
-Second run (no change):  0 parsed / 37 cached
-One file edited:         1 parsed / 36 cached
-One file deleted:        0 parsed / 36 cached / 1 pruned
-```
+## Docs
 
-Bumping an analyzer's `version` (in `repomap/analyzers/*`) invalidates just that
-analyzer's rows; bumping `PIPELINE_VERSION` forces a full re-index.
+`docs/architecture-current.md` · `architecture-future.md` · `roadmap.md` ·
+`ir.md` · `security-engine.md` · `taint-analysis.md` · `security-rules.md` ·
+`agent-architecture.md` · `agent-tools.md` · `dependency-analysis` (in
+`security-engine.md`) · `evaluation.md` · `performance.md` ·
+`ai-memory-tools-survey.md`.
 
-## 8. SQLite knowledge store
-
-Language-neutral schema: `repositories`, `analysis_runs`, `files`, `symbols`,
-`imports`, `calls`, `endpoints`, `security_locations`, plus `meta`. Multiple
-repositories and multiple runs per repo are supported. Indexes on
-`(repo_id, kind)`, `(repo_id, qualified_name)`, `(repo_id, callee_name)`, etc.
-
-## 9. Call graph
-
-Each call site is recorded as `caller → callee_expr` with a **resolution
-status**:
-
-| status | meaning |
-|---|---|
-| `resolved` | exactly one in-repo symbol, **same language**, matches → becomes an edge |
-| `ambiguous` | several same-named symbols — not guessed |
-| `external` | callee head matches an imported / stdlib module |
-| `unresolved` | a call we saw but could not tie to a definition |
-
-RepoMap **never fabricates** an edge. Qualified calls (`obj.method()`) only
-resolve via an exact/suffix qualified-name match; bare-name resolution is used
-only for unqualified calls. Cross-language calls are never linked (a TS→Python
-API call surfaces only via the endpoint table).
-
-## 10. API discovery
-
-Detected via decorator / route patterns, per framework:
-
-| Language | Frameworks |
-|---|---|
-| Python | Flask, FastAPI/Starlette, Django `urls` |
-| JS/TS | Express / Koa / Fastify (`app.get("…", h)`), NestJS (`@Controller`/`@Get`) |
-| Java | Spring (`@GetMapping` + `@RequestMapping` base), JAX-RS (`@GET`/`@Path`) |
-| Go | `net/http` `HandleFunc`, Gin/Echo/Fiber (`r.GET("…", h)`) |
-| C# | ASP.NET (`[HttpGet("…")]` + `[Route]`) |
-| PHP | Laravel (`Route::get('…', …)`) |
-
-Each endpoint records method, path, framework, handler, file, line, language.
-
-## 11. Security-relevant locations
-
-RepoMap flags **places a SAST rule would want to look**, by pattern-matching
-call expressions per language:
-
-- **sources** — HTTP request params/body/headers, env vars, CLI args, uploads
-- **sinks** — SQL execution, command execution, code eval, deserialization,
-  file writes, network requests, template rendering, redirects, crypto, auth, JWT
-
-Every endpoint handler is also recorded as a `source` (its inputs are attacker-
-controlled). Output wording is *"security-relevant location"* — RepoMap does
-**not** assert a vulnerability exists; that needs a real SAST rule plus data-flow
-analysis.
-
-## 12. Parser / analyzer coverage
-
-Every report has a coverage table: language → supported? → analyzer → files →
-analyzed → status. Unsupported languages show `metadata-only`.
-
-## 13. Limitations
-
-Static analysis only. Not resolved: dynamic dispatch, reflection,
-monkey-patching, `eval`, runtime route registration, macros (C/C++/Rust),
-generated code, cross-language calls. Import resolution for Go/Java/C# uses
-path/segment heuristics — an unmatched module is reported `external`, not
-guessed. Endpoint detection covers the frameworks above; custom routers may be
-missed. See §17 of any generated report for the full list.
-
-## 14. Future AI-memory integration
-
-RepoMap deliberately stops at **deterministic code facts → SQLite**. The next
-layers are separate and do not change the parser architecture:
-
-```
-RepoMap  →  Repository Knowledge Store (SQLite)  →  Embedding / semantic memory  →  AI SAST agents
-```
-
-The store already carries stable ids, source spans and analyzer provenance for
-every symbol/call/endpoint. A semantic layer (e.g. `sqlite-vec` in the *same*
-`repomap.db`) would embed those rows and gate re-embedding on the existing
-content hash. See `docs/ai-memory-tools-survey.md`.
-
-## 15. Layout
+## Layout
 
 ```
 repomap/
-  cli.py              analyze / status / clean / languages / symbols / graph
-  core.py             pipeline orchestration (language-neutral)
-  discovery.py        git ls-files / filtered walk, configurable ignores
-  languages.py        language detection (ext / filename / shebang)
-  model.py            the Common IR — Symbol, Import, Call, Endpoint, SecurityLocation
-  analyzers/
-    base.py           LanguageAnalyzer interface
-    registry.py       language -> analyzer  (the only dispatch point)
-    python_ast.py     Python analyzer (stdlib ast)
-    treesitter.py     generic tree-sitter analyzer, driven by LangSpec
-    specs.py          one LangSpec per tree-sitter language  <-- add languages here
-  graph.py            import graph, call resolution, cycle detection
-  security.py         security-relevant location tagging
-  store.py            SQLite knowledge store + incremental cache
-  report_json.py      model assembly + JSON
-  report_md.py        18-section Markdown report
-tests/                pytest suite + fixtures/poly (mixed-language monorepo)
-docs/ai-memory-tools-survey.md
+  core.py            pipeline: discover → analyze (cache|parse) → graph → [security] → store → model
+  model.py           the Common IR (parse-layer + security-layer entities)
+  discovery.py languages.py hashing.py
+  analyzers/         base · registry · python_ast · treesitter · specs   (only place with per-language code)
+  graph.py           import graph · call resolution · cycles
+  catalog.py         Source/Sink/Sanitizer patterns
+  taint.py           data-flow / taint engine
+  rules.py confidence.py   rule engine + evidence-based scoring
+  secrets.py deps.py        secret + dependency-manifest analysis
+  securityscan.py    security-layer orchestrator
+  secgraph.py        security knowledge graph
+  query.py           the stable read-only tool API
+  ask.py             deterministic grounded Q&A
+  report_json.py report_md.py report_security.py
+  agent/            llm · tools · planner · hypotheses · validator · investigator
+  cli.py
+tests/              41 tests · fixtures/poly (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

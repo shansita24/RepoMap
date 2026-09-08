@@ -1,0 +1,247 @@
+"""Deterministic security rule engine.
+
+A rule is a small declarative record + a predicate over the security context
+(data-flow paths, endpoints, auth points, db operations, secrets, tests). It
+emits :class:`~repomap.model.Finding` objects whose **confidence is computed from
+evidence** (see :mod:`repomap.confidence`), never asserted.
+
+No rule fires without a concrete evidence chain pointing at real ``file:line``
+locations. Flows that pass through a detected sanitiser are reported at
+``info``/``low`` with ``status="suppressed"`` — visible for audit, hidden from
+``--severity high``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import RULES_VERSION
+from .confidence import score
+from .model import Finding
+
+SEV_ORDER = ["info", "low", "medium", "high", "critical"]
+
+
+def _down(sev: str) -> str:
+    i = SEV_ORDER.index(sev)
+    return SEV_ORDER[max(0, i - 1)]
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    name: str
+    cwe: str
+    owasp: str
+    severity: str
+    sink_categories: tuple[str, ...]
+    description: str
+    remediation: str
+    source_required: bool = True
+
+
+RULES: list[Rule] = [
+    Rule("sqli", "SQL injection", "CWE-89", "A03:2021-Injection", "high",
+         ("sql-execution",),
+         "User-controlled data reaches a SQL execution API without parameterisation.",
+         "Use parameterised queries / bound parameters; never concatenate input into SQL."),
+    Rule("command-injection", "OS command injection", "CWE-78",
+         "A03:2021-Injection", "critical", ("command-execution",),
+         "User-controlled data reaches a shell/command execution API.",
+         "Avoid the shell; pass an argument vector; validate against an allowlist; use shlex.quote."),
+    Rule("code-injection", "Code injection / eval", "CWE-94",
+         "A03:2021-Injection", "critical", ("code-eval",),
+         "User-controlled data reaches a dynamic code evaluation primitive.",
+         "Remove eval/exec/new Function on untrusted input; use a safe parser."),
+    Rule("path-traversal", "Path traversal", "CWE-22",
+         "A01:2021-Broken Access Control", "high", ("path-traversal", "file-write"),
+         "User-controlled data reaches a filesystem path without normalisation.",
+         "Resolve against a fixed base dir and verify the result stays inside it; use secure_filename."),
+    Rule("ssrf", "Server-side request forgery", "CWE-918",
+         "A10:2021-SSRF", "high", ("ssrf",),
+         "User-controlled data reaches an outbound HTTP client.",
+         "Allowlist destination hosts/schemes; block internal ranges; disable redirects."),
+    Rule("open-redirect", "Open redirect", "CWE-601",
+         "A01:2021-Broken Access Control", "medium", ("open-redirect",),
+         "User-controlled data reaches an HTTP redirect target.",
+         "Redirect only to a fixed allowlist of relative paths."),
+    Rule("xss", "Cross-site scripting", "CWE-79",
+         "A03:2021-Injection", "high", ("xss",),
+         "User-controlled data reaches an HTML/DOM output sink.",
+         "Contextually output-encode; avoid innerHTML / |safe / Html.Raw on untrusted data."),
+    Rule("template-injection", "Server-side template injection", "CWE-1336",
+         "A03:2021-Injection", "high", ("template-injection",),
+         "User-controlled data reaches a template compiled from a string.",
+         "Never build templates from input; pass data as template variables."),
+    Rule("insecure-deserialization", "Insecure deserialization", "CWE-502",
+         "A08:2021-Software and Data Integrity Failures", "high",
+         ("insecure-deserialization",),
+         "User-controlled data reaches an unsafe deserialisation API.",
+         "Use a safe format (JSON) and schema validation; never unpickle/readObject untrusted bytes."),
+    Rule("weak-crypto", "Weak cryptography", "CWE-327",
+         "A02:2021-Cryptographic Failures", "medium", ("weak-crypto",),
+         "A broken or weak cryptographic primitive is used (MD5/SHA-1/DES/ECB).",
+         "Use SHA-256+/bcrypt/argon2 for hashing; AES-GCM for encryption.", source_required=False),
+]
+
+_BY_SINK: dict[str, Rule] = {}
+for _r in RULES:
+    for _sc in _r.sink_categories:
+        _BY_SINK[_sc] = _r
+
+
+# ===========================================================================
+
+def evaluate(ctx: dict[str, Any]) -> list[Finding]:
+    """`ctx` is the SecurityModel dict from securityscan.py."""
+    findings: list[Finding] = []
+
+    endpoints = {e["handler"]: e for e in ctx.get("endpoints", [])}
+    authz_syms = {a.get("symbol") for a in ctx.get("auth_points", [])
+                  if a["kind"] in ("authorization", "role-check", "ownership-check", "guard")}
+    authz_eps = {a.get("endpoint") for a in ctx.get("auth_points", []) if a.get("endpoint")}
+    tests_cover = set()
+    for t in ctx.get("tests", []):
+        tests_cover.update(t.get("covers", []))
+
+    # -- flow-based rules ------------------------------------------
+    for p in ctx.get("data_flow_paths", []):
+        rule = _BY_SINK.get(p["sink_category"])
+        if rule is None:
+            continue
+        sink_step = p["steps"][-1]
+        src_step = p["steps"][0]
+        enclosing = sink_step.get("symbol")
+        reaches_ep = bool(src_step.get("kind") == "param") or any(
+            s.get("kind") == "param" for s in p["steps"])
+        no_authz = enclosing not in authz_syms
+        test_present = enclosing in tests_cover
+        conf = score(
+            source_identified=True, sink_identified=True,
+            complete_path=(p["certainty"] in ("proven", "likely")),
+            no_sanitizer=not p["sanitized"],
+            no_authorization=no_authz, reaches_endpoint=reaches_ep,
+            test_present=test_present, hops=p["hops"], certainty=p["certainty"],
+        )
+        severity = rule.severity
+        status = "reported"
+        reasoning = (f"{p['source_category']} flows to {p['sink_category']} "
+                     f"({p['certainty']}, {p['hops']} inter-procedural hop(s)).")
+        # a "possible" flow with no proven attacker source (e.g. dynamically
+        # built SQL string, source unknown) is downgraded one severity level.
+        if p["certainty"] == "possible" and not reaches_ep:
+            severity = _down(severity)
+            reasoning += (" Source is not proven attacker-controlled; reported as a "
+                          "dynamic-query-construction lead for review.")
+        if p["sanitized"]:
+            severity = "low"
+            status = "suppressed"
+            conf = round(conf * 0.4, 3)
+            reasoning += (f" A sanitiser (`{p.get('sanitizer')}`) was detected on the "
+                          f"path — reported for audit only.")
+        f = Finding(
+            rule_id=rule.id, title=rule.name, severity=severity, confidence=conf,
+            cwe=rule.cwe, owasp=rule.owasp, file=sink_step["file"],
+            line=sink_step["line"], language=_lang_of(ctx, sink_step["file"]),
+            message=f"{rule.name}: {rule.description}",
+            reasoning=reasoning, remediation=rule.remediation,
+            endpoint=_ep_key(endpoints.get(enclosing) or _ep_for_symbol(ctx, enclosing)),
+            source=p["source_category"], sink=p["sink_category"],
+            flow_id=p["id"],
+            evidence=[f"{s['file']}:{s['line']} — {s['kind']}: {s['expr'][:80]}"
+                      for s in p["steps"]],
+            related_tests=[t["id"] for t in ctx.get("tests", [])
+                           if enclosing in t.get("covers", [])],
+            status=status,
+        ).finalize()
+        findings.append(f)
+
+    # -- structural rule: weak crypto (no taint needed) -----------
+    for loc in ctx.get("security_locations", []):
+        if loc["subcategory"] == "weak-crypto":
+            findings.append(Finding(
+                rule_id="weak-crypto", title="Weak cryptography", severity="medium",
+                confidence=score(sink_identified=True, base=0.15, certainty="likely"),
+                cwe="CWE-327", owasp="A02:2021-Cryptographic Failures",
+                file=loc["file"], line=loc["line"], language=loc.get("language", ""),
+                message="Weak or broken cryptographic primitive in use.",
+                reasoning="Static match on a known-weak algorithm identifier.",
+                remediation=_BY_SINK["weak-crypto"].remediation,
+                sink="weak-crypto",
+                evidence=[f"{loc['file']}:{loc['line']} — {loc['evidence']}"],
+            ).finalize())
+
+    # -- structural rule: hardcoded secret -----------------------
+    for s in ctx.get("secrets", []):
+        findings.append(Finding(
+            rule_id="hardcoded-secret", title="Hardcoded secret", severity="high",
+            confidence=round(min(0.95, 0.45 + s.get("entropy", 0) / 12), 3),
+            cwe="CWE-798", owasp="A07:2021-Identification and Authentication Failures",
+            file=s["file"], line=s["line"], language="",
+            message=f"Possible hardcoded {s['kind']} committed to the repository.",
+            reasoning="Regex + entropy match on a credential-shaped literal.",
+            remediation="Move the secret to a secrets manager / env var; rotate the exposed value.",
+            evidence=[f"{s['file']}:{s['line']} — {s['evidence']}"],
+        ).finalize())
+
+    # -- structural rule: missing authorization / IDOR-lite -----
+    for e in ctx.get("endpoints", []):
+        if not _has_id_param(e["path"]):
+            continue
+        handler = e["handler"]
+        if handler in authz_syms or _ep_key(e) in authz_eps:
+            continue
+        # require evidence the handler actually touches a resource
+        touches_db = any(o.get("symbol") == handler for o in ctx.get("db_operations", [])) \
+            or any(handler and handler in (s.get("symbol") or "")
+                   for s in ctx.get("security_locations", [])
+                   if s["subcategory"] == "sql-execution")
+        reachable_db = handler in ctx.get("_handlers_reaching_db", set())
+        if not (touches_db or reachable_db):
+            continue
+        conf = score(reaches_endpoint=True, no_authorization=True,
+                     sink_identified=touches_db or reachable_db, base=0.15,
+                     certainty="likely")
+        findings.append(Finding(
+            rule_id="missing-authorization", title="Missing function-level authorization",
+            severity="medium", confidence=conf, cwe="CWE-862",
+            owasp="A01:2021-Broken Access Control",
+            file=e["file"], line=e["line"], language=e["language"],
+            message=(f"Endpoint `{e['method']} {e['path']}` takes a resource identifier "
+                     f"and performs a resource lookup, but no authorization check was "
+                     f"detected on its handler."),
+            reasoning="Parameterised route + resource access + zero detected authz points "
+                      "on the handler.",
+            remediation="Verify the caller is authenticated and owns / may access the "
+                        "referenced resource before returning it.",
+            endpoint=_ep_key(e), source="http-parameter", sink="broken-access-control",
+            evidence=[f"{e['file']}:{e['line']} — {e['method']} {e['path']} -> {handler}",
+                      "no auth_point associated with this handler/endpoint"],
+        ).finalize())
+
+    findings.sort(key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))
+    return findings
+
+
+# -- helpers ------------------------------------------------------------
+
+def _lang_of(ctx, file: str) -> str:
+    return ctx.get("_lang_by_file", {}).get(file, "")
+
+
+def _ep_key(e) -> str | None:
+    return f"{e['method']} {e['path']}" if e else None
+
+
+def _ep_for_symbol(ctx, sym):
+    if not sym:
+        return None
+    for e in ctx.get("endpoints", []):
+        if e["handler"] == sym or sym.endswith("." + e["handler"]):
+            return e
+    return None
+
+
+def _has_id_param(path: str) -> bool:
+    import re
+    return bool(re.search(r"[:{<]\s*\w*(id|pk|uuid|slug|key|name)\b|/:\w+|/<\w+>", path, re.I))

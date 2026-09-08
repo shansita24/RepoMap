@@ -1,0 +1,326 @@
+"""Security layer orchestrator (deterministic).
+
+Consumes the parsed IR + graphs, derives security context (auth points, DB
+operations, external services, tests, dependencies, secrets), runs the taint
+engine and the rule engine, builds the security knowledge graph, and returns a
+single ``SecurityModel`` dict. No LLM, no network.
+"""
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from . import RULES_VERSION, TAINT_VERSION
+from .catalog import Catalog
+from .deps import is_manifest, parse as parse_manifest
+from .model import AuthPoint, DbOperation, ExternalService, TestCase
+from .rules import evaluate as evaluate_rules
+from .secrets import scan_file as scan_secrets
+from .security import scan as catalog_scan
+from .taint import run as run_taint
+
+# ---- context-discovery pattern tables --------------------------------------
+_AUTH_DECORATORS = re.compile(
+    r"login_required|requires?_auth|authenticated|permission_required|"
+    r"PreAuthorize|Secured|RolesAllowed|Authorize|jwt_required|"
+    r"IsAuthenticated|has_permission|require_role|auth\.required", re.I)
+_AUTHZ_CALLS = re.compile(
+    r"\b(check_permission|has_perm|has_role|can_access|authorize|is_owner|"
+    r"ensure_owner|current_user|request\.user|get_current_user|verify_owner|"
+    r"abort\(403|PermissionDenied|AccessDenied|hasAuthority|hasRole)\b", re.I)
+_AUTHN_CALLS = re.compile(
+    r"\b(authenticate|login|sign_in|verify_password|check_password|jwt\.decode|"
+    r"jwt\.verify|verify_token|decode_token|session\[|passport\.|OAuth)\b", re.I)
+_DB_LIBS = re.compile(
+    r"sqlite3|psycopg2?|pymysql|MySQLdb|sqlalchemy|django\.db|peewee|"
+    r"mongoose|sequelize|typeorm|prisma|knex|pg\b|mysql2|"
+    r"database/sql|gorm|sqlx|jdbc|hibernate|Dapper|EntityFramework|"
+    r"mysqli|PDO|doctrine", re.I)
+_TEST_DIR = re.compile(r"(^|/)(tests?|__tests__|spec|testing)(/|$)", re.I)
+_TEST_NAME = re.compile(r"(^test[_A-Z]|_test$|Tests?$|Spec$|\.test\.|\.spec\.)")
+_SEC_TEST = re.compile(r"auth|permission|access|inject|xss|csrf|security|owner|forbid|401|403", re.I)
+_SECRET_SCAN_MAX = 400_000
+
+
+def run(files: list, graphs: dict[str, Any], repo: Path,
+        *, catalog: Catalog | None = None) -> dict[str, Any]:
+    cat = catalog or Catalog()
+    lang_by_file = {fa.path: (fa.language or "") for fa in files}
+    calls = [c for fa in files for c in fa.calls]
+    endpoints = [e for fa in files for e in fa.endpoints]
+    symbols = [s for fa in files for s in fa.symbols]
+    sym_by_qual = {s.qualified_name: s for s in symbols}
+    sym_by_file: dict[str, list] = defaultdict(list)
+    for s in symbols:
+        sym_by_file[s.file].append(s)
+
+    seclocs = catalog_scan(calls, endpoints, {}, lang_by_file)
+
+    # -- taint ----------------------------------------------------
+    taint = run_taint(files, endpoints, cat)
+    flows = taint["data_flow_paths"]
+    # taint-free structural signal: a dynamically *built* SQL string reaching a
+    # SQL sink (concatenation / f-string). No source proven -> "possible".
+    # Skip any that a real (source-started) taint path already covers.
+    _covered = {(p["file"], p["line"]) for p in flows}
+    flows += [p for p in _dynamic_query_flows(files, cat)
+              if (p["file"], p["line"]) not in _covered]
+
+    # -- auth points --------------------------------------------
+    auth_points: list[AuthPoint] = []
+    ep_by_handler = {}
+    for e in endpoints:
+        ep_by_handler.setdefault(e.handler, e)
+        ep_by_handler.setdefault(e.handler.split(".")[-1], e)
+
+    for s in symbols:
+        if s.kind not in ("function", "method", "constructor"):
+            continue
+        ep = ep_by_handler.get(s.qualified_name) or ep_by_handler.get(s.name)
+        ep_key = f"{ep.method} {ep.path}" if ep else None
+        for dec in s.decorators:
+            if _AUTH_DECORATORS.search(dec):
+                kind = ("authorization" if re.search(r"role|perm|Authorize|Secured", dec, re.I)
+                        else "authentication")
+                auth_points.append(AuthPoint(
+                    kind=kind, mechanism="decorator", file=s.file, line=s.line,
+                    language=s.language, symbol=s.qualified_name, endpoint=ep_key,
+                    evidence=f"@{dec}").finalize())
+    for c in calls:
+        expr = c.callee_expr
+        enc = c.caller
+        ep = ep_by_handler.get(enc or "") if enc else None
+        ep_key = f"{ep.method} {ep.path}" if ep else None
+        if _AUTHZ_CALLS.search(expr):
+            auth_points.append(AuthPoint(
+                kind="authorization", mechanism="call", file=c.file, line=c.line,
+                language=c.language, symbol=enc, endpoint=ep_key,
+                evidence=expr[:100]).finalize())
+        elif _AUTHN_CALLS.search(expr):
+            auth_points.append(AuthPoint(
+                kind="authentication", mechanism="call", file=c.file, line=c.line,
+                language=c.language, symbol=enc, endpoint=ep_key,
+                evidence=expr[:100]).finalize())
+
+    # -- db operations & external services --------------------
+    db_ops: list[DbOperation] = []
+    ext_svcs: list[ExternalService] = []
+    for c in calls:
+        lang = c.language
+        if cat.match_sink(c.callee_expr, lang) and \
+                (p := cat.match_sink(c.callee_expr, lang)).subcategory == "sql-execution":
+            lib = _first(_DB_LIBS, c.callee_expr) or _lib_hint(files, c.file) or "unknown"
+            db_ops.append(DbOperation(
+                kind="raw" if ".raw" in c.callee_expr.lower() else "query",
+                library=lib, file=c.file, line=c.line, language=lang,
+                symbol=c.caller, raw_sql=True, evidence=c.callee_expr[:100]).finalize())
+        sp = cat.match_sink(c.callee_expr, lang)
+        if sp and sp.subcategory == "ssrf":
+            ext_svcs.append(ExternalService(
+                kind="http", file=c.file, line=c.line, language=lang,
+                target=_url_in(c.args), method=_method_in(c.callee_expr),
+                symbol=c.caller, evidence=c.callee_expr[:100]).finalize())
+
+    # -- tests --------------------------------------------------
+    tests: list[TestCase] = []
+    for fa in files:
+        if not (_TEST_DIR.search(fa.path) or _TEST_NAME.search(Path(fa.path).name)):
+            continue
+        called = defaultdict(set)
+        for c in fa.calls:
+            if c.caller:
+                called[c.caller].add(c.callee_name)
+        for s in fa.symbols:
+            if s.kind not in ("function", "method"):
+                continue
+            if not (_TEST_NAME.search(s.name) or "test" in s.name.lower()):
+                continue
+            covers = []
+            for cn in called.get(s.qualified_name, ()):
+                for q in sym_by_qual:
+                    if q == cn or q.endswith("." + cn):
+                        covers.append(q)
+            kind = ("security" if _SEC_TEST.search(s.name) else
+                    "api" if re.search(r"api|endpoint|route|client|request", s.name, re.I)
+                    else "integration" if _TEST_DIR.search(fa.path) else "unit")
+            tests.append(TestCase(
+                kind=kind, name=s.qualified_name, file=fa.path, line=s.line,
+                language=s.language, covers=sorted(set(covers))).finalize())
+
+    # -- dependencies & secrets (read from disk) -------------
+    dependencies = []
+    secrets = []
+    for fa in files:
+        abs_p = repo / fa.path
+        eco = is_manifest(fa.path)
+        try:
+            if eco is not None and abs_p.is_file():
+                dependencies.extend(parse_manifest(fa.path, abs_p.read_bytes()))
+        except OSError:
+            pass
+        if fa.status in ("analyzed", "unsupported", "ignored") and fa.size <= _SECRET_SCAN_MAX:
+            try:
+                secrets.extend(scan_secrets(fa.path, abs_p.read_bytes()))
+            except OSError:
+                pass
+
+    # -- which handlers can reach a DB op (for IDOR rule) ---
+    handlers_reaching_db = _handlers_reaching_db(files, graphs, db_ops, seclocs)
+
+    sec: dict[str, Any] = {
+        "versions": {"taint": TAINT_VERSION, "rules": RULES_VERSION},
+        "endpoints": [asdict(e) for e in endpoints],
+        "security_locations": [asdict(s) for s in seclocs],
+        "data_flow_paths": flows,
+        "taint_stats": taint["stats"],
+        "auth_points": [asdict(a) for a in auth_points],
+        "db_operations": [asdict(o) for o in db_ops],
+        "external_services": [asdict(x) for x in ext_svcs],
+        "tests": [asdict(t) for t in tests],
+        "dependencies": [asdict(d) for d in dependencies],
+        "secrets": [asdict(s) for s in secrets],
+        "_lang_by_file": lang_by_file,
+        "_handlers_reaching_db": handlers_reaching_db,
+    }
+    sec["findings"] = [asdict(f) for f in evaluate_rules(sec)]
+
+    # -- security knowledge graph -----------------------------
+    from .secgraph import build as build_secgraph
+    g = build_secgraph(sec)
+    sec["graph_nodes"] = g["nodes"]
+    sec["graph_edges"] = g["edges"]
+    sec["mermaid"] = g["mermaid"]
+
+    sec["summary"] = _summarise(sec)
+    return sec
+
+
+# -- helpers ------------------------------------------------------------
+
+_CONCAT = re.compile(r"\+|%s|%d|\.format\(|f['\"]|`[^`]*\$\{|\$\w+|\"\s*\+|\.\s*join\(")
+
+
+def _dynamic_query_flows(files, cat):
+    """SQL sink whose argument (or a local assignment feeding it) is a built
+    string. Emits a `DataFlowPath` with source_category='dynamic-sql-string'."""
+    from .model import DataFlowPath, DataFlowStep
+    out = []
+    for fa in files:
+        assigns_by_func = defaultdict(list)
+        for a in fa.assigns:
+            assigns_by_func[a.func].append(a)
+        for c in fa.calls:
+            sp = cat.match_sink(c.callee_expr, c.language)
+            if not sp or sp.subcategory != "sql-execution":
+                continue
+            arg_blob = " ".join(c.args)
+            built_here = bool(_CONCAT.search(arg_blob))
+            feeder = None
+            arg_ids = set(re.findall(r"[A-Za-z_]\w*", arg_blob))
+            for a in assigns_by_func.get(c.caller, []):
+                if a.target in arg_ids and _CONCAT.search(a.rhs) and \
+                        re.search(r"(?i)select|insert|update|delete|where|from", a.rhs):
+                    feeder = a
+                    break
+            if not built_here and feeder is None:
+                continue
+            steps = []
+            if feeder is not None:
+                steps.append(DataFlowStep("assign", f"{feeder.target} = {feeder.rhs}"[:120],
+                                          fa.path, feeder.line, c.caller, "dynamic-sql-string"))
+            steps.append(DataFlowStep("sink", c.callee_expr[:120], fa.path, c.line,
+                                      c.caller, sp.id))
+            p = DataFlowPath(source_category="dynamic-sql-string",
+                             sink_category="sql-execution", steps=steps,
+                             certainty="possible", sanitized=False, hops=0).finalize()
+            out.append({**asdict(p), "steps": [asdict(s) for s in p.steps]})
+    return out
+
+
+def _first(rx, text):
+    m = rx.search(text)
+    return m.group(0) if m else None
+
+
+def _lib_hint(files, path):
+    for fa in files:
+        if fa.path == path:
+            for imp in fa.imports:
+                if _DB_LIBS.search(imp.module):
+                    return imp.module.split(".")[0]
+    return None
+
+
+def _url_in(args):
+    for a in args:
+        m = re.search(r"https?://[^\s'\"]+", a)
+        if m:
+            return m.group(0)
+    return None
+
+
+def _method_in(expr):
+    m = re.search(r"\.(get|post|put|delete|patch|head|Get|Post|NewRequest)\b", expr)
+    return m.group(1).upper() if m else None
+
+
+def _handlers_reaching_db(files, graphs, db_ops, seclocs) -> set[str]:
+    db_funcs = {o.symbol for o in db_ops if o.symbol}
+    db_funcs |= {s.symbol for s in seclocs
+                 if s.subcategory == "sql-execution" and s.symbol}
+    if not db_funcs:
+        return set()
+    # reverse call graph over resolved edges
+    callers: dict[str, set[str]] = defaultdict(set)
+    for e in graphs.get("call_edges", []):
+        callers[e["callee"]].add(e["caller"])
+    reaching: set[str] = set()
+    frontier = set(db_funcs)
+    for _ in range(12):
+        nxt = set()
+        for f in frontier:
+            for c in callers.get(f, ()):
+                if c not in reaching:
+                    reaching.add(c)
+                    nxt.add(c)
+        if not nxt:
+            break
+        frontier = nxt
+    return reaching | db_funcs
+
+
+def _summarise(sec):
+    from collections import Counter
+    fs = sec["findings"]
+    reported = [f for f in fs if f["status"] == "reported"]
+    return {
+        "findings_total": len(fs),
+        "findings_reported": len(reported),
+        "by_severity": dict(Counter(f["severity"] for f in reported).most_common()),
+        "by_rule": dict(Counter(f["rule_id"] for f in reported).most_common()),
+        "data_flow_paths": len(sec["data_flow_paths"]),
+        "unsanitized_paths": sum(1 for p in sec["data_flow_paths"] if not p["sanitized"]),
+        "endpoints": len(sec["endpoints"]),
+        "endpoints_without_authz": _eps_without_authz(sec),
+        "auth_points": len(sec["auth_points"]),
+        "db_operations": len(sec["db_operations"]),
+        "external_services": len(sec["external_services"]),
+        "dependencies": len(sec["dependencies"]),
+        "secrets": len(sec["secrets"]),
+        "tests": len(sec["tests"]),
+    }
+
+
+def _eps_without_authz(sec) -> int:
+    guarded = {a["endpoint"] for a in sec["auth_points"] if a.get("endpoint")}
+    guarded |= {a["symbol"] for a in sec["auth_points"]
+                if a["kind"] in ("authorization", "role-check", "ownership-check")}
+    n = 0
+    for e in sec["endpoints"]:
+        key = f"{e['method']} {e['path']}"
+        if key not in guarded and e["handler"] not in guarded:
+            n += 1
+    return n

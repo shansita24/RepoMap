@@ -1,0 +1,66 @@
+"""Deterministic validation — run BEFORE any LLM reasoning.
+
+Every check answers "does this actually exist in the knowledge store / on disk?"
+A hypothesis that fails a structural check is marked ``rejected`` or
+``insufficient`` — never confirmed on narrative alone.
+"""
+from __future__ import annotations
+
+from ..query import Query
+
+
+def check_location(q: Query, path: str, line: int) -> bool:
+    snip = q.snippet(path, line, 0)
+    return "error" not in snip and bool(snip.get("lines"))
+
+
+def check_flow(q: Query, flow: dict | None) -> tuple[bool, str]:
+    if not flow:
+        return False, "no data-flow path attached"
+    steps = flow.get("steps", [])
+    if len(steps) < 2:
+        return False, "path has fewer than 2 steps"
+    if steps[0]["kind"] not in ("source", "param"):
+        return False, "path does not start at a source"
+    if steps[-1]["kind"] != "sink":
+        return False, "path does not end at a sink"
+    for s in steps:
+        if not check_location(q, s["file"], s["line"]):
+            return False, f"step location {s['file']}:{s['line']} not found on disk"
+    return True, "source, sink and all connecting steps verified on disk"
+
+
+def check_no_authz(q: Query, endpoint_key: str, handler: str) -> tuple[bool, str]:
+    az = q.get_authorization_points()
+    for a in az:
+        if a.get("endpoint") == endpoint_key or a.get("symbol") == handler \
+                or (handler and a.get("symbol") and handler.endswith(a["symbol"].split(".")[-1])):
+            return False, f"authorization check present at {a['file']}:{a['line']}"
+    return True, "no authorization / ownership check associated with this handler"
+
+
+def check_reaches_resource(q: Query, handler: str) -> tuple[bool, str]:
+    for o in q.get_database_operations():
+        if o.get("symbol") == handler:
+            return True, f"database operation at {o['file']}:{o['line']}"
+    for s in q.get_sinks("sql-execution"):
+        if s.get("symbol") == handler:
+            return True, f"SQL execution at {s['file']}:{s['line']}"
+    # transitive: any callee reaches a db op
+    for c in q.get_callees(handler):
+        if c.get("callee_symbol"):
+            for o in q.get_database_operations():
+                if o.get("symbol") == c["callee_symbol"]:
+                    return True, (f"reaches DB via {c['callee_symbol']} "
+                                  f"({o['file']}:{o['line']})")
+    return False, "no resource lookup found in or below this handler"
+
+
+def check_secret(q: Query, path: str, line: int) -> tuple[bool, str]:
+    snip = q.snippet(path, line, 0)
+    if "error" in snip or not snip.get("lines"):
+        return False, "line not found"
+    text = snip["lines"][0]["text"].strip().lower()
+    if any(p in text for p in ("example", "changeme", "your_", "<", "dummy", "placeholder")):
+        return False, "looks like a placeholder"
+    return True, "credential-shaped literal present on the line"

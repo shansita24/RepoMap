@@ -298,30 +298,70 @@ def _mk_endpoint(ctx: _Ctx, method, path, framework, handler, line):
 
 
 # =========================================================================
+# Assignment queries (captures: @target @rhs) — feed the taint engine
+# =========================================================================
+_JS_ASSIGN = r"""
+(variable_declarator name:(identifier) @target value:(_) @rhs)
+(assignment_expression left:(identifier) @target right:(_) @rhs)
+(assignment_expression left:(member_expression) @target right:(_) @rhs)
+"""
+_JAVA_ASSIGN = r"""
+(local_variable_declaration declarator:(variable_declarator
+    name:(identifier) @target value:(_) @rhs))
+(assignment_expression left:(identifier) @target right:(_) @rhs)
+(field_access) @_ (assignment_expression left:(field_access) @target right:(_) @rhs)
+"""
+_GO_ASSIGN = r"""
+(short_var_declaration left:(expression_list (identifier) @target)
+    right:(expression_list (_) @rhs))
+(assignment_statement left:(expression_list (identifier) @target)
+    right:(expression_list (_) @rhs))
+(var_spec name:(identifier) @target value:(expression_list (_) @rhs))
+"""
+_RUST_ASSIGN = r"""
+(let_declaration pattern:(identifier) @target value:(_) @rhs)
+(assignment_expression left:(identifier) @target right:(_) @rhs)
+"""
+_C_ASSIGN = r"""
+(init_declarator declarator:(identifier) @target value:(_) @rhs)
+(assignment_expression left:(identifier) @target right:(_) @rhs)
+"""
+_CS_ASSIGN = r"""
+(variable_declarator name:(identifier) @target (_) @rhs)
+(assignment_expression left:(identifier) @target right:(_) @rhs)
+"""
+_PHP_ASSIGN = r"""
+(assignment_expression left:(variable_name) @target right:(_) @rhs)
+(assignment_expression left:(member_access_expression) @target right:(_) @rhs)
+"""
+
+
 def build_specs() -> list[LangSpec]:
     js_strip = lambda s: s.strip('"\'` ')
     return [
         LangSpec("javascript", "javascript", _JS_DEFS, _JS_IMPORTS, _JS_CALLS,
-                 ns_capture="package", stdlib=_NODE_STD, strip_import=js_strip,
-                 endpoints=_js_endpoints),
+                 assign_query=_JS_ASSIGN, ns_capture="package", stdlib=_NODE_STD,
+                 strip_import=js_strip, endpoints=_js_endpoints),
         LangSpec("typescript", "typescript", _TS_DEFS, _JS_IMPORTS, _JS_CALLS,
-                 stdlib=_NODE_STD, strip_import=js_strip, endpoints=_js_endpoints),
+                 assign_query=_JS_ASSIGN, stdlib=_NODE_STD, strip_import=js_strip,
+                 endpoints=_js_endpoints),
         LangSpec("java", "java", _JAVA_DEFS, _JAVA_IMPORTS, _JAVA_CALLS,
-                 stdlib=_JAVA_STD, strip_import=lambda s: s.strip(),
-                 endpoints=_java_endpoints),
+                 assign_query=_JAVA_ASSIGN, stdlib=_JAVA_STD,
+                 strip_import=lambda s: s.strip(), endpoints=_java_endpoints),
         LangSpec("go", "go", _GO_DEFS, _GO_IMPORTS, _GO_CALLS,
-                 stdlib=_GO_STD, strip_import=lambda s: s.strip('"'),
-                 endpoints=_go_endpoints),
+                 assign_query=_GO_ASSIGN, stdlib=_GO_STD,
+                 strip_import=lambda s: s.strip('"'), endpoints=_go_endpoints),
         LangSpec("rust", "rust", _RUST_DEFS, _RUST_IMPORTS, _RUST_CALLS,
-                 ns_capture="package", stdlib=_RUST_STD,
+                 assign_query=_RUST_ASSIGN, ns_capture="package", stdlib=_RUST_STD,
                  strip_import=lambda s: s.strip()),
         LangSpec("c", "c", _C_DEFS, _C_IMPORTS, _C_CALLS,
-                 strip_import=lambda s: s.strip('"<> ')),
+                 assign_query=_C_ASSIGN, strip_import=lambda s: s.strip('"<> ')),
         LangSpec("cpp", "cpp", _CPP_DEFS, _C_IMPORTS, _CPP_CALLS,
-                 strip_import=lambda s: s.strip('"<> ')),
+                 assign_query=_C_ASSIGN, strip_import=lambda s: s.strip('"<> ')),
         LangSpec("csharp", "csharp", _CS_DEFS, _CS_IMPORTS, _CS_CALLS,
-                 stdlib=_CS_STD, strip_import=lambda s: s.strip(),
-                 endpoints=_cs_endpoints),
+                 assign_query=_CS_ASSIGN, stdlib=_CS_STD,
+                 strip_import=lambda s: s.strip(), endpoints=_cs_endpoints),
         LangSpec("php", "php", _PHP_DEFS, _PHP_IMPORTS, _PHP_CALLS,
-                 strip_import=lambda s: s.strip("\\ "), endpoints=_php_endpoints),
+                 assign_query=_PHP_ASSIGN, strip_import=lambda s: s.strip("\\ "),
+                 endpoints=_php_endpoints),
     ]
