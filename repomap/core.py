@@ -1,14 +1,22 @@
 """Pipeline orchestration — language-neutral.
 
-    discover -> detect language -> pick analyzer (registry)
-             -> cache hit | analyze  -> IR
-             -> graph (imports, calls, cycles) -> security pass
-             -> knowledge store + model
+    discover  -> TRIAGE (plan: analyze | skip | ignore, no content read)
+              -> per planned file:  stat/mtime cache hit
+                                  | content-hash cache hit  (single read)
+                                  | parse                   (optionally parallel)
+              -> graph (imports, calls, cycles) -> security pass
+              -> knowledge store + model
+
+Only files the plan marks ``analyze`` are ever opened. Everything else is
+recorded from its path + one ``stat()`` and never read.
 """
 from __future__ import annotations
 
+import hashlib
+import os
 import subprocess
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
@@ -16,14 +24,16 @@ from . import PIPELINE_VERSION
 from .analyzers.registry import analyzer_versions, get_analyzer, supported_languages
 from .discovery import discover_files
 from .graph import build as build_graphs
-from .hashing import sha256_file
-from .languages import CODE_LANGUAGES, detect_language, looks_binary
 from .model import FileAnalysis
+from .plan import DEFAULT_MAX_BYTES, PlannedFile, build_plan
 from .report_json import build_model
 from .security import scan as security_scan
 from .store import Store
 
 Progress = Callable[[str, str], None]
+
+#: below this many files to parse, a process pool costs more than it saves.
+_PARALLEL_MIN = 200
 
 
 def analyze_repo(
@@ -35,6 +45,9 @@ def analyze_repo(
     since: str | None = None,
     extra_ignores: tuple[str, ...] = (),
     security: bool = False,
+    jobs: int = 1,
+    max_file_kb: int = DEFAULT_MAX_BYTES // 1024,
+    include_vendored: bool = False,
     progress: Progress = lambda *_: None,
 ) -> dict[str, Any]:
     started = time.time()
@@ -49,86 +62,86 @@ def analyze_repo(
     all_paths = [p.as_posix() for p in rel_paths]
     keep = set(all_paths)
 
-    changed: set[str] | None = None
-    if since:
-        changed = _changed_since(repo, since)
+    changed: set[str] | None = _changed_since(repo, since) if since else None
 
-    supported = supported_languages()
     an_versions = analyzer_versions()
 
+    # -- 1. TRIAGE: decide what to read, before reading anything ---------
+    plan = build_plan(repo, rel_paths, extra_ignores=extra_ignores,
+                      max_bytes=max_file_kb * 1024, include_vendored=include_vendored)
+
     results: list[FileAnalysis] = []
-    n_parsed = n_cached = n_unsupported = n_skipped = 0
 
-    for rel in rel_paths:
-        rel_s = rel.as_posix()
-        abs_p = repo / rel
-        try:
-            head = abs_p.open("rb").read(4096)
-        except OSError as exc:
-            results.append(_stub(rel_s, None, "error", "", 0, str(exc)))
-            continue
+    # not-analysed files: recorded straight from the plan, never opened
+    stub_fas = [_stub(s.path, s.language, s.status, "", s.size) for s in plan.stubs]
+    results.extend(stub_fas)
+    if use_cache and stub_fas:
+        store.put_stubs(repo_id, stub_fas)
 
-        language = detect_language(rel_s, head)
+    # -- 2. resolve each planned file against the cache -----------------
+    n_parsed = n_cached = 0
+    to_parse: list[tuple[PlannedFile, bytes, str]] = []
 
-        if looks_binary(head):
-            results.append(_stub(rel_s, language, "binary", "", abs_p.stat().st_size))
-            n_skipped += 1
-            continue
+    for pf in plan.analyze:
+        abs_p = repo / pf.path
+        an = get_analyzer(pf.language)
+        row = store.file_row(repo_id, pf.path) if use_cache else None
+        fresh = (row is not None
+                 and row["analyzer"] == an.name
+                 and row["analyzer_version"] == an.version
+                 and row["status"] != "error")
 
-        analyzer = get_analyzer(language)
-
-        # --since fast path: trust cache row without re-hashing
-        if (use_cache and changed is not None and rel_s not in changed
-                and analyzer is not None):
-            row = store.conn.execute(
-                "SELECT facts_json, analyzer, analyzer_version, status FROM files "
-                "WHERE repo_id=? AND path=?", (repo_id, rel_s)).fetchone()
-            if (row and row["analyzer"] == analyzer.name
-                    and row["analyzer_version"] == analyzer.version
-                    and row["status"] != "error"):
-                import json as _json
-                results.append(FileAnalysis.from_dict(_json.loads(row["facts_json"])))
+        # (a) --since fast path: git says this file did not change
+        if fresh and changed is not None and pf.path not in changed:
+            hit = store.get_cached(repo_id, pf.path, row["sha256"], an.name, an.version)
+            if hit is not None:
+                results.append(hit)
                 n_cached += 1
-                progress("cache", rel_s)
+                progress("cache", pf.path)
                 continue
 
+        # (b) stat fast path: same size + mtime + analyzer -> trust the blob,
+        #     never hash, never read
+        if fresh and row["sha256"] and row["size"] == pf.size \
+                and row["mtime_ns"] == pf.mtime_ns:
+            hit = store.get_cached(repo_id, pf.path, row["sha256"], an.name, an.version)
+            if hit is not None:
+                results.append(hit)
+                n_cached += 1
+                progress("cache", pf.path)
+                continue
+
+        # (c) read once; hash in memory (no second open)
         try:
-            digest = sha256_file(abs_p)
-            size = abs_p.stat().st_size
+            source = abs_p.read_bytes()
         except OSError as exc:
-            results.append(_stub(rel_s, language, "error", "", 0, str(exc)))
+            results.append(_stub(pf.path, pf.language, "error", "", pf.size, str(exc)))
             continue
+        digest = hashlib.sha256(source).hexdigest()
 
-        if analyzer is None:
-            is_code = language in CODE_LANGUAGES
-            fa = _stub(rel_s, language,
-                       "unsupported" if is_code else "ignored",
-                       digest, size, lines=head.count(b"\n") + 1)
-            results.append(fa)
-            if use_cache:
-                store.put_file(repo_id, fa)
-            if is_code:
-                n_unsupported += 1
-            continue
-
-        cached = (store.get_cached(repo_id, rel_s, digest, analyzer.name, analyzer.version)
+        cached = (store.get_cached(repo_id, pf.path, digest, an.name, an.version)
                   if use_cache else None)
         if cached is not None:
             results.append(cached)
+            if use_cache and row is not None and row["mtime_ns"] != pf.mtime_ns:
+                store.touch_mtime(repo_id, pf.path, pf.mtime_ns)
             n_cached += 1
-            progress("cache", rel_s)
+            progress("cache", pf.path)
             continue
 
-        source = abs_p.read_bytes()
-        fa = analyzer.analyze(rel_s, source, language, digest, size)
+        to_parse.append((pf, source, digest))
+
+    # -- 3. parse the remainder (optionally across processes) ----------
+    for pf, fa in _run_parsers(to_parse, jobs):
         results.append(fa)
         if use_cache:
-            store.put_file(repo_id, fa)
+            store.put_file(repo_id, fa, mtime_ns=pf.mtime_ns)
         n_parsed += 1
-        progress("parse", rel_s)
+        progress("parse", pf.path)
 
     pruned = store.prune(repo_id, keep) if use_cache else 0
 
+    # -- 4. graphs + security-relevant locations ----------------------
     analyzable = [fa for fa in results if fa.status in ("analyzed", "error")]
     graphs = build_graphs(analyzable)
 
@@ -136,7 +149,6 @@ def analyze_repo(
     all_calls = [c for fa in results for c in fa.calls]
     all_eps = [e for fa in results for e in fa.endpoints]
     sec = security_scan(all_calls, all_eps, {}, lang_by_file)
-    # attach security locations back onto their files (for the store)
     by_file: dict[str, list] = {}
     for s in sec:
         by_file.setdefault(s.file, []).append(s)
@@ -161,8 +173,6 @@ def analyze_repo(
     security_model: dict[str, Any] | None = None
     if security:
         from .securityscan import run as run_security
-        # pass ALL files: dependency/secret scanning needs manifests + config
-        # files that carry no symbols (status "ignored").
         security_model = run_security(results, graphs, repo)
         if use_cache:
             store.write_security(repo_id, security_model)
@@ -170,10 +180,14 @@ def analyze_repo(
 
     stats = {
         **run_info,
-        "files_unsupported": n_unsupported,
-        "files_skipped_binary": n_skipped,
+        "files_unsupported": sum(f.status == "unsupported" for f in results),
+        "files_skipped": plan.summary()["skipped"],
+        "files_skipped_binary": (plan.reasons.get("binary-ext", 0)
+                                 + plan.reasons.get("binary-sniff", 0)),
+        "skip_reasons": dict(plan.reasons),
         "analyzer_versions": an_versions,
-        "supported_languages": sorted(supported),
+        "supported_languages": sorted(supported_languages()),
+        "parallel_jobs": jobs if len(to_parse) >= _PARALLEL_MIN and jobs != 1 else 1,
         "since": since,
         "changed_files": sorted(changed) if changed is not None else None,
     }
@@ -186,7 +200,67 @@ def analyze_repo(
     return model
 
 
+def plan_repo(
+    repo: Path,
+    *,
+    extra_ignores: tuple[str, ...] = (),
+    max_file_kb: int = DEFAULT_MAX_BYTES // 1024,
+    include_vendored: bool = False,
+) -> dict[str, Any]:
+    """Run only the triage phase — no file is read or parsed. Powers
+    ``repomap plan`` so the read/skip decision is inspectable up front."""
+    repo = repo.resolve()
+    rel_paths = discover_files(repo, extra_ignores=extra_ignores)
+    plan = build_plan(repo, rel_paths, extra_ignores=extra_ignores,
+                      max_bytes=max_file_kb * 1024, include_vendored=include_vendored)
+    return {
+        "repository": str(repo),
+        "summary": plan.summary(),
+        "analyze": [
+            {"path": p.path, "language": p.language, "analyzer": p.analyzer_name,
+             "size": p.size}
+            for p in sorted(plan.analyze, key=lambda p: p.path)
+        ],
+        "skipped": [
+            {"path": s.path, "status": s.status, "reason": s.reason,
+             "language": s.language, "size": s.size}
+            for s in sorted(plan.stubs, key=lambda s: s.path)
+        ],
+    }
+
+
 # ---------------------------------------------------------------------------
+
+def _run_parsers(items: list[tuple[PlannedFile, bytes, str]],
+                 jobs: int) -> list[tuple[PlannedFile, FileAnalysis]]:
+    if not items:
+        return []
+    if jobs and jobs != 1 and len(items) >= _PARALLEL_MIN:
+        workers = (os.cpu_count() or 1) if jobs <= 0 else jobs
+        try:
+            payload = [(pf.path, src, pf.language, dg, pf.size)
+                       for pf, src, dg in items]
+            done: dict[str, FileAnalysis] = {}
+            with ProcessPoolExecutor(max_workers=workers) as ex:
+                for path, d in ex.map(_parse_one, payload, chunksize=16):
+                    done[path] = FileAnalysis.from_dict(d)
+            if len(done) == len(items):
+                return [(pf, done[pf.path]) for pf, _s, _d in items]
+        except Exception:
+            pass   # any pool failure -> deterministic serial fallback
+    out: list[tuple[PlannedFile, FileAnalysis]] = []
+    for pf, src, dg in items:
+        an = get_analyzer(pf.language)
+        out.append((pf, an.analyze(pf.path, src, pf.language, dg, pf.size)))
+    return out
+
+
+def _parse_one(job: tuple) -> tuple[str, dict]:
+    """Process-pool worker: pure ``(path, bytes) -> IR dict``."""
+    path, source, language, digest, size = job
+    an = get_analyzer(language)
+    return path, an.analyze(path, source, language, digest, size).to_dict()
+
 
 def _stub(path: str, language: str | None, status: str, sha: str, size: int,
           error: str | None = None, lines: int = 0) -> FileAnalysis:

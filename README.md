@@ -19,6 +19,7 @@ source of truth.
 
 | Command | Deterministic? | Output |
 |---|---|---|
+| `repomap plan <repo>` | yes | the up-front triage decision: which files will be read/parsed, which are skipped (vendored / generated / minified / lockfile / binary / too-large) and why — **reads no file contents** |
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
 | `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
@@ -84,6 +85,33 @@ sectest: 5 findings (critical:1 high:2 medium:2) | 3 flows (3 unsanitised) |
   through a detected sanitiser are `suppressed`; `missing-authorization` requires
   a parameterised route + a detected resource lookup + zero authz points.
 
+## Scan triage & incremental analysis
+
+`repomap` decides **what to read before it reads anything** (`plan.py`). For every
+discovered path it classifies from the path + one `stat()` — no content read:
+
+- **skip** — inside `vendor/` `third_party/` `node_modules/` … ; a lockfile
+  (`package-lock.json`, `go.sum`, `Cargo.lock`, …); generated / minified output
+  (`*.min.js`, `*_pb2.py`, `*.pb.go`, `*.generated.*`, `*.map`); a binary
+  extension (images, archives, fonts, compiled objects, model weights, …); or
+  larger than `--max-file-kb` (default 1500).
+- **stub** — data / markup / config with no analyzer (kept for the security
+  layer's manifest + secret scan, never parsed).
+- **analyze** — real source with an analyzer, within budget.
+
+`repomap plan <repo>` prints this decision. `--include-vendored` overrides the
+vendored-dir skip.
+
+Then, per analysed file:
+
+1. **stat fast path** — unchanged `(size, mtime)` ⇒ rehydrate the cached IR;
+   the file is never opened or hashed.
+2. **content-hash fast path** — one `read_bytes()`, hash in memory; matches the
+   stored hash ⇒ rehydrate (and the mtime is refreshed so step 1 hits next time).
+3. **parse** — only now. `--jobs N` parses across N processes (`0` = one per
+   CPU); it engages only above ~200 files to parse and falls back to a
+   deterministic serial pass on any pool error.
+
 ## SQLite knowledge store
 
 One file (`.repomap/repomap.db`). Parse-layer tables (`files` cache + `symbols`,
@@ -107,8 +135,9 @@ invalidation; multi-repo, multi-run.
 
 ```
 repomap/
-  core.py            pipeline: discover → analyze (cache|parse) → graph → [security] → store → model
+  core.py            pipeline: discover → triage → analyze (cache|parse) → graph → [security] → store → model
   model.py           the Common IR (parse-layer + security-layer entities)
+  plan.py            up-front scan triage (read/skip/ignore decision, no content read)
   discovery.py languages.py hashing.py
   analyzers/         base · registry · python_ast · treesitter · specs   (only place with per-language code)
   graph.py           import graph · call resolution · cycles
@@ -123,5 +152,5 @@ repomap/
   report_json.py report_md.py report_security.py
   agent/            llm · tools · planner · hypotheses · validator · investigator
   cli.py
-tests/              41 tests · fixtures/poly (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
+tests/              46 tests · fixtures/poly (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

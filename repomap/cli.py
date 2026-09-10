@@ -30,23 +30,38 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("path", type=Path)
         sp.add_argument("--cache-dir", type=Path, default=None)
 
+    def scan_knobs(sp):
+        sp.add_argument("--ignore", action="append", default=[], metavar="DIR")
+        sp.add_argument("--jobs", type=int, default=1, metavar="N",
+                        help="parse across N processes (0 = one per CPU); "
+                             "only engages above ~200 files to parse")
+        sp.add_argument("--max-file-kb", type=int, default=1500, metavar="KB",
+                        help="skip source files larger than this (default 1500)")
+        sp.add_argument("--include-vendored", action="store_true",
+                        help="also analyse vendor/ third_party/ etc.")
+        sp.add_argument("--rebuild", action="store_true")
+        sp.add_argument("-q", "--quiet", action="store_true")
+
     a = sub.add_parser("analyze", help="deterministic repository intelligence")
     repo_arg(a)
     a.add_argument("-o", "--output", type=Path, default=None)
     a.add_argument("--format", default="md,json")
     a.add_argument("--since", metavar="GIT_REF")
-    a.add_argument("--ignore", action="append", default=[], metavar="DIR")
-    a.add_argument("--rebuild", action="store_true")
     a.add_argument("--no-cache", action="store_true")
-    a.add_argument("-q", "--quiet", action="store_true")
+    scan_knobs(a)
 
     s = sub.add_parser("security", help="deterministic SAST (taint + rules)")
     repo_arg(s)
     s.add_argument("-o", "--output", type=Path, default=None)
     s.add_argument("--format", default="md,json")
-    s.add_argument("--ignore", action="append", default=[], metavar="DIR")
-    s.add_argument("--rebuild", action="store_true")
-    s.add_argument("-q", "--quiet", action="store_true")
+    scan_knobs(s)
+
+    pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
+    repo_arg(pl)
+    pl.add_argument("--ignore", action="append", default=[], metavar="DIR")
+    pl.add_argument("--max-file-kb", type=int, default=1500, metavar="KB")
+    pl.add_argument("--include-vendored", action="store_true")
+    pl.add_argument("--json", action="store_true")
 
     f = sub.add_parser("findings", help="list findings from the last security run")
     repo_arg(f)
@@ -113,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
         print("removed" if not db.exists() else "kept (in use)")
         return 0
 
+    if args.cmd == "plan":
+        return _cmd_plan(args, repo)
     if args.cmd in ("analyze", "security"):
         return _cmd_scan(args, repo, cache_dir)
     if args.cmd == "findings":
@@ -148,7 +165,11 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         rebuild=getattr(args, "rebuild", False),
         since=getattr(args, "since", None),
         extra_ignores=tuple(getattr(args, "ignore", [])),
-        security=want_security, progress=progress,
+        security=want_security,
+        jobs=getattr(args, "jobs", 1),
+        max_file_kb=getattr(args, "max_file_kb", 1500),
+        include_vendored=getattr(args, "include_vendored", False),
+        progress=progress,
     )
 
     formats = {x.strip() for x in args.format.split(",") if x.strip()}
@@ -176,9 +197,11 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
 
     st = model["statistics"]
     c = model["analysis"]["cache"]
+    jobs = model["analysis"].get("parallel_jobs", 1)
     print(f"\n{repo.name}: {c['files_total']} files, {st['files_analyzed']} analyzed "
-          f"({c['parsed']} parsed / {c['cached']} cached / {c['pruned']} pruned) in "
-          f"{model['analysis']['duration_sec']}s")
+          f"({c['parsed']} parsed / {c['cached']} cached / {c['pruned']} pruned / "
+          f"{st.get('files_skipped', 0)} skipped) in {model['analysis']['duration_sec']}s"
+          + (f" [jobs={jobs}]" if jobs != 1 else ""))
     if want_security:
         s = model["security"]["summary"]
         sv = " ".join(f"{k}:{v}" for k, v in s["by_severity"].items()) or "none"
@@ -191,6 +214,34 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
               f"{st['call_edges']} call edges | {st['security_locations']} security-relevant")
     for _f, path in targets:
         print(f"wrote {path}")
+    return 0
+
+
+def _cmd_plan(args, repo: Path) -> int:
+    if not repo.is_dir():
+        print(f"error: {repo} is not a directory", file=sys.stderr)
+        return 2
+    from .core import plan_repo
+    p = plan_repo(repo, extra_ignores=tuple(args.ignore),
+                  max_file_kb=args.max_file_kb,
+                  include_vendored=args.include_vendored)
+    if args.json:
+        print(json.dumps(p, indent=2))
+        return 0
+    s = p["summary"]
+    print(f"{repo.name}: {s['files_discovered']} discovered -> "
+          f"{s['to_analyze']} to analyse, {s['stubbed']} not read "
+          f"({s['skipped']} skipped / {s['unsupported']} unsupported / "
+          f"{s['ignored']} ignored)\n")
+    print("skip / ignore reasons:")
+    for reason, n in s["reasons"].items():
+        print(f"  {n:6}  {reason}")
+    by_lang: dict[str, int] = {}
+    for f in p["analyze"]:
+        by_lang[f["language"]] = by_lang.get(f["language"], 0) + 1
+    print("\nto analyse, by language:")
+    for lang, n in sorted(by_lang.items(), key=lambda kv: -kv[1]):
+        print(f"  {n:6}  {lang}")
     return 0
 
 

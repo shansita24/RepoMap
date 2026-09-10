@@ -26,7 +26,8 @@ def write_markdown(model: dict[str, Any], out: Path) -> None:
     w(f"- **Repository:** `{repo['root']}`"
       + (f" @ `{repo['commit']}`" if repo["commit"] else ""))
     w(f"- **Files:** {st['files']} discovered · {st['files_analyzed']} analyzed · "
-      f"{st['files_unsupported']} unsupported · {st['files_binary']} binary")
+      f"{st['files_unsupported']} unsupported · {st.get('files_skipped', 0)} skipped "
+      f"(triage) · {st['files_binary']} binary")
     w(f"- **Languages:** {langs}")
     w(f"- **Symbols:** {st['symbols']} · **Endpoints:** {st['endpoints']} · "
       f"**Call edges (resolved):** {st['call_edges']} · "

@@ -22,7 +22,7 @@ from typing import Any
 
 from .model import FileAnalysis
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS files (
     repo_id          INTEGER NOT NULL REFERENCES repositories(id),
     path             TEXT NOT NULL,
     sha256           TEXT NOT NULL,
+    mtime_ns         INTEGER NOT NULL DEFAULT 0,
     language         TEXT,
     analyzer         TEXT,
     analyzer_version INTEGER NOT NULL,
@@ -239,6 +240,13 @@ class Store:
         return cur.lastrowid
 
     # -- incremental cache ------------------------------------------
+    def file_row(self, repo_id: int, path: str) -> sqlite3.Row | None:
+        """The raw cache row for one path (for the stat / mtime fast-path)."""
+        return self.conn.execute(
+            "SELECT sha256, mtime_ns, size, analyzer, analyzer_version, status "
+            "FROM files WHERE repo_id=? AND path=?", (repo_id, path),
+        ).fetchone()
+
     def get_cached(self, repo_id: int, path: str, sha256: str,
                    analyzer: str | None, analyzer_version: int) -> FileAnalysis | None:
         row = self.conn.execute(
@@ -258,17 +266,44 @@ class Store:
         except Exception:
             return None
 
-    def put_file(self, repo_id: int, fa: FileAnalysis) -> None:
+    def touch_mtime(self, repo_id: int, path: str, mtime_ns: int) -> None:
+        """Refresh the recorded mtime after a content-hash cache hit, so the
+        next run takes the cheap stat path instead of re-hashing."""
         self.conn.execute(
-            "INSERT INTO files(repo_id,path,sha256,language,analyzer,analyzer_version,"
-            "status,lines,size,facts_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) "
+            "UPDATE files SET mtime_ns=? WHERE repo_id=? AND path=?",
+            (mtime_ns, repo_id, path))
+
+    def put_file(self, repo_id: int, fa: FileAnalysis, *, mtime_ns: int = 0) -> None:
+        self.conn.execute(
+            "INSERT INTO files(repo_id,path,sha256,mtime_ns,language,analyzer,"
+            "analyzer_version,status,lines,size,facts_json,updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(repo_id,path) DO UPDATE SET sha256=excluded.sha256, "
-            "language=excluded.language, analyzer=excluded.analyzer, "
+            "mtime_ns=excluded.mtime_ns, language=excluded.language, "
+            "analyzer=excluded.analyzer, analyzer_version=excluded.analyzer_version, "
+            "status=excluded.status, lines=excluded.lines, size=excluded.size, "
+            "facts_json=excluded.facts_json, updated_at=excluded.updated_at",
+            (repo_id, fa.path, fa.sha256, mtime_ns, fa.language, fa.analyzer,
+             fa.analyzer_version, fa.status, fa.lines, fa.size,
+             json.dumps(fa.to_dict()), time.time()),
+        )
+
+    def put_stubs(self, repo_id: int, fas: list[FileAnalysis]) -> None:
+        """Bulk-write not-analysed files (no facts to speak of) in one statement."""
+        now = time.time()
+        empty = json.dumps({})
+        self.conn.executemany(
+            "INSERT INTO files(repo_id,path,sha256,mtime_ns,language,analyzer,"
+            "analyzer_version,status,lines,size,facts_json,updated_at) "
+            "VALUES(?,?,?,0,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(repo_id,path) DO UPDATE SET sha256=excluded.sha256, "
+            "mtime_ns=0, language=excluded.language, analyzer=excluded.analyzer, "
             "analyzer_version=excluded.analyzer_version, status=excluded.status, "
-            "lines=excluded.lines, size=excluded.size, facts_json=excluded.facts_json, "
-            "updated_at=excluded.updated_at",
-            (repo_id, fa.path, fa.sha256, fa.language, fa.analyzer, fa.analyzer_version,
-             fa.status, fa.lines, fa.size, json.dumps(fa.to_dict()), time.time()),
+            "lines=excluded.lines, size=excluded.size, "
+            "facts_json=excluded.facts_json, updated_at=excluded.updated_at",
+            [(repo_id, fa.path, fa.sha256, fa.language, fa.analyzer,
+              fa.analyzer_version, fa.status, fa.lines, fa.size,
+              json.dumps(fa.to_dict()), now) for fa in fas],
         )
 
     def prune(self, repo_id: int, keep_paths: set[str]) -> int:
@@ -285,45 +320,46 @@ class Store:
     def rebuild_index(self, repo_id: int, files: list[FileAnalysis]) -> None:
         for t in _INDEX_TABLES:
             self.conn.execute(f"DELETE FROM {t} WHERE repo_id=?", (repo_id,))
+        syms, imps, cls, eps, secs, asg = [], [], [], [], [], []
         for fa in files:
             for s in fa.symbols:
-                self.conn.execute(
-                    "INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                syms.append(
                     (s.id, repo_id, s.file, s.name, s.qualified_name, s.kind, s.language,
                      s.line, s.end_line, s.parent, s.visibility,
                      json.dumps(s.params) if s.params is not None else None,
-                     s.return_type, json.dumps(s.decorators), s.signature, s.doc),
-                )
+                     s.return_type, json.dumps(s.decorators), s.signature, s.doc))
             for i in fa.imports:
-                self.conn.execute(
-                    "INSERT INTO imports VALUES(?,?,?,?,?,?,?,?,?,?)",
+                imps.append(
                     (i.id, repo_id, i.file, i.language, i.raw, i.module,
-                     json.dumps(i.names), i.line, i.kind, i.resolved_file),
-                )
+                     json.dumps(i.names), i.line, i.kind, i.resolved_file))
             for c in fa.calls:
-                self.conn.execute(
-                    "INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                cls.append(
                     (c.id, repo_id, c.file, c.language, c.caller, c.callee_expr,
-                     c.callee_name, c.line, c.status, c.callee_symbol, c.callee_file),
-                )
+                     c.callee_name, c.line, c.status, c.callee_symbol, c.callee_file))
             for e in fa.endpoints:
-                self.conn.execute(
-                    "INSERT INTO endpoints VALUES(?,?,?,?,?,?,?,?,?)",
+                eps.append(
                     (e.id, repo_id, e.method, e.path, e.framework, e.handler,
-                     e.file, e.line, e.language),
-                )
+                     e.file, e.line, e.language))
             for s in fa.security:
-                self.conn.execute(
-                    "INSERT INTO security_locations VALUES(?,?,?,?,?,?,?,?,?)",
+                secs.append(
                     (s.id, repo_id, s.file, s.language, s.line, s.category,
-                     s.subcategory, s.evidence, s.symbol),
-                )
+                     s.subcategory, s.evidence, s.symbol))
             for a in fa.assigns:
-                self.conn.execute(
-                    "INSERT INTO assigns VALUES(?,?,?,?,?,?,?,?,?,?)",
+                asg.append(
                     (a.id, repo_id, a.file, a.language, a.func, a.target, a.rhs,
-                     a.line, json.dumps(a.rhs_names), a.rhs_call),
-                )
+                     a.line, json.dumps(a.rhs_names), a.rhs_call))
+        self.conn.executemany(
+            "INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", syms)
+        self.conn.executemany(
+            "INSERT INTO imports VALUES(?,?,?,?,?,?,?,?,?,?)", imps)
+        self.conn.executemany(
+            "INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,?,?,?)", cls)
+        self.conn.executemany(
+            "INSERT INTO endpoints VALUES(?,?,?,?,?,?,?,?,?)", eps)
+        self.conn.executemany(
+            "INSERT INTO security_locations VALUES(?,?,?,?,?,?,?,?,?)", secs)
+        self.conn.executemany(
+            "INSERT INTO assigns VALUES(?,?,?,?,?,?,?,?,?,?)", asg)
 
     # -- security layer (written by `repomap security`) ----------
     def write_security(self, repo_id: int, sec: dict[str, Any]) -> None:
