@@ -19,6 +19,7 @@ source of truth.
 
 | Command | Deterministic? | Output |
 |---|---|---|
+| `repomap serve <repo>` | yes | local web dashboard — browse the analysis and run scans from a browser (stdlib HTTP server, binds `127.0.0.1`, no extra deps) |
 | `repomap plan <repo>` | yes | the up-front triage decision: which files will be read/parsed, which are skipped (vendored / generated / minified / lockfile / binary / too-large) and why — **reads no file contents** |
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
 | `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph |
@@ -49,14 +50,22 @@ or security layers.**
 ## Examples
 
 ```bash
+repomap serve     ./myrepo                 # dashboard at http://127.0.0.1:8917
 repomap analyze   ./myrepo
 repomap security  ./myrepo
+repomap plan      ./myrepo                 # what will/won't be read, and why
 repomap findings  ./myrepo --severity high
 repomap attack-surface ./myrepo
 repomap trace     ./myrepo "HTTP input" "SQL execution"
 repomap ask       ./myrepo "Where are authentication checks implemented?"
 repomap investigate ./myrepo "Find broken access control vulnerabilities"
 ```
+
+`repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`):
+Overview · Triage · Files · Symbols · interactive Call graph · Endpoints /
+attack surface · Findings (evidence chain + data-flow steps + highlighted
+source) · Data flow · Dependencies · Secrets — and Analyze / Security-scan
+buttons that run the deterministic pipeline and reload in place.
 
 Sample `security` run (a small vulnerable Flask app):
 
@@ -148,9 +157,10 @@ repomap/
   securityscan.py    security-layer orchestrator
   secgraph.py        security knowledge graph
   query.py           the stable read-only tool API
+  server.py  web/    `repomap serve` — stdlib HTTP dashboard + single-file UI
   ask.py             deterministic grounded Q&A
   report_json.py report_md.py report_security.py
   agent/            llm · tools · planner · hypotheses · validator · investigator
   cli.py
-tests/              46 tests · fixtures/poly (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
+tests/              50 tests · fixtures/poly (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

@@ -63,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--include-vendored", action="store_true")
     pl.add_argument("--json", action="store_true")
 
+    sv = sub.add_parser("serve", help="local web dashboard (browse + run scans in a browser)")
+    repo_arg(sv)
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8917)
+    sv.add_argument("--no-browser", action="store_true")
+
     f = sub.add_parser("findings", help="list findings from the last security run")
     repo_arg(f)
     f.add_argument("--severity", default=None)
@@ -130,6 +136,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "plan":
         return _cmd_plan(args, repo)
+    if args.cmd == "serve":
+        from .server import serve
+        return serve(repo, cache_dir, host=args.host, port=args.port,
+                     open_browser=not args.no_browser)
     if args.cmd in ("analyze", "security"):
         return _cmd_scan(args, repo, cache_dir)
     if args.cmd == "findings":

@@ -1,0 +1,207 @@
+"""Local dashboard — ``repomap serve``.
+
+A dependency-free HTTP server (stdlib ``http.server`` only) that hands a
+single-page UI the deterministic model RepoMap already produces, plus three
+live endpoints:
+
+    GET  /api/report              the analysed model (report.json / security.json)
+    GET  /api/plan                the scan-triage decision (reads no file bodies)
+    GET  /api/snippet?path=&line= a small source range, for evidence display
+    POST /api/scan  {security}    run analyze / security and reload
+
+Binds to 127.0.0.1 only. No auth — it is a single-user local tool.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from .core import analyze_repo, plan_repo
+from .report_json import write_json
+from .report_md import write_markdown
+from .report_security import write_security_markdown
+
+_WEB = Path(__file__).parent / "web"
+_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+          ".ico": "image/x-icon", ".json": "application/json"}
+
+
+class _State:
+    def __init__(self, repo: Path, cache_dir: Path):
+        self.repo = repo
+        self.cache_dir = cache_dir
+        self.lock = threading.Lock()
+        self.busy = False
+
+    # -- model loading ---------------------------------------------------
+    def load_report(self) -> dict[str, Any] | None:
+        cands = [p for p in (self.cache_dir / "security.json",
+                             self.cache_dir / "report.json") if p.is_file()]
+        # whichever scan ran most recently wins
+        for p in sorted(cands, key=lambda p: p.stat().st_mtime, reverse=True):
+            try:
+                m = json.loads(p.read_text("utf-8"))
+                m["_source"] = p.name
+                m["_mtime"] = p.stat().st_mtime
+                return m
+            except Exception:
+                continue
+        return None
+
+    # -- actions -------------------------------------------------------
+    def run_scan(self, security: bool, jobs: int, max_file_kb: int,
+                 include_vendored: bool) -> dict[str, Any]:
+        with self.lock:
+            self.busy = True
+            try:
+                model = analyze_repo(
+                    self.repo, self.cache_dir, security=security, jobs=jobs,
+                    max_file_kb=max_file_kb, include_vendored=include_vendored,
+                    progress=lambda *_: None)
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                base = "security" if security else "report"
+                write_json(model, self.cache_dir / f"{base}.json")
+                if security:
+                    write_security_markdown(model, self.cache_dir / "security.md")
+                else:
+                    write_markdown(model, self.cache_dir / "report.md")
+                return model
+            finally:
+                self.busy = False
+
+    def plan(self) -> dict[str, Any]:
+        return plan_repo(self.repo)
+
+    def snippet(self, path: str, line: int, context: int = 4) -> dict[str, Any]:
+        try:
+            text = (self.repo / path).read_text("utf-8", "replace").splitlines()
+        except OSError as e:
+            return {"path": path, "error": str(e)}
+        lo, hi = max(1, line - context), min(len(text), line + context)
+        return {"path": path, "start": lo, "end": hi, "focus": line,
+                "lines": [{"n": n, "text": text[n - 1]} for n in range(lo, hi + 1)]}
+
+
+def _handler(state: _State):
+    class H(BaseHTTPRequestHandler):
+        server_version = "repomap"
+
+        def log_message(self, *a):            # quiet
+            pass
+
+        # -- helpers --------------------------------------------------
+        def _send(self, code: int, body: bytes, ctype: str):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _json(self, obj: Any, code: int = 200):
+            self._send(code, json.dumps(obj).encode("utf-8"), "application/json")
+
+        # -- routing ------------------------------------------------
+        def do_GET(self):
+            u = urlparse(self.path)
+            p, q = u.path, parse_qs(u.query)
+            if p == "/" or p == "/index.html":
+                return self._static("index.html")
+            if p.startswith("/api/"):
+                return self._api_get(p, q)
+            if p.startswith("/") and ".." not in p:
+                return self._static(p.lstrip("/"))
+            return self._json({"error": "not found"}, 404)
+
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            if u.path != "/api/scan":
+                return self._json({"error": "not found"}, 404)
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except Exception:
+                body = {}
+            if state.busy:
+                return self._json({"error": "a scan is already running"}, 409)
+            state.run_scan(
+                security=bool(body.get("security")),
+                jobs=int(body.get("jobs", 1)),
+                max_file_kb=int(body.get("max_file_kb", 1500)),
+                include_vendored=bool(body.get("include_vendored", False)))
+            return self._json(_report_view(state.load_report()))
+
+        # -- api ---------------------------------------------------
+        def _api_get(self, p: str, q: dict):
+            if p == "/api/status":
+                m = state.load_report()
+                return self._json({
+                    "repo": str(state.repo), "busy": state.busy,
+                    "has_report": m is not None,
+                    "source": m and m.get("_source"),
+                    "has_security": bool(m and m.get("security")),
+                    "generated_at": m and m.get("analysis", {}).get("generated_at"),
+                })
+            if p == "/api/report":
+                m = state.load_report()
+                return self._json(_report_view(m) if m else {"error": "no scan yet"},
+                                  200 if m else 404)
+            if p == "/api/plan":
+                return self._json(state.plan())
+            if p == "/api/snippet":
+                path = (q.get("path") or [""])[0]
+                line = int((q.get("line") or ["1"])[0])
+                ctx = int((q.get("context") or ["4"])[0])
+                return self._json(state.snippet(path, line, ctx))
+            return self._json({"error": "not found"}, 404)
+
+        # -- static ----------------------------------------------
+        def _static(self, rel: str):
+            fp = (_WEB / rel).resolve()
+            if not str(fp).startswith(str(_WEB.resolve())) or not fp.is_file():
+                return self._json({"error": "not found"}, 404)
+            self._send(200, fp.read_bytes(),
+                       _TYPES.get(fp.suffix, "application/octet-stream"))
+    return H
+
+
+def _report_view(model: dict[str, Any] | None) -> dict[str, Any]:
+    """Trim the model to what the UI consumes (keeps the payload lean)."""
+    if not model:
+        return {}
+    keep = ("schema", "repository", "analysis", "languages", "coverage", "files",
+            "symbols", "imports", "calls", "call_edges", "endpoints",
+            "security_locations", "import_graph", "cycles", "statistics",
+            "security", "_source", "_mtime")
+    return {k: model[k] for k in keep if k in model}
+
+
+def serve(repo: Path, cache_dir: Path, *, host: str = "127.0.0.1",
+          port: int = 8917, open_browser: bool = True) -> int:
+    repo = repo.resolve()
+    state = _State(repo, cache_dir.resolve())
+    httpd = ThreadingHTTPServer((host, port), _handler(state))
+    url = f"http://{host}:{httpd.server_address[1]}/"
+    print(f"repomap dashboard  ->  {url}")
+    print(f"  repo:  {repo}")
+    print(f"  store: {state.cache_dir / 'repomap.db'}")
+    print("  Ctrl-C to stop")
+    if open_browser:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nstopped")
+    finally:
+        httpd.server_close()
+    return 0

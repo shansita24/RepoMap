@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RepoMap</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel-2:#1c2230; --line:#2a3140;
+    --fg:#e6edf3; --fg-dim:#9aa7b4; --fg-mute:#6b7684;
+    --accent:#4c9ffe; --accent-dim:#2b6cb0;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149;
+    --crit:#ff5c8a; --high:#f0883e; --med:#d29922; --low:#8b98a5; --info:#6b7684;
+    --radius:10px; --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+  }
+  html[data-theme="light"]{
+    --bg:#f6f8fa; --panel:#ffffff; --panel-2:#f0f3f6; --line:#d8dee4;
+    --fg:#1f2328; --fg-dim:#57606a; --fg-mute:#8c959f; --accent:#0969da;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans)}
+  a{color:var(--accent);text-decoration:none}
+  code,.mono{font-family:var(--mono)}
+  button{font:inherit;cursor:pointer}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
+
+  .app{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);
+        padding:18px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;
+         letter-spacing:.3px;margin:2px 4px 16px}
+  .brand .dot{width:10px;height:10px;border-radius:3px;background:var(--accent);
+              box-shadow:0 0 12px var(--accent)}
+  nav a{display:flex;justify-content:space-between;align-items:center;gap:8px;
+        padding:8px 10px;border-radius:8px;color:var(--fg-dim);font-weight:500}
+  nav a:hover{background:var(--panel-2);color:var(--fg)}
+  nav a.on{background:var(--accent);color:#fff}
+  nav a .n{font-size:11px;background:rgba(255,255,255,.12);padding:1px 7px;border-radius:20px}
+  nav a.on .n{background:rgba(255,255,255,.25)}
+  .side-foot{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);
+             color:var(--fg-mute);font-size:12px}
+  .side-foot button{width:100%;margin-top:8px;background:var(--panel-2);color:var(--fg);
+             border:1px solid var(--line);border-radius:8px;padding:7px}
+
+  main{padding:26px 30px;max-width:1400px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+        flex-wrap:wrap;margin-bottom:20px}
+  .head h1{margin:0;font-size:22px;font-weight:700}
+  .head .sub{color:var(--fg-mute);font-size:12.5px;margin-top:3px}
+  .scanbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .scanbar button.primary{background:var(--accent);color:#fff;border:0;
+        border-radius:8px;padding:8px 14px;font-weight:600}
+  .scanbar button.ghost{background:transparent;color:var(--fg-dim);
+        border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+  .scanbar button:disabled{opacity:.5;cursor:progress}
+  .scanbar label{color:var(--fg-mute);font-size:12px;display:flex;gap:5px;align-items:center}
+  .scanbar input[type=number]{width:60px;background:var(--panel);color:var(--fg);
+        border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+        padding:14px 16px}
+  .tile .v{font-size:24px;font-weight:750;letter-spacing:.5px}
+  .tile .k{color:var(--fg-mute);font-size:12px;margin-top:2px;text-transform:uppercase;
+           letter-spacing:.6px}
+  .tile.sev .v{color:var(--c)}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+         margin-top:18px;overflow:hidden}
+  .panel h2{margin:0;padding:13px 16px;font-size:13px;text-transform:uppercase;
+            letter-spacing:.7px;color:var(--fg-dim);border-bottom:1px solid var(--line);
+            display:flex;justify-content:space-between;align-items:center}
+  .panel .body{padding:14px 16px}
+  .panel.flush .body{padding:0}
+
+  .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--panel-2)}
+  .bar span{display:block}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--fg-dim)}
+  .legend i{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:5px}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);
+        vertical-align:top}
+  th{position:sticky;top:0;background:var(--panel);color:var(--fg-dim);font-weight:600;
+     cursor:pointer;white-space:nowrap;user-select:none;font-size:12px}
+  th:hover{color:var(--fg)}
+  tbody tr:hover{background:var(--panel-2)}
+  td.mono,th.mono{font-family:var(--mono);font-size:12px}
+  .twrap{max-height:66vh;overflow:auto;border-top:1px solid var(--line)}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px}
+  .filters input,.filters select{background:var(--panel-2);color:var(--fg);
+        border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
+  .filters input[type=search]{min-width:240px;flex:1}
+
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;
+        font-weight:600;border:1px solid var(--line);color:var(--fg-dim)}
+  .pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+  .pill.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+  .pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+  .sev{font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.5px}
+  .sev.critical{color:var(--crit)} .sev.high{color:var(--high)}
+  .sev.medium{color:var(--med)} .sev.low{color:var(--low)} .sev.info{color:var(--info)}
+
+  .find{border-bottom:1px solid var(--line);padding:14px 16px}
+  .find:last-child{border-bottom:0}
+  .find h3{margin:0 0 4px;font-size:14px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .find .meta{color:var(--fg-mute);font-size:12px}
+  .find .msg{color:var(--fg-dim);margin:6px 0}
+  .chev{background:none;border:0;color:var(--accent);padding:0;font-size:12.5px}
+  .detail{margin-top:10px;border-left:2px solid var(--line);padding-left:12px}
+  .step{font-family:var(--mono);font-size:12px;color:var(--fg-dim);padding:2px 0}
+  .step b{color:var(--fg)}
+  .evline{font-family:var(--mono);font-size:12px;color:var(--fg-dim)}
+  pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;
+        padding:10px;overflow:auto;font-size:12px;margin:8px 0 0}
+  pre.code .ln{color:var(--fg-mute);user-select:none;display:inline-block;width:44px;
+        text-align:right;padding-right:12px}
+  pre.code .hl{background:color-mix(in srgb,var(--warn) 22%,transparent);display:block}
+
+  .empty{padding:60px 20px;text-align:center;color:var(--fg-mute)}
+  .empty b{display:block;color:var(--fg-dim);font-size:16px;margin-bottom:6px}
+  .toast{position:fixed;right:18px;bottom:18px;background:var(--panel);
+        border:1px solid var(--line);border-radius:10px;padding:12px 16px;
+        box-shadow:0 8px 30px rgba(0,0,0,.4);max-width:340px;font-size:13px}
+  .spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);
+        border-radius:50%;display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media(max-width:820px){.app{grid-template-columns:1fr}aside{position:static;height:auto}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><span class="dot"></span>RepoMap</div>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <div id="repoName">—</div>
+      <div id="srcInfo" style="margin-top:4px"></div>
+      <button id="themeBtn">◐ theme</button>
+    </div>
+  </aside>
+  <main>
+    <div class="head">
+      <div>
+        <h1 id="viewTitle">Overview</h1>
+        <div class="sub" id="viewSub"></div>
+      </div>
+      <div class="scanbar" id="scanbar"></div>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = (s,r=document)=>r.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = n => n==null?"—":Intl.NumberFormat().format(n);
+const kb  = b => b==null?"":b<1024?b+" B":(b/1024).toFixed(b<1048576?0:1)+(b<1048576?" KB":" MB").replace("0 KB"," KB");
+const api = {
+  async get(p){const r=await fetch(p);if(!r.ok)throw new Error((await r.json()).error||r.status);return r.json();},
+  async post(p,b){const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+    if(!r.ok)throw new Error((await r.json()).error||r.status);return r.json();}
+};
+function toast(msg,ms=3200){const t=$("#toast");t.innerHTML=`<div class="toast">${msg}</div>`;
+  if(ms)setTimeout(()=>t.innerHTML="",ms);}
+
+const SEV=["critical","high","medium","low","info"];
+const SEVC={critical:"var(--crit)",high:"var(--high)",medium:"var(--med)",low:"var(--low)",info:"var(--info)"};
+
+const S = {report:null, plan:null, view:"overview", busy:false};
+
+const VIEWS = [
+  ["overview","Overview",  r=>1],
+  ["triage",  "Triage",    r=>S.plan?S.plan.summary.files_discovered:null],
+  ["files",   "Files",     r=>r&&r.files.length],
+  ["symbols", "Symbols",   r=>r&&r.symbols.length],
+  ["callgraph","Call graph",r=>r&&r.call_edges.length],
+  ["endpoints","Endpoints",r=>r&&r.endpoints.length],
+  ["findings","Findings",  r=>r&&r.security?r.security.findings.filter(f=>f.status==="reported").length:null],
+  ["dataflow","Data flow", r=>r&&r.security?r.security.data_flow_paths.length:null],
+  ["deps",    "Dependencies",r=>r&&r.security?r.security.dependencies.length:null],
+  ["secrets", "Secrets",   r=>r&&r.security?r.security.secrets.length:null],
+];
+
+function renderNav(){
+  $("#nav").innerHTML = VIEWS.map(([id,label,count])=>{
+    const n = count(S.report);
+    return `<a data-v="${id}" class="${S.view===id?'on':''}">
+      <span>${label}</span>${n!=null?`<span class="n">${fmt(n)}</span>`:""}</a>`;
+  }).join("");
+  $("#nav").querySelectorAll("a").forEach(a=>a.onclick=()=>go(a.dataset.v));
+}
+function scanBar(){
+  const b = S.busy;
+  $("#scanbar").innerHTML = `
+    <label>jobs <input type="number" id="opJobs" value="1" min="0" max="64"></label>
+    <label>max KB <input type="number" id="opKb" value="1500" min="1"></label>
+    <label><input type="checkbox" id="opVend"> vendored</label>
+    <button class="ghost" id="runA" ${b?"disabled":""}>${b?'<span class=spin></span> ':""}Analyze</button>
+    <button class="primary" id="runS" ${b?"disabled":""}>${b?'<span class=spin></span> ':""}Security scan</button>`;
+  const opts=()=>({jobs:+$("#opJobs").value, max_file_kb:+$("#opKb").value, include_vendored:$("#opVend").checked});
+  $("#runA").onclick=()=>scan(false,opts());
+  $("#runS").onclick=()=>scan(true,opts());
+}
+async function scan(security,opts){
+  S.busy=true; scanBar(); toast(`<span class=spin></span> running ${security?"security ":""}scan…`,0);
+  try{ S.report = await api.post("/api/scan",{security,...opts});
+       toast("scan complete", 2200); }
+  catch(e){ toast("scan failed: "+esc(e.message)); }
+  S.busy=false; scanBar(); renderNav(); draw();
+  refreshFoot();
+}
+
+function go(v){ S.view=v; renderNav(); draw();
+  history.replaceState(null,"","#"+v); }
+
+function draw(){
+  const r=S.report, host=$("#view");
+  const meta=VIEWS.find(v=>v[0]===S.view);
+  $("#viewTitle").textContent=meta[1];
+  $("#viewSub").textContent="";
+  if(S.view!=="triage" && S.view!=="overview" && !r){
+    host.innerHTML=`<div class="empty"><b>No analysis yet</b>Run <em>Analyze</em> or <em>Security scan</em> to populate the dashboard.</div>`;
+    return;
+  }
+  ({overview,triage,files,symbols,callgraph,endpoints,findings,dataflow,deps,secrets})[S.view](host,r);
+}
+
+/* ---------- Overview ---------- */
+function overview(host,r){
+  if(!r){ host.innerHTML=`<div class="empty"><b>Welcome</b>No report on disk yet — run a scan to begin.</div>`; return; }
+  const st=r.statistics, an=r.analysis, sec=r.security;
+  $("#viewSub").textContent = `${r.repository.root}  ·  ${an.generated_at?.slice(0,19).replace("T"," ")}  ·  ${r._source}`;
+  const tiles=[
+    ["files",st.files],["analyzed",st.files_analyzed],["skipped",st.files_skipped],
+    ["unsupported",st.files_unsupported],["LOC",st.loc],["symbols",st.symbols],
+    ["endpoints",st.endpoints],["call edges",st.call_edges],["import cycles",st.import_cycles],
+    ["sec. locations",st.security_locations],
+  ];
+  let sevTiles="";
+  if(sec){ const bs=sec.summary.by_severity||{};
+    sevTiles = `<div class="panel"><h2>Findings</h2><div class="body"><div class="tiles">`+
+      SEV.map(s=>`<div class="tile sev" style="--c:${SEVC[s]}"><div class="v">${fmt(bs[s]||0)}</div><div class="k">${s}</div></div>`).join("")+
+      `</div></div></div>`;
+  }
+  const langs=r.languages.filter(l=>l.language!=="(unknown)");
+  const total=langs.reduce((a,l)=>a+l.files,0)||1;
+  const palette=["#4c9ffe","#3fb950","#d29922","#f0883e","#ff5c8a","#a371f7","#39c5cf","#8b98a5"];
+  host.innerHTML = `
+    <div class="tiles">${tiles.map(([k,v])=>`<div class="tile"><div class="v">${fmt(v)}</div><div class="k">${k}</div></div>`).join("")}</div>
+    ${sevTiles}
+    <div class="panel"><h2>Languages</h2><div class="body">
+      <div class="bar">${langs.map((l,i)=>`<span style="width:${l.files/total*100}%;background:${palette[i%palette.length]}"></span>`).join("")}</div>
+      <div class="legend">${langs.map((l,i)=>`<span><i style="background:${palette[i%palette.length]}"></i>${esc(l.language)} · ${l.files} · ${fmt(l.symbols)} sym</span>`).join("")}</div>
+    </div></div>
+    <div class="panel"><h2>Run</h2><div class="body mono" style="font-size:12px;color:var(--fg-dim)">
+      pipeline v${an.pipeline_version} · ${an.duration_sec}s ·
+      ${an.cache.parsed} parsed / ${an.cache.cached} cached / ${an.cache.pruned} pruned / ${an.cache.skipped??0} skipped ·
+      jobs ${an.parallel_jobs??1}${an.commit?` · @ ${esc(an.commit)}`:""}
+      ${st.skip_reasons&&Object.keys(st.skip_reasons).length?"<br>skip: "+Object.entries(st.skip_reasons).map(([k,v])=>`${k} ${v}`).join(" · "):""}
+    </div></div>`;
+}
+
+/* ---------- Triage ---------- */
+async function triage(host,r){
+  host.innerHTML=`<div class="empty"><span class="spin"></span> planning…</div>`;
+  try{ S.plan = await api.get("/api/plan"); }catch(e){ host.innerHTML=`<div class="empty">${esc(e.message)}</div>`; return; }
+  const p=S.plan, s=p.summary;
+  $("#viewSub").textContent=`${p.repository} — decided from path + one stat(), no file bodies read`;
+  const byLang={}; p.analyze.forEach(f=>byLang[f.language]=(byLang[f.language]||0)+1);
+  host.innerHTML=`
+    <div class="tiles">
+      <div class="tile"><div class="v">${fmt(s.files_discovered)}</div><div class="k">discovered</div></div>
+      <div class="tile"><div class="v">${fmt(s.to_analyze)}</div><div class="k">will parse</div></div>
+      <div class="tile"><div class="v">${fmt(s.skipped)}</div><div class="k">skipped</div></div>
+      <div class="tile"><div class="v">${fmt(s.unsupported)}</div><div class="k">unsupported</div></div>
+      <div class="tile"><div class="v">${fmt(s.ignored)}</div><div class="k">ignored</div></div>
+    </div>
+    <div class="panel"><h2>Why files are excluded</h2><div class="body">
+      <table><thead><tr><th>reason</th><th>count</th></tr></thead><tbody>
+      ${Object.entries(s.reasons).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td>${v}</td></tr>`).join("")||`<tr><td colspan=2>nothing excluded</td></tr>`}
+      </tbody></table></div></div>
+    <div class="panel"><h2>To analyse, by language</h2><div class="body">
+      <table><thead><tr><th>language</th><th>files</th></tr></thead><tbody>
+      ${Object.entries(byLang).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("")}
+      </tbody></table></div></div>
+    ${tableView("Excluded files", p.skipped, [
+        ["path","path",x=>`<span class="mono">${esc(x.path)}</span>`],
+        ["status","status",x=>`<span class="pill">${esc(x.status)}</span>`],
+        ["reason","reason",x=>`<span class="mono">${esc(x.reason)}</span>`],
+        ["size","size",x=>kb(x.size)],
+     ], "path")}`;
+  wireTables(host);
+}
+
+/* ---------- generic table ---------- */
+let _tid=0;
+function tableView(title, rows, cols, sortKey, extraFilters=[]){
+  const id="t"+(++_tid);
+  window["_cols_"+id]=cols.map(c=>c[2]);          // stash renderers (can't live in HTML)
+  return `<div class="panel flush" data-tbl="${id}" data-sort="${sortKey}" data-dir="1">
+    <h2>${esc(title)} <span style="color:var(--fg-mute)" data-count></span></h2>
+    <div class="filters">
+      <input type="search" placeholder="filter…" data-q>
+      ${extraFilters.map(f=>`<select data-fk="${f.key}"><option value="">${f.label}: all</option>
+        ${f.opts.map(o=>`<option>${esc(o)}</option>`).join("")}</select>`).join("")}
+    </div>
+    <div class="twrap"><table><thead><tr>${cols.map(c=>`<th data-k="${c[1]}">${esc(c[0])}</th>`).join("")}</tr></thead>
+    <tbody></tbody></table></div>
+    <script type="application/json" data-rows>${JSON.stringify(rows).replace(/</g,"\\u003c")}<\/script>
+  </div>`;
+}
+function wireTables(host){
+  host.querySelectorAll("[data-tbl]").forEach(box=>{
+    const rows=JSON.parse(box.querySelector("[data-rows]").textContent);
+    const cols=[...box.querySelectorAll("th")].map(th=>th.dataset.k);
+    const renderers=window["_cols_"+box.dataset.tbl];
+    const draw=()=>{
+      const q=(box.querySelector("[data-q]").value||"").toLowerCase();
+      const fks=[...box.querySelectorAll("[data-fk]")].map(s=>[s.dataset.fk,s.value]).filter(x=>x[1]);
+      let r=rows.filter(row=>{
+        if(q && !JSON.stringify(row).toLowerCase().includes(q)) return false;
+        return fks.every(([k,v])=>String(row[k]??"")===v);
+      });
+      const sk=box.dataset.sort, dir=+box.dataset.dir;
+      r.sort((a,b)=>{const x=a[sk],y=b[sk];return (x>y?1:x<y?-1:0)*dir;});
+      box.querySelector("[data-count]").textContent=`${r.length}/${rows.length}`;
+      box.querySelector("tbody").innerHTML = r.slice(0,2000).map(row=>
+        "<tr>"+renderers.map(fn=>`<td>${fn(row)}</td>`).join("")+"</tr>").join("");
+    };
+    box.querySelector("[data-q]").oninput=draw;
+    box.querySelectorAll("[data-fk]").forEach(s=>s.onchange=draw);
+    box.querySelectorAll("th").forEach(th=>th.onclick=()=>{
+      if(box.dataset.sort===th.dataset.k) box.dataset.dir=-box.dataset.dir;
+      else{box.dataset.sort=th.dataset.k;box.dataset.dir=1;}
+      draw();
+    });
+    draw();
+  });
+}
+/* ---------- Files ---------- */
+function files(host,r){
+  const rows=r.files;
+  const langs=[...new Set(rows.map(f=>f.language).filter(Boolean))].sort();
+  const stats=[...new Set(rows.map(f=>f.status))].sort();
+  const cols=[
+    ["path","path",x=>`<span class="mono">${esc(x.path)}</span>`],
+    ["lang","language",x=>esc(x.language||"")],
+    ["status","status",x=>`<span class="pill ${x.status==='analyzed'?'ok':x.status==='error'?'bad':''}">${esc(x.status)}</span>`],
+    ["lines","lines",x=>fmt(x.lines)],
+    ["size","size",x=>kb(x.size)],
+    ["sym","c_sym",x=>fmt(x.counts.symbols)],
+    ["calls","c_call",x=>fmt(x.counts.calls)],
+    ["ep","c_ep",x=>fmt(x.counts.endpoints)],
+    ["sec","c_sec",x=>fmt(x.counts.security)],
+  ];
+  const flat=rows.map(f=>({...f,c_sym:f.counts.symbols,c_call:f.counts.calls,c_ep:f.counts.endpoints,c_sec:f.counts.security}));
+  host.innerHTML=tableView("Files",flat,cols,"path",[
+    {key:"language",label:"lang",opts:langs},{key:"status",label:"status",opts:stats}]);
+  wireTables(host);
+}
+
+/* ---------- Symbols ---------- */
+function symbols(host,r){
+  const rows=r.symbols;
+  const kinds=[...new Set(rows.map(s=>s.kind))].sort();
+  const langs=[...new Set(rows.map(s=>s.language))].sort();
+  const cols=[
+    ["kind","kind",x=>`<span class="pill">${esc(x.kind)}</span>`],
+    ["qualified name","qualified_name",x=>`<a href="#" data-qn="${esc(x.qualified_name)}" class="mono">${esc(x.qualified_name)}</a>`],
+    ["signature","signature",x=>`<span class="mono" style="color:var(--fg-dim)">${esc(x.signature||"")}</span>`],
+    ["location","file",x=>`<span class="mono">${esc(x.file)}:${x.line}</span>`],
+  ];
+  host.innerHTML=tableView("Symbols",rows,cols,"qualified_name",[
+    {key:"kind",label:"kind",opts:kinds},{key:"language",label:"lang",opts:langs}]);
+  wireTables(host);
+  host.addEventListener("click",e=>{const a=e.target.closest("[data-qn]");
+    if(a){e.preventDefault();S._focusSym=a.dataset.qn;go("callgraph");}});
+}
+
+/* ---------- Call graph ---------- */
+function callgraph(host,r){
+  const edges=r.call_edges;
+  const syms=[...new Set(edges.flatMap(e=>[e.caller,e.callee]))].sort();
+  const cur=S._focusSym && syms.includes(S._focusSym) ? S._focusSym : syms[0];
+  const callers=edges.filter(e=>e.callee===cur);
+  const callees=edges.filter(e=>e.caller===cur);
+  const row=e=>`<div class="step"><b>${esc(e.caller)}</b> → ${esc(e.callee)}
+      <span style="color:var(--fg-mute)">${esc(e.file)}:${e.line}</span></div>`;
+  host.innerHTML=`
+    <div class="panel"><h2>Focus symbol</h2><div class="body">
+      <input list="symlist" id="symPick" value="${esc(cur||"")}" class="mono"
+        style="width:100%;background:var(--panel-2);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:9px">
+      <datalist id="symlist">${syms.slice(0,4000).map(s=>`<option>${esc(s)}</option>`).join("")}</datalist>
+    </div></div>
+    <div class="panel"><h2>Callers → ${esc(cur||"—")} <span style="color:var(--fg-mute)">${callers.length}</span></h2>
+      <div class="body">${callers.map(e=>`<div class="step">${esc(e.caller)} <span style="color:var(--fg-mute)">${esc(e.file)}:${e.line}</span>
+        <button class="chev" data-goto="${esc(e.caller)}">↳ open</button></div>`).join("")||`<span style="color:var(--fg-mute)">no resolved callers</span>`}</div></div>
+    <div class="panel"><h2>${esc(cur||"—")} → Callees <span style="color:var(--fg-mute)">${callees.length}</span></h2>
+      <div class="body">${callees.map(e=>`<div class="step">${esc(e.callee)} <span style="color:var(--fg-mute)">${esc(e.file)}:${e.line}</span>
+        <button class="chev" data-goto="${esc(e.callee)}">↳ open</button></div>`).join("")||`<span style="color:var(--fg-mute)">no resolved callees</span>`}</div></div>`;
+  $("#symPick").onchange=e=>{S._focusSym=e.target.value;callgraph(host,r);};
+  host.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>{S._focusSym=b.dataset.goto;callgraph(host,r);});
+}
+
+/* ---------- Endpoints ---------- */
+function endpoints(host,r){
+  const sec=r.security;
+  const guard=new Set();
+  if(sec) sec.auth_points.forEach(a=>{ if(a.endpoint)guard.add(a.endpoint); if(a.symbol)guard.add(a.symbol); });
+  const rows=r.endpoints.map(e=>({...e,key:`${e.method} ${e.path}`,
+      authorized: sec? (guard.has(`${e.method} ${e.path}`)||guard.has(e.handler)) : null}));
+  const cols=[
+    ["method","method",x=>`<span class="pill">${esc(x.method)}</span>`],
+    ["path","path",x=>`<span class="mono">${esc(x.path)}</span>`],
+    ["framework","framework",x=>esc(x.framework)],
+    ["handler","handler",x=>`<span class="mono">${esc(x.handler)}</span>`],
+    ["guard","authorized",x=> x.authorized==null?"—":
+        x.authorized?`<span class="pill ok">authz</span>`:`<span class="pill bad">unguarded</span>`],
+    ["location","file",x=>`<span class="mono">${esc(x.file)}:${x.line}</span>`],
+  ];
+  host.innerHTML=(sec?`<div class="panel"><h2>Attack surface</h2><div class="body mono" style="font-size:12px;color:var(--fg-dim)">
+      ${sec.summary.endpoints} endpoints · ${sec.summary.endpoints_without_authz} without detected authorization ·
+      ${sec.summary.auth_points} auth points · ${sec.summary.db_operations} DB ops</div></div>`:"")
+    + tableView("Endpoints",rows,cols,"path",[{key:"method",label:"method",opts:[...new Set(rows.map(e=>e.method))]}]);
+  wireTables(host);
+}
+
+/* ---------- Findings ---------- */
+function findings(host,r){
+  const sec=r.security;
+  if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b>Run <em>Security scan</em> to see findings.</div>`;return;}
+  let fs=sec.findings.slice().sort((a,b)=>SEV.indexOf(a.severity)-SEV.indexOf(b.severity)||b.confidence-a.confidence);
+  $("#viewSub").textContent=`${sec.summary.findings_reported} reported · ${fs.length-sec.summary.findings_reported} suppressed · taint v${sec.versions.taint} rules v${sec.versions.rules}`;
+  host.innerHTML=`
+    <div class="filters">
+      <select id="fSev"><option value="">severity: all</option>${SEV.map(s=>`<option>${s}</option>`).join("")}</select>
+      <select id="fRule"><option value="">rule: all</option>${[...new Set(fs.map(f=>f.rule_id))].sort().map(s=>`<option>${esc(s)}</option>`).join("")}</select>
+      <label style="color:var(--fg-mute);font-size:12px"><input type="checkbox" id="fSup"> show suppressed</label>
+    </div>
+    <div class="panel flush"><div class="body" style="padding:0" id="fList"></div></div>`;
+  const render=()=>{
+    const sv=$("#fSev").value, ru=$("#fRule").value, sup=$("#fSup").checked;
+    const list=fs.filter(f=>(sup||f.status==="reported")&&(!sv||f.severity===sv)&&(!ru||f.rule_id===ru));
+    $("#fList").innerHTML = list.map((f,i)=>`
+      <div class="find">
+        <h3><span class="sev ${f.severity}">${f.severity}</span>
+            ${esc(f.title)}
+            <span class="meta">${esc(f.rule_id)} · ${esc(f.cwe||"")} · conf ${(f.confidence*100|0)}% · ${esc(f.validation)}${f.status!=="reported"?` · <b>${esc(f.status)}</b>`:""}</span></h3>
+        <div class="meta mono">${esc(f.file)}:${f.line}${f.endpoint?` · ${esc(f.endpoint)}`:""}</div>
+        <div class="msg">${esc(f.message)}</div>
+        <button class="chev" data-i="${i}">show evidence & data flow ▾</button>
+        <div class="detail" id="fd${i}" hidden></div>
+      </div>`).join("") || `<div class="empty">no findings match</div>`;
+    $("#fList").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>expandFinding(list[+b.dataset.i],$("#fd"+b.dataset.i),b));
+  };
+  ["#fSev","#fRule","#fSup"].forEach(s=>$(s).onchange=render);
+  render();
+}
+async function expandFinding(f,box,btn){
+  if(!box.hidden){box.hidden=true;btn.textContent="show evidence & data flow ▾";return;}
+  box.hidden=false;btn.textContent="hide ▴";
+  const flow=(S.report.security.data_flow_paths||[]).find(p=>p.id===f.flow_id);
+  box.innerHTML =
+    (f.evidence?.length?`<div style="margin-bottom:8px">${f.evidence.map(e=>`<div class="evline">• ${esc(e)}</div>`).join("")}</div>`:"")
+    + (f.reasoning?`<div class="msg">${esc(f.reasoning)}</div>`:"")
+    + (flow?`<div style="margin:6px 0">${flow.steps.map(s=>`<div class="step">[<b>${esc(s.kind)}</b>] ${esc(s.expr)}
+        <span style="color:var(--fg-mute)">${esc(s.file)}:${s.line}</span></div>`).join("")}</div>`:"")
+    + (f.remediation?`<div class="msg"><b>fix:</b> ${esc(f.remediation)}</div>`:"")
+    + `<div id="snip" style="color:var(--fg-mute);font-size:12px">loading source…</div>`;
+  try{
+    const s=await api.get(`/api/snippet?path=${encodeURIComponent(f.file)}&line=${f.line}`);
+    box.querySelector("#snip").outerHTML = s.lines?`<pre class="code">${s.lines.map(l=>
+      `<span class="${l.n===s.focus?'hl':''}"><span class="ln">${l.n}</span>${esc(l.text)}</span>`).join("\n")}</pre>`:"";
+  }catch(e){ box.querySelector("#snip").textContent="(source unavailable)"; }
+}
+
+/* ---------- Data flow ---------- */
+function dataflow(host,r){
+  const sec=r.security;
+  if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b></div>`;return;}
+  const rows=sec.data_flow_paths;
+  const srcs=[...new Set(rows.map(p=>p.source_category))].sort();
+  const snks=[...new Set(rows.map(p=>p.sink_category))].sort();
+  host.innerHTML=`
+    <div class="filters">
+      <select id="dS"><option value="">source: all</option>${srcs.map(s=>`<option>${esc(s)}</option>`).join("")}</select>
+      <select id="dK"><option value="">sink: all</option>${snks.map(s=>`<option>${esc(s)}</option>`).join("")}</select>
+      <label style="color:var(--fg-mute);font-size:12px"><input type="checkbox" id="dSan"> include sanitised</label>
+    </div><div class="panel flush"><div class="body" style="padding:0" id="dList"></div></div>`;
+  const render=()=>{
+    const s=$("#dS").value,k=$("#dK").value,san=$("#dSan").checked;
+    const list=rows.filter(p=>(san||!p.sanitized)&&(!s||p.source_category===s)&&(!k||p.sink_category===k))
+      .sort((a,b)=>a.hops-b.hops);
+    $("#dList").innerHTML=list.map((p,i)=>`
+      <div class="find">
+        <h3><span class="mono">${esc(p.source_category)}</span> → <span class="mono">${esc(p.sink_category)}</span>
+          <span class="meta">${esc(p.certainty)} · ${p.hops} hop${p.hops===1?"":"s"} ${p.sanitized?`· <span class="pill warn">sanitised${p.sanitizer?": "+esc(p.sanitizer):""}</span>`:""}</span></h3>
+        <div class="meta mono">${esc(p.file)}:${p.line}</div>
+        <button class="chev" data-i="${i}">steps ▾</button>
+        <div class="detail" id="dd${i}" hidden></div>
+      </div>`).join("")||`<div class="empty">no flows match</div>`;
+    $("#dList").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{
+      const box=$("#dd"+b.dataset.i);box.hidden=!box.hidden;
+      box.innerHTML=list[+b.dataset.i].steps.map(s=>`<div class="step">[<b>${esc(s.kind)}</b>] ${esc(s.expr)}
+        <span style="color:var(--fg-mute)">${esc(s.file)}:${s.line}</span></div>`).join("");
+    });
+  };
+  ["#dS","#dK","#dSan"].forEach(s=>$(s).onchange=render); render();
+}
+
+/* ---------- Dependencies ---------- */
+function deps(host,r){
+  const sec=r.security;
+  if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b></div>`;return;}
+  const rows=sec.dependencies;
+  if(!rows.length){host.innerHTML=`<div class="empty">no dependency manifests found</div>`;return;}
+  const cols=[
+    ["ecosystem","ecosystem",x=>`<span class="pill">${esc(x.ecosystem)}</span>`],
+    ["name","name",x=>`<span class="mono">${esc(x.name)}</span>`],
+    ["version","version",x=>`<span class="mono">${esc(x.version||"*")}</span>`],
+    ["scope","scope",x=>esc(x.scope||"runtime")],
+    ["manifest","manifest",x=>`<span class="mono">${esc(x.manifest)}</span>`],
+  ];
+  host.innerHTML=tableView("Dependencies",rows,cols,"name",[
+    {key:"ecosystem",label:"eco",opts:[...new Set(rows.map(d=>d.ecosystem))].sort()}]);
+  wireTables(host);
+}
+
+/* ---------- Secrets ---------- */
+function secrets(host,r){
+  const sec=r.security;
+  if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b></div>`;return;}
+  const rows=sec.secrets;
+  if(!rows.length){host.innerHTML=`<div class="empty">no hardcoded secrets detected</div>`;return;}
+  const cols=[
+    ["kind","kind",x=>`<span class="pill bad">${esc(x.kind)}</span>`],
+    ["location","file",x=>`<span class="mono">${esc(x.file)}:${x.line}</span>`],
+    ["evidence (redacted)","evidence",x=>`<span class="mono">${esc(x.evidence)}</span>`],
+    ["entropy","entropy",x=>x.entropy],
+  ];
+  host.innerHTML=tableView("Secrets",rows,cols,"file");
+  wireTables(host);
+}
+
+/* ---------- boot ---------- */
+function refreshFoot(){
+  const r=S.report;
+  $("#repoName").textContent = r ? (r.repository.name || r.repository.root) : "—";
+  $("#srcInfo").innerHTML = r? `<span class="pill ${r.security?'bad':''}">${esc(r._source)}</span>` : "no report";
+}
+$("#themeBtn").onclick=()=>{
+  const h=document.documentElement;
+  h.dataset.theme = h.dataset.theme==="dark"?"light":"dark";
+  localStorage.rmTheme=h.dataset.theme;
+};
+if(localStorage.rmTheme) document.documentElement.dataset.theme=localStorage.rmTheme;
+
+async function boot(){
+  scanBar();
+  const hash=location.hash.slice(1);
+  if(VIEWS.some(v=>v[0]===hash)) S.view=hash;
+  renderNav();
+  $("#view").innerHTML=`<div class="empty"><span class="spin"></span> loading…</div>`;
+  try{
+    const stt=await api.get("/api/status");
+    $("#repoName").textContent = stt.repo.split(/[\\/]/).pop();
+    if(stt.has_report){ S.report = await api.get("/api/report"); }
+  }catch(e){ toast("cannot reach server: "+esc(e.message),0); }
+  refreshFoot(); renderNav(); draw();
+}
+boot();
+</script>
+</body>
+</html>
