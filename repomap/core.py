@@ -45,6 +45,9 @@ def analyze_repo(
     since: str | None = None,
     extra_ignores: tuple[str, ...] = (),
     security: bool = False,
+    scip: bool = False,
+    memory: bool = False,
+    embed_spec: str | None = None,
     jobs: int = 1,
     max_file_kb: int = DEFAULT_MAX_BYTES // 1024,
     include_vendored: bool = False,
@@ -196,7 +199,39 @@ def analyze_repo(
         for k in ("_lang_by_file", "_handlers_reaching_db"):
             security_model.pop(k, None)
         model["security"] = security_model
+
+    if scip:
+        from .scip import run as run_scip
+        langs = {fa.language for fa in results
+                 if fa.status == "analyzed" and fa.language}
+        sr = run_scip(repo, langs, progress=progress)
+        scip_model = {
+            "summary": sr.summary(),
+            "symbols": [vars(x) for x in sr.symbols],
+            "calls": [vars(x) for x in sr.calls],
+            "imports": [vars(x) for x in sr.imports],
+        }
+        model["scip"] = scip_model
+        if use_cache:
+            store.write_scip(repo_id, scip_model)
+            store.commit()
+
     store.close()
+
+    if memory:
+        from .memory import Memory, get_embedder
+        mem = Memory.open(cache_dir, get_embedder(embed_spec))
+        if mem is None:
+            model["memory"] = {"available": False,
+                               "reason": "sqlite-vec or an embedder is not installed"}
+        else:
+            try:
+                progress("memory", "embedding symbols / endpoints / findings")
+                model["memory"] = {"available": True, "embedder": mem.embedder.name,
+                                   **mem.index_model(repo, model)}
+            finally:
+                mem.close()
+
     return model
 
 

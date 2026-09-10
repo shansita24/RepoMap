@@ -134,5 +134,8 @@ def test_security_relevant_locations(model):
 def test_mixed_repo_stats(model):
     st = model["statistics"]
     assert st["files_analyzed"] >= 11
-    assert st["files_unsupported"] == 1   # Kotlin
+    # Kotlin has no exact analyzer; it's unsupported unless the ctags breadth
+    # tier is available on this machine, in which case it becomes analyzed.
+    from repomap.analyzers.ctags import _ctags_bin
+    assert st["files_unsupported"] == (0 if _ctags_bin() else 1)
     assert len(st["languages_detected"]) >= 10

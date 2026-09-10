@@ -231,6 +231,23 @@ could integrate with RepoMap.*
 
 ---
 
+## 3.5 What RepoMap actually implemented
+
+The **sqlite-vec** path in §2.5 is now built — see
+[`memory.md`](memory.md) and `repomap/memory.py`:
+
+- a `vec0` table **inside `repomap.db`**, keyed by IR entity id;
+- symbols + endpoints + findings embedded with a local **`fastembed`** ONNX
+  model by default (no API), plus a dependency-free `hash` embedder for offline
+  use;
+- **hash-gated** re-embed (per-item `sha1(text)`), so an unchanged repo costs
+  zero inference — the same "reuse previous work" idea as the parse cache;
+- retrieval order **structured → exact → semantic**; the LLM stays optional.
+
+Everything else in this survey (Mem0, Letta, Zep/Graphiti, LanceDB, Qdrant, …)
+remains an *external consumer* option, not a dependency. The decision table
+below still applies for scaling past one SQLite file.
+
 ## 4. How RepoMap stays ready without adopting any of them
 
 - The SQLite store already has **stable ids**, **source spans**, **language**,

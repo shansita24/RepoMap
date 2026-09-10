@@ -48,6 +48,15 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--format", default="md,json")
     a.add_argument("--since", metavar="GIT_REF")
     a.add_argument("--no-cache", action="store_true")
+    a.add_argument("--scip", action="store_true",
+                   help="also run installed SCIP indexers for a precise "
+                        "symbol/call/import overlay (opt-in; no-op if none found)")
+    a.add_argument("--memory", action="store_true",
+                   help="build/update the semantic memory index (embeds symbols, "
+                        "endpoints, findings; hash-gated; needs sqlite-vec + fastembed)")
+    a.add_argument("--embed", default=None, metavar="SPEC",
+                   help="embedder for --memory: 'fastembed' (default), "
+                        "'fastembed:<model>', or 'hash' (offline, no model)")
     scan_knobs(a)
 
     s = sub.add_parser("security", help="deterministic SAST (taint + rules)")
@@ -94,6 +103,15 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("question")
     ask.add_argument("--llm", default=None)
     ask.add_argument("--json", action="store_true")
+
+    rc = sub.add_parser("recall", help="semantic search over the memory index "
+                                       "(needs a prior `analyze --memory`)")
+    repo_arg(rc)
+    rc.add_argument("query")
+    rc.add_argument("--kind", default=None, choices=["symbol", "endpoint", "finding"])
+    rc.add_argument("--k", type=int, default=10)
+    rc.add_argument("--embed", default=None)
+    rc.add_argument("--json", action="store_true")
 
     inv = sub.add_parser("investigate", help="agentic security investigation")
     repo_arg(inv)
@@ -152,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_trace(args, repo, cache_dir)
     if args.cmd == "ask":
         return _cmd_ask(args, repo, cache_dir)
+    if args.cmd == "recall":
+        return _cmd_recall(args, repo, cache_dir)
     if args.cmd == "investigate":
         return _cmd_investigate(args, repo, cache_dir)
     return _readonly(args, repo, cache_dir)
@@ -176,6 +196,9 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         since=getattr(args, "since", None),
         extra_ignores=tuple(getattr(args, "ignore", [])),
         security=want_security,
+        scip=getattr(args, "scip", False),
+        memory=getattr(args, "memory", False),
+        embed_spec=getattr(args, "embed", None),
         jobs=getattr(args, "jobs", 1),
         max_file_kb=getattr(args, "max_file_kb", 1500),
         include_vendored=getattr(args, "include_vendored", False),
@@ -222,6 +245,23 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
     else:
         print(f"  {st['symbols']} symbols | {st['endpoints']} endpoints | "
               f"{st['call_edges']} call edges | {st['security_locations']} security-relevant")
+    sc = model.get("scip")
+    if sc is not None:
+        ss = sc["summary"]
+        if ss["indexers"]:
+            print(f"  scip [{', '.join(ss['indexers'])}]: {ss['symbols']} precise "
+                  f"symbols | {ss['resolved_calls']} resolved calls | "
+                  f"{ss['resolved_imports']} resolved imports")
+        for e in ss.get("errors", []):
+            print(f"  scip: {e}", file=sys.stderr)
+    mm = model.get("memory")
+    if mm is not None:
+        if mm.get("available"):
+            print(f"  memory [{mm['embedder']}]: {mm['total']} items "
+                  f"({mm['embedded']} embedded / {mm['unchanged']} unchanged / "
+                  f"{mm['pruned']} pruned)")
+        else:
+            print(f"  memory: unavailable — {mm.get('reason', '')}", file=sys.stderr)
     for _f, path in targets:
         print(f"wrote {path}")
     return 0
@@ -374,6 +414,33 @@ def _cmd_ask(args, repo, cache_dir) -> int:
     return 0
 
 
+def _cmd_recall(args, repo, cache_dir) -> int:
+    from .memory import Memory, get_embedder
+    if not (cache_dir / "repomap.db").exists():
+        print("no knowledge store yet - run `repomap analyze --memory` first")
+        return 1
+    # no explicit --embed: let Memory.open reconstruct whatever built the index
+    mem = Memory.open(cache_dir, get_embedder(args.embed) if args.embed else None)
+    if mem is None:
+        print("memory unavailable: install `sqlite-vec` and `fastembed` "
+              "(or use `--embed hash`)", file=sys.stderr)
+        return 1
+    try:
+        hits = mem.search(repo, args.query, kind=args.kind, k=args.k)
+    finally:
+        mem.close()
+    if args.json:
+        print(json.dumps(hits, indent=2))
+        return 0
+    if not hits:
+        print("no matches (is the memory index built? `analyze --memory`)")
+        return 0
+    for h in hits:
+        loc = f"  ({h['file']}:{h['line']})" if h.get("file") else ""
+        print(f"[{h['score']:.3f} {h['kind']:8}] {h['text'][:100]}{loc}")
+    return 0
+
+
 def _cmd_investigate(args, repo, cache_dir) -> int:
     _need_security(repo, cache_dir)
     from .agent.investigator import Investigation
@@ -439,6 +506,30 @@ def _readonly(args, repo: Path, cache_dir: Path) -> int:
             nf = store.conn.execute("SELECT COUNT(*) c FROM findings WHERE repo_id=?",
                                     (rid,)).fetchone()["c"]
             print(f"findings: {nf}")
+        except Exception:
+            pass
+        try:
+            sr = store.conn.execute(
+                "SELECT indexers, symbols, resolved_calls, resolved_imports "
+                "FROM scip_runs WHERE repo_id=? ORDER BY id DESC LIMIT 1",
+                (rid,)).fetchone()
+            if sr:
+                print(f"scip: {sr['symbols']} symbols, {sr['resolved_calls']} calls, "
+                      f"{sr['resolved_imports']} imports "
+                      f"({', '.join(json.loads(sr['indexers'])) or 'none'})")
+        except Exception:
+            pass
+        try:
+            mrow = store.conn.execute(
+                "SELECT kind, COUNT(*) n FROM memory_items WHERE repo_key=? "
+                "GROUP BY kind", (str(repo),)).fetchall()
+            if mrow:
+                total = sum(r["n"] for r in mrow)
+                em = store.conn.execute(
+                    "SELECT value FROM memory_meta WHERE key='embedder'").fetchone()
+                bits = ", ".join("{}={}".format(r["kind"], r["n"]) for r in mrow)
+                print(f"memory: {total} items ({bits}) "
+                      f"[{em['value'] if em else '?'}]")
         except Exception:
             pass
         store.close()

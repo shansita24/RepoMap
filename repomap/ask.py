@@ -43,10 +43,42 @@ def answer(cache_dir: Path, repo: Path, question: str, *, llm: str | None = None
     intent = _intent(question)
     with Query(cache_dir, repo) as q:
         ans, ev = _ANSWERERS.get(intent, _search)(q, question)
+
+    # retrieval order: structured/exact answerers first (above), then a
+    # best-effort semantic top-up from the memory index when one exists.
+    related = _semantic(cache_dir, repo, question)
+    if related:
+        ev = ev + ["(semantic) " + r for r in related]
+
     model = get_llm(llm)
     if getattr(model, "name", "null") != "null" and ev:
         ans = model.summarise(question, [ans, *ev])
-    return {"question": question, "intent": intent, "answer": ans, "evidence": ev}
+    return {"question": question, "intent": intent, "answer": ans,
+            "evidence": ev, "semantic": related}
+
+
+def _semantic(cache_dir: Path, repo: Path, question: str, k: int = 5) -> list[str]:
+    try:
+        from .memory import Memory
+    except Exception:
+        return []
+    # only pay the embedder/model cost if an index was actually built
+    if not Memory.index_exists(cache_dir, repo):
+        return []
+    mem = Memory.open(cache_dir)
+    if mem is None:
+        return []
+    try:
+        hits = mem.search(repo, question, k=k)
+    except Exception:
+        return []
+    finally:
+        mem.close()
+    out = []
+    for h in hits:
+        loc = f" ({h['file']}:{h['line']})" if h.get("file") else ""
+        out.append(f"{h['score']:.2f} {h['kind']}: {h['text'][:120]}{loc}")
+    return out
 
 
 # -- answerers: (Query, question) -> (answer_text, [evidence lines]) -----

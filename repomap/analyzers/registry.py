@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from .base import LanguageAnalyzer
+from .ctags import CtagsAnalyzer
 from .python_ast import PythonAstAnalyzer
 from .specs import build_specs
 from .treesitter import TreeSitterAnalyzer
@@ -11,9 +12,13 @@ from .treesitter import TreeSitterAnalyzer
 
 @lru_cache(maxsize=1)
 def _analyzers() -> list[LanguageAnalyzer]:
+    # Order is precedence: the first analyzer to claim a language wins, so the
+    # exact parsers come first and ctags is the breadth fallback for whatever
+    # is left (and only when a Universal Ctags binary is installed).
     return [
         PythonAstAnalyzer(),
         TreeSitterAnalyzer(build_specs()),
+        CtagsAnalyzer(),
     ]
 
 

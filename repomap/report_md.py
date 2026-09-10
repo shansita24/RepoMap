@@ -188,6 +188,37 @@ def write_markdown(model: dict[str, Any], out: Path) -> None:
         w("_No calls resolved to in-repo symbols._")
     w("")
 
+    # 10b. precise overlay (only when `analyze --scip` ran) -------
+    scip = model.get("scip")
+    if scip is not None:
+        ss = scip["summary"]
+        w("### Precise overlay (SCIP)")
+        w("")
+        if ss["indexers"]:
+            w(f"Indexers: **{', '.join(ss['indexers'])}** · "
+              f"{ss['documents']} documents · **{ss['symbols']}** precise symbols · "
+              f"**{ss['resolved_calls']}** resolved calls · "
+              f"**{ss['resolved_imports']}** resolved imports.")
+            w("")
+            w("> This overlay comes from a real language indexer (exact name "
+              "resolution and types). It is stored alongside — not merged into — "
+              "the heuristic graph above.")
+            w("")
+            scalls = scip["calls"]
+            if scalls:
+                w("Sample precise call edges:")
+                w("")
+                for e in scalls[:40]:
+                    w(f"- `{e['caller'] or '?'}` → `{e['callee']}`  "
+                      f"(`{e['file']}:{e['line']}`)")
+                if len(scalls) > 40:
+                    w(f"\n_(+{len(scalls) - 40} more — see JSON)_")
+        else:
+            w("_Requested (`--scip`) but no indexer produced an index._")
+        for e in ss.get("errors", []):
+            w(f"- ⚠️ {e}")
+        w("")
+
     # 11 -----------------------------------------------------------
     w("## 11. Security-relevant locations")
     w("")
@@ -316,8 +347,13 @@ _LIMITATIONS = [
     "matched to a file is reported `external`.",
     "Endpoint detection covers the frameworks listed in §16 via decorator/route "
     "patterns; custom routers may be missed.",
-    "Unsupported languages (Kotlin, Swift, Ruby, …) get file metadata only — "
-    "they never abort the scan.",
+    "Tier B (Universal Ctags) contributes symbols only — no imports, calls or "
+    "endpoints — for languages without an exact analyzer, and only when a "
+    "`ctags` binary is installed. Otherwise those files are metadata-only "
+    "(`status=unsupported`) and never abort the scan.",
+    "The precise overlay (`--scip`) is only present when a SCIP indexer is "
+    "installed; its edges are stored separately in `model[\"scip\"]` and do not "
+    "change the heuristic call graph above.",
 ]
 
 

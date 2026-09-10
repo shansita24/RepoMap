@@ -22,7 +22,7 @@ from typing import Any
 
 from .model import FileAnalysis
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -156,6 +156,25 @@ CREATE TABLE IF NOT EXISTS security_graph_edges (
     repo_id INTEGER NOT NULL, src TEXT, dst TEXT, kind TEXT
 );
 
+-- ----------------------------------------------------- precise (SCIP) overlay
+CREATE TABLE IF NOT EXISTS scip_runs (
+    id INTEGER PRIMARY KEY, repo_id INTEGER NOT NULL, ran_at REAL,
+    indexers TEXT, documents INTEGER, symbols INTEGER, resolved_calls INTEGER,
+    resolved_imports INTEGER, scip_version INTEGER, errors TEXT
+);
+CREATE TABLE IF NOT EXISTS scip_symbols (
+    repo_id INTEGER NOT NULL, symbol TEXT, qualified_name TEXT, kind TEXT,
+    language TEXT, file TEXT, line INTEGER, doc TEXT
+);
+CREATE TABLE IF NOT EXISTS scip_calls (
+    repo_id INTEGER NOT NULL, file TEXT, line INTEGER, caller TEXT, callee TEXT,
+    callee_symbol TEXT, callee_file TEXT, language TEXT
+);
+CREATE TABLE IF NOT EXISTS scip_imports (
+    repo_id INTEGER NOT NULL, file TEXT, line INTEGER, symbol TEXT, module TEXT,
+    resolved_file TEXT, language TEXT
+);
+
 -- ------------------------------------------------------------------- agent
 CREATE TABLE IF NOT EXISTS investigations (
     id TEXT PRIMARY KEY, repo_id INTEGER NOT NULL, objective TEXT, plan_json TEXT,
@@ -186,10 +205,15 @@ CREATE INDEX IF NOT EXISTS ix_flow_repo       ON data_flow_paths(repo_id);
 CREATE INDEX IF NOT EXISTS ix_dep_repo        ON dependencies(repo_id);
 CREATE INDEX IF NOT EXISTS ix_auth_repo       ON auth_points(repo_id);
 CREATE INDEX IF NOT EXISTS ix_dbop_repo       ON db_operations(repo_id);
+CREATE INDEX IF NOT EXISTS ix_scipsym_repo    ON scip_symbols(repo_id, qualified_name);
+CREATE INDEX IF NOT EXISTS ix_scipcall_repo   ON scip_calls(repo_id, caller);
+CREATE INDEX IF NOT EXISTS ix_scipimp_repo    ON scip_imports(repo_id, file);
 """
 
 _INDEX_TABLES = ("symbols", "imports", "calls", "endpoints",
                  "security_locations", "assigns")
+
+_SCIP_TABLES = ("scip_runs", "scip_symbols", "scip_calls", "scip_imports")
 
 _SECURITY_TABLES = ("data_flow_paths", "findings", "finding_evidence",
                     "dependencies", "secret_locations", "auth_points",
@@ -212,7 +236,8 @@ class Store:
         ).fetchone() if self._has_table("meta") else None
         if cur is not None and int(cur["value"]) != SCHEMA_VERSION:
             # simplest safe migration: drop derived + cache tables, keep nothing
-            for t in ("files", *_INDEX_TABLES, *_SECURITY_TABLES, "analysis_runs"):
+            for t in ("files", *_INDEX_TABLES, *_SECURITY_TABLES, *_SCIP_TABLES,
+                      "analysis_runs"):
                 self.conn.execute(f"DROP TABLE IF EXISTS {t}")
         self.conn.executescript(SCHEMA)
         self.conn.execute(
@@ -421,6 +446,33 @@ class Store:
         for e in sec.get("graph_edges", []):
             self.conn.execute("INSERT INTO security_graph_edges VALUES(?,?,?,?)",
                               (repo_id, e["src"], e["dst"], e["kind"]))
+
+    # -- precise (SCIP) overlay (written by `analyze --scip`) ----------
+    def write_scip(self, repo_id: int, scip: dict[str, Any]) -> None:
+        for t in _SCIP_TABLES:
+            self.conn.execute(f"DELETE FROM {t} WHERE repo_id=?", (repo_id,))
+        s = scip.get("summary", {})
+        self.conn.execute(
+            "INSERT INTO scip_runs(repo_id,ran_at,indexers,documents,symbols,"
+            "resolved_calls,resolved_imports,scip_version,errors) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (repo_id, time.time(), json.dumps(s.get("indexers", [])),
+             s.get("documents", 0), s.get("symbols", 0), s.get("resolved_calls", 0),
+             s.get("resolved_imports", 0), s.get("scip_version"),
+             json.dumps(s.get("errors", []))))
+        self.conn.executemany(
+            "INSERT INTO scip_symbols VALUES(?,?,?,?,?,?,?,?)",
+            [(repo_id, x["symbol"], x["qualified_name"], x["kind"], x["language"],
+              x["file"], x["line"], x.get("doc", "")) for x in scip.get("symbols", [])])
+        self.conn.executemany(
+            "INSERT INTO scip_calls VALUES(?,?,?,?,?,?,?,?)",
+            [(repo_id, x["file"], x["line"], x.get("caller"), x["callee"],
+              x["callee_symbol"], x["callee_file"], x["language"])
+             for x in scip.get("calls", [])])
+        self.conn.executemany(
+            "INSERT INTO scip_imports VALUES(?,?,?,?,?,?,?)",
+            [(repo_id, x["file"], x["line"], x["symbol"], x.get("module", ""),
+              x.get("resolved_file"), x["language"]) for x in scip.get("imports", [])])
 
     def rows(self, table: str, repo_id: int, where: str = "", params: tuple = ()) -> list:
         q = f"SELECT * FROM {table} WHERE repo_id=?"

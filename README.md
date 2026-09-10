@@ -24,28 +24,42 @@ source of truth.
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
 | `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
-| `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence |
+| `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence; adds a semantic top-up when a memory index exists |
+| `repomap recall <repo> "<query>"` | yes | semantic search over the memory index (symbols / endpoints / findings); needs a prior `analyze --memory` |
 | `repomap investigate <repo> "<objective>"` | yes (LLM optional) | an auditable agentic investigation: plan → hypotheses → evidence → validation → confirmed findings |
 | `repomap investigation <id>` | yes | replay a stored investigation |
 
 Plus `status`, `languages`, `symbols`, `graph`, `clean`.
 
-## Languages
+## Analysis tiers (coverage vs precision)
 
-Working analyzers: **Python** (stdlib `ast`), and via **Tree-sitter**:
-JavaScript, TypeScript, Java, Go, Rust, C, C++, C#, PHP. Any other language is
-recorded as file metadata (`status=unsupported`) and never crashes the scan.
+| Tier | Mechanism | Adds | Cost | Enabled |
+|---|---|---|---|---|
+| **A** exact | Python `ast`; Tree-sitter (JS, TS, Java, Go, Rust, C, C++, C#, PHP) | symbols, imports, calls, endpoints, assigns | none | always |
+| **B** breadth | **Universal Ctags** fallback for every other code language (Ruby, Kotlin, Swift, Scala, Dart, Lua, shell, Perl, Obj-C, Elixir, Haskell, …) | symbols only | none | auto, when a `ctags` binary is on `PATH` |
+| **C** precise | external **SCIP** indexers (`scip-python`, `scip-typescript`, `rust-analyzer`, `scip-go`) | exact symbol defs, `resolved` call/import overlay in `model["scip"]` | runs a real indexer | opt-in: `analyze --scip` |
+| **memory** | `sqlite-vec` `vec0` table in `repomap.db` + a local ONNX embedder (`fastembed`), or an offline `hash` embedder | semantic recall over symbols/endpoints/findings, hash-gated re-embed | one embed per changed item | opt-in: `analyze --memory` |
+
+Every tier degrades to nothing: a missing binary or optional package leaves the
+lower tiers — and every existing query — untouched. A language with no analyzer
+at all is still recorded as file metadata (`status=unsupported`) and never
+crashes the scan.
 
 ## Install
 
 ```bash
 cd repomap
-pip install -e .
+pip install -e .                 # core (Tier A + B + SCIP reader)
+pip install -e ".[memory]"       # + semantic memory (sqlite-vec, fastembed)
 ```
 
-Python ≥ 3.10. Runtime deps: `tree-sitter` + `tree-sitter-language-pack`
-(grammars cached on first use). SQLite is stdlib. **No LLM dependency in the core
-or security layers.**
+Python ≥ 3.10. Core deps: `tree-sitter` + `tree-sitter-language-pack` (grammars
+cached on first use); SQLite is stdlib. **No LLM dependency in the core or
+security layers.** Tier B needs the `ctags` binary from
+[Universal Ctags](https://github.com/universal-ctags/ctags)
+(`choco install universal-ctags` / `brew install universal-ctags` /
+`apt install universal-ctags`). Tier C needs a SCIP indexer on `PATH`; the SCIP
+reader itself (`repomap/_scip_proto.py`) is dependency-free.
 
 ## Examples
 
@@ -59,6 +73,11 @@ repomap attack-surface ./myrepo
 repomap trace     ./myrepo "HTTP input" "SQL execution"
 repomap ask       ./myrepo "Where are authentication checks implemented?"
 repomap investigate ./myrepo "Find broken access control vulnerabilities"
+
+repomap analyze   ./myrepo --scip            # + precise overlay (if an indexer is installed)
+repomap analyze   ./myrepo --memory          # + build/update the semantic index
+repomap recall    ./myrepo "user id lookup"  # semantic search over that index
+repomap recall    ./myrepo "login" --kind endpoint
 ```
 
 `repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`):
@@ -127,10 +146,13 @@ One file (`.repomap/repomap.db`). Parse-layer tables (`files` cache + `symbols`,
 `imports`, `calls`, `endpoints`, `security_locations`, `assigns`) plus
 security-layer tables (`data_flow_paths`, `findings`, `finding_evidence`,
 `dependencies`, `secret_locations`, `auth_points`, `db_operations`,
-`external_services`, `tests`, `security_graph_*`) and agent tables
-(`investigations`, `hypotheses`, `agent_actions`). Content-hash incremental cache;
-`analyzer_version` / `PIPELINE_VERSION` / `TAINT_VERSION` / `RULES_VERSION`
-invalidation; multi-repo, multi-run.
+`external_services`, `tests`, `security_graph_*`), the precise-overlay tables
+(`scip_runs`, `scip_symbols`, `scip_calls`, `scip_imports`), the optional
+semantic-memory tables (`memory_items`, `memory_vec` (sqlite-vec `vec0`),
+`memory_meta`), and agent tables (`investigations`, `hypotheses`,
+`agent_actions`). Content-hash incremental cache; `analyzer_version` /
+`PIPELINE_VERSION` / `TAINT_VERSION` / `RULES_VERSION` / `SCIP_VERSION`
+invalidation; memory rows are hash-gated per item; multi-repo, multi-run.
 
 ## Docs
 
@@ -148,7 +170,9 @@ repomap/
   model.py           the Common IR (parse-layer + security-layer entities)
   plan.py            up-front scan triage (read/skip/ignore decision, no content read)
   discovery.py languages.py hashing.py
-  analyzers/         base · registry · python_ast · treesitter · specs   (only place with per-language code)
+  analyzers/         base · registry · python_ast · treesitter · specs · ctags   (only place with per-language code)
+  scip.py  _scip_proto.py   Tier-C precise overlay: run indexers, decode index.scip, ingest
+  memory.py          semantic memory: sqlite-vec vec0 + local embedder, hash-gated
   graph.py           import graph · call resolution · cycles
   catalog.py         Source/Sink/Sanitizer patterns
   taint.py           data-flow / taint engine
