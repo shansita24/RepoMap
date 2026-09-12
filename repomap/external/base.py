@@ -1,0 +1,76 @@
+"""The external-scanner interface — every adapter implements this."""
+from __future__ import annotations
+
+import shutil
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..model import Finding
+
+
+@dataclass
+class ScanDiagnostic:
+    """What happened when one engine was asked to run — always recorded,
+    success or not, so `repomap security` can report which engines actually
+    contributed evidence."""
+    engine: str
+    binary: str | None
+    available: bool
+    ran: bool = False
+    duration_sec: float = 0.0
+    exit_code: int | None = None
+    findings: int = 0
+    error: str | None = None
+
+
+class ExternalScanner(ABC):
+    #: short id used in CLI selection (`--external semgrep,bandit`), in
+    #: Finding.engines, and as the `rule_id` namespace (`"<name>:<rule>"`).
+    name: str = "base"
+    #: executable looked up on PATH via `shutil.which`.
+    binary: str = ""
+
+    def available(self) -> bool:
+        return bool(shutil.which(self.binary))
+
+    def run(self, repo: Path, *, timeout: int = 120,
+            config: str | None = None) -> tuple[list[Finding], ScanDiagnostic]:
+        """Run the scanner over *repo* and return normalized findings plus a
+        diagnostic. MUST NOT raise — every failure mode (missing binary,
+        timeout, bad JSON, non-zero exit with no output) is captured in the
+        returned :class:`ScanDiagnostic` instead."""
+        diag = ScanDiagnostic(engine=self.name, binary=self.binary or None,
+                              available=self.available())
+        if not diag.available:
+            diag.error = f"'{self.binary}' not found on PATH"
+            return [], diag
+        started = time.time()
+        try:
+            findings, diag.exit_code = self._invoke(repo, timeout=timeout, config=config)
+            diag.ran = True
+            diag.findings = len(findings)
+            return findings, diag
+        except Exception as exc:                      # never crash the scan
+            diag.error = f"{type(exc).__name__}: {exc}"[:400]
+            return [], diag
+        finally:
+            diag.duration_sec = round(time.time() - started, 3)
+
+    @abstractmethod
+    def _invoke(self, repo: Path, *, timeout: int,
+               config: str | None) -> tuple[list[Finding], int | None]:
+        """Run the subprocess and parse its output. May raise — the public
+        `run()` wraps this. Returns (findings, exit_code)."""
+
+
+def rel(repo: Path, path: str) -> str:
+    """Best-effort repo-relative posix path from whatever an external tool
+    printed (absolute, mixed-slash, etc.)."""
+    p = Path(path)
+    try:
+        p = p.resolve().relative_to(repo.resolve())
+    except (ValueError, OSError):
+        pass
+    return str(p).replace("\\", "/")

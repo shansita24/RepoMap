@@ -22,7 +22,7 @@ source of truth.
 | `repomap serve <repo>` | yes | local web dashboard — browse the analysis and run scans from a browser (stdlib HTTP server, binds `127.0.0.1`, no extra deps) |
 | `repomap plan <repo>` | yes | the up-front triage decision: which files will be read/parsed, which are skipped (vendored / generated / minified / lockfile / binary / too-large) and why — **reads no file contents** |
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
-| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph |
+| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph. `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
 | `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence; adds a semantic top-up when a memory index exists |
 | `repomap recall <repo> "<query>"` | yes | semantic search over the memory index (symbols / endpoints / findings); needs a prior `analyze --memory` |
@@ -39,6 +39,7 @@ Plus `status`, `languages`, `symbols`, `graph`, `clean`.
 | **B** breadth | **Universal Ctags** fallback for every other code language (Ruby, Kotlin, Swift, Scala, Dart, Lua, shell, Perl, Obj-C, Elixir, Haskell, …) | symbols only | none | auto, when a `ctags` binary is on `PATH` |
 | **C** precise | external **SCIP** indexers (`scip-python`, `scip-typescript`, `rust-analyzer`, `scip-go`) | exact symbol defs, `resolved` call/import overlay in `model["scip"]` | runs a real indexer | opt-in: `analyze --scip` |
 | **memory** | `sqlite-vec` `vec0` table in `repomap.db` + a local ONNX embedder (`fastembed`), or an offline `hash` embedder | semantic recall over symbols/endpoints/findings, hash-gated re-embed | one embed per changed item | opt-in: `analyze --memory` |
+| **external** | local scanners (**Semgrep**, **Bandit**, **Gitleaks**) via `repomap/external/` | pattern-level findings the proof-required native taint engine won't claim; merged into the same `Finding` shape, engine-attributed, deduplicated | runs each installed engine, local-only (`--metrics=off` / `--no-git`, no registry, no network) | opt-in: `security --external` |
 
 Every tier degrades to nothing: a missing binary or optional package leaves the
 lower tiers — and every existing query — untouched. A language with no analyzer
@@ -51,6 +52,7 @@ crashes the scan.
 cd repomap
 pip install -e .                 # core (Tier A + B + SCIP reader)
 pip install -e ".[memory]"       # + semantic memory (sqlite-vec, fastembed)
+pip install -e ".[external]"     # + Semgrep, Bandit for `security --external`
 ```
 
 Python ≥ 3.10. Core deps: `tree-sitter` + `tree-sitter-language-pack` (grammars
@@ -59,7 +61,9 @@ security layers.** Tier B needs the `ctags` binary from
 [Universal Ctags](https://github.com/universal-ctags/ctags)
 (`choco install universal-ctags` / `brew install universal-ctags` /
 `apt install universal-ctags`). Tier C needs a SCIP indexer on `PATH`; the SCIP
-reader itself (`repomap/_scip_proto.py`) is dependency-free.
+reader itself (`repomap/_scip_proto.py`) is dependency-free. `security --external`
+also recognises `gitleaks` (a Go binary, not pip-installable — see
+[`docs/external-scanners.md`](docs/external-scanners.md)) if it's on `PATH`.
 
 ## Examples
 
@@ -144,7 +148,8 @@ Then, per analysed file:
 
 One file (`.repomap/repomap.db`). Parse-layer tables (`files` cache + `symbols`,
 `imports`, `calls`, `endpoints`, `security_locations`, `assigns`) plus
-security-layer tables (`data_flow_paths`, `findings`, `finding_evidence`,
+security-layer tables (`data_flow_paths`, `findings` — with `category`/`engines`
+for cross-engine attribution — `finding_evidence`,
 `dependencies`, `secret_locations`, `auth_points`, `db_operations`,
 `external_services`, `tests`, `security_graph_*`), the precise-overlay tables
 (`scip_runs`, `scip_symbols`, `scip_calls`, `scip_imports`), the optional
@@ -158,9 +163,9 @@ invalidation; memory rows are hash-gated per item; multi-repo, multi-run.
 
 `docs/architecture-current.md` · `architecture-future.md` · `roadmap.md` ·
 `ir.md` · `security-engine.md` · `taint-analysis.md` · `security-rules.md` ·
-`agent-architecture.md` · `agent-tools.md` · `dependency-analysis` (in
-`security-engine.md`) · `evaluation.md` · `performance.md` ·
-`ai-memory-tools-survey.md`.
+`external-scanners.md` · `agent-architecture.md` · `agent-tools.md` ·
+`dependency-analysis` (in `security-engine.md`) · `evaluation.md` ·
+`performance.md` · `ai-memory-tools-survey.md` · `memory.md`.
 
 ## Layout
 
@@ -173,6 +178,8 @@ repomap/
   analyzers/         base · registry · python_ast · treesitter · specs · ctags   (only place with per-language code)
   scip.py  _scip_proto.py   Tier-C precise overlay: run indexers, decode index.scip, ingest
   memory.py          semantic memory: sqlite-vec vec0 + local embedder, hash-gated
+  external/          opt-in local-scanner ingestion: base · normalize · dedup · runner ·
+                     semgrep · bandit · gitleaks · rules/local.yml (bundled offline pack)
   graph.py           import graph · call resolution · cycles
   catalog.py         Source/Sink/Sanitizer patterns
   taint.py           data-flow / taint engine
@@ -186,5 +193,6 @@ repomap/
   report_json.py report_md.py report_security.py
   agent/            llm · tools · planner · hypotheses · validator · investigator
   cli.py
-tests/              50 tests · fixtures/poly (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
+tests/              87 tests (3 skip w/o an optional binary/model) · fixtures/poly
+                   (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

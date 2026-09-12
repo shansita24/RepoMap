@@ -1,0 +1,244 @@
+"""External scanner ingestion: normalization, dedup, graceful degradation.
+
+Mapping-logic tests use canned engine output (no subprocess). End-to-end tests
+run the real binary and are skipped when it isn't on PATH — bandit and semgrep
+are pip-installable so they typically run in CI; gitleaks is a separate Go
+binary and is expected to be skipped on most machines.
+"""
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from repomap.external import dedup
+from repomap.external.bandit import _to_finding as bandit_finding
+from repomap.external.base import ExternalScanner, ScanDiagnostic, rel
+from repomap.external.gitleaks import _to_finding as gitleaks_finding
+from repomap.external.normalize import confidence_of, make_finding, severity_of
+from repomap.external.runner import resolve_engines, run_external
+from repomap.external.semgrep import _to_finding as semgrep_finding
+
+REPO = Path("D:/x") if Path("D:/").exists() else Path("/x")
+
+
+# -- normalize.py --------------------------------------------------------
+
+def test_confidence_and_severity_words():
+    assert confidence_of("HIGH") > confidence_of("LOW")
+    assert confidence_of(None, default=0.4) == 0.4
+    assert severity_of("ERROR") == "high"
+    assert severity_of("warning") == "medium"
+    assert severity_of("bogus", default="low") == "low"
+
+
+def test_make_finding_namespaces_rule_id():
+    f = make_finding(engine="acme", rule_id="R1", category="sqli", title="t",
+                     severity="high", confidence=0.5, file="a.py", line=3,
+                     language="python", message="m")
+    assert f.rule_id == "acme:R1"
+    assert f.engines == ["acme"]
+    assert f.category == "sqli"
+    assert f.id           # finalize() ran
+
+
+# -- per-engine mapping (canned data, no subprocess) --------------------
+
+def test_bandit_mapping():
+    f = bandit_finding(REPO, {
+        "test_id": "B602", "test_name": "subprocess_popen_with_shell_equals_true",
+        "filename": str(REPO / "app.py"), "line_number": 4,
+        "issue_severity": "HIGH", "issue_confidence": "HIGH",
+        "issue_text": "subprocess call with shell=True identified.",
+        "issue_cwe": {"id": 78}, "more_info": "https://bandit.readthedocs.io/x",
+    })
+    assert f.rule_id == "bandit:B602"
+    assert f.category == "command-injection"
+    assert f.severity == "high" and f.cwe == "CWE-78"
+    assert f.file == "app.py" and f.line == 4
+    assert f.engines == ["bandit"]
+
+
+def test_bandit_unmapped_test_id_falls_back_to_other():
+    f = bandit_finding(REPO, {
+        "test_id": "B999", "test_name": "made_up", "filename": "x.py",
+        "line_number": 1, "issue_severity": "LOW", "issue_confidence": "LOW",
+        "issue_text": "n/a",
+    })
+    assert f.category == "other" and f.cwe is None
+
+
+def test_semgrep_mapping(tmp_path):
+    (tmp_path / "app.py").write_text("x = eval(y)\n")
+    f = semgrep_finding(tmp_path, {
+        "check_id": "local.rules.python-eval-exec",
+        "path": str(tmp_path / "app.py"),
+        "start": {"line": 1}, "end": {"line": 1},
+        "extra": {"message": "eval detected", "severity": "ERROR",
+                  "metadata": {"category": "code-injection", "confidence": "HIGH",
+                              "cwe": ["CWE-94: x"], "owasp": ["A03:2021 - Injection"]}},
+    })
+    assert f.rule_id == "semgrep:python-eval-exec"
+    assert f.category == "code-injection" and f.severity == "high"
+    assert f.cwe == "CWE-94: x" and f.owasp == "A03:2021 - Injection"
+    assert "eval(y)" in f.evidence[0]           # read from disk, not the redacted `lines` field
+
+
+def test_gitleaks_mapping_redacts_secret():
+    f = gitleaks_finding(REPO, {
+        "File": str(REPO / "config.py"), "StartLine": 9, "RuleID": "generic-api-key",
+        "Description": "Generic API Key", "Entropy": 4.8,
+        "Secret": "sk_live_THIS_MUST_NEVER_APPEAR", "Match": "sk_live_THIS_MUST_NEVER_APPEAR",
+    })
+    assert f.rule_id == "gitleaks:generic-api-key"
+    assert f.category == "hardcoded-secret" and f.cwe == "CWE-798"
+    blob = f.message + " ".join(f.evidence) + f.reasoning
+    assert "sk_live_THIS_MUST_NEVER_APPEAR" not in blob
+
+
+# -- dedup.py -------------------------------------------------------------
+
+def _native(rule_id="command-injection", file="a.py", line=10, conf=0.6, sev="high"):
+    from repomap.model import Finding
+    return Finding(rule_id=rule_id, title="t", severity=sev, confidence=conf,
+                   cwe="CWE-78", owasp=None, file=file, line=line, language="python",
+                   message="m", sink="command-execution").finalize()
+
+
+def _ext(engine="bandit", category="command-injection", file="a.py", line=11, conf=0.55):
+    return make_finding(engine=engine, rule_id="B602", category=category, title="t",
+                        severity="high", confidence=conf, file=file, line=line,
+                        language="python", message="m")
+
+
+def test_dedup_merges_native_and_external_when_close():
+    native = [_native(line=10)]
+    merged = dedup.merge(native, [_ext(line=11)])
+    assert len(merged) == 1
+    m = merged[0]
+    assert set(m.engines) == {"repomap", "bandit"}
+    assert m.confidence > 0.6                    # corroboration bump
+    assert m.confidence <= dedup._CAP
+    assert m.id == native[0].id                   # native stays primary
+
+
+def test_dedup_keeps_separate_when_far_apart():
+    native = [_native(line=10)]
+    merged = dedup.merge(native, [_ext(line=50)])
+    assert len(merged) == 2
+    assert {f.rule_id for f in merged} == {"command-injection", "bandit:B602"}
+
+
+def test_dedup_keeps_separate_when_different_category():
+    native = [_native(rule_id="sqli", line=10)]
+    merged = dedup.merge(native, [_ext(category="command-injection", line=10)])
+    assert len(merged) == 2
+
+
+def test_dedup_corroborates_two_external_engines():
+    e1 = _ext(engine="semgrep", line=10)
+    e2 = _ext(engine="bandit", line=11)
+    merged = dedup.merge([], [e1, e2])
+    assert len(merged) == 1
+    assert set(merged[0].engines) == {"semgrep", "bandit"}
+
+
+def test_dedup_external_only_never_gets_native_confidence_boost():
+    e1 = _ext(engine="bandit", conf=0.4, line=10)
+    merged = dedup.merge([], [e1])
+    assert len(merged) == 1 and merged[0].confidence == 0.4     # untouched
+
+
+# -- base.py / graceful degradation --------------------------------------
+
+class _FakeScanner(ExternalScanner):
+    name = "fake"
+    binary = "definitely-not-a-real-binary-xyz"
+
+    def _invoke(self, repo, *, timeout, config):
+        raise AssertionError("must not be called when unavailable")
+
+
+def test_scanner_degrades_when_binary_missing(tmp_path):
+    findings, diag = _FakeScanner().run(tmp_path)
+    assert findings == [] and diag.available is False and diag.ran is False
+    assert "not found" in diag.error
+
+
+class _CrashingScanner(ExternalScanner):
+    name = "crash"
+    binary = "python"           # exists in this environment
+
+    def _invoke(self, repo, *, timeout, config):
+        raise RuntimeError("boom")
+
+
+def test_scanner_run_never_raises_on_invoke_failure(tmp_path):
+    findings, diag = _CrashingScanner().run(tmp_path)
+    assert findings == [] and diag.ran is False and "boom" in diag.error
+
+
+def test_rel_normalizes_absolute_and_backslash_paths(tmp_path):
+    (tmp_path / "sub").mkdir()
+    p = tmp_path / "sub" / "f.py"
+    assert rel(tmp_path, str(p)) == "sub/f.py"
+    assert rel(tmp_path, "sub\\f.py") == "sub/f.py"
+
+
+# -- runner.py --------------------------------------------------------
+
+def test_resolve_engines():
+    assert set(resolve_engines(None)[0]) == {"semgrep", "bandit", "gitleaks"}
+    assert resolve_engines("all") == (["semgrep", "bandit", "gitleaks"], [])
+    known, unknown = resolve_engines("bandit,nope")
+    assert known == ["bandit"] and unknown == ["nope"]
+
+
+def test_run_external_all_missing_binaries_returns_diagnostics_only(monkeypatch, tmp_path):
+    for scanner in __import__("repomap.external.runner", fromlist=["ENGINES"]).ENGINES.values():
+        monkeypatch.setattr(scanner, "binary", "definitely-not-a-real-binary-xyz")
+    findings, diags = run_external(tmp_path, "all")
+    assert findings == []
+    assert len(diags) == 3 and all(not d.ran for d in diags)
+
+
+# -- end-to-end (skipped unless the real binary is installed) -----------
+
+@pytest.mark.skipif(not shutil.which("bandit"), reason="bandit not installed")
+def test_bandit_end_to_end(tmp_path):
+    (tmp_path / "app.py").write_text("import subprocess\n"
+                                     "subprocess.call('x', shell=True)\n")
+    findings, diags = run_external(tmp_path, "bandit")
+    assert any(f.rule_id == "bandit:B602" for f in findings)
+    assert diags[0].ran and diags[0].error is None
+
+
+@pytest.mark.skipif(not shutil.which("semgrep"), reason="semgrep not installed")
+def test_semgrep_end_to_end(tmp_path):
+    (tmp_path / "app.py").write_text("x = eval(y)\n")
+    findings, diags = run_external(tmp_path, "semgrep")
+    assert any(f.rule_id == "semgrep:python-eval-exec" for f in findings)
+
+
+@pytest.mark.skipif(not (shutil.which("bandit") and shutil.which("semgrep")),
+                    reason="needs bandit and semgrep")
+def test_security_scan_end_to_end_with_external(tmp_path):
+    from repomap.core import analyze_repo
+    (tmp_path / "app.py").write_text(
+        "import subprocess\n\n"
+        "def run(cmd):\n    subprocess.call(cmd, shell=True)\n\n"
+        "def calc(expr):\n    return eval(expr)\n")
+    model = analyze_repo(tmp_path, tmp_path / ".repomap", security=True, external="all")
+    sec = model["security"]
+    assert sec["external"]["diagnostics"]
+    assert any(len(f["engines"]) > 1 for f in sec["findings"]), \
+        "expected at least one corroborated (multi-engine) finding"
+
+
+@pytest.mark.skipif(not shutil.which("gitleaks"), reason="gitleaks not installed")
+def test_gitleaks_end_to_end(tmp_path):
+    (tmp_path / "config.py").write_text(
+        'AWS_KEY = "AKIAABCDEFGHIJKLMNOP"\n')
+    findings, diags = run_external(tmp_path, "gitleaks")
+    assert diags[0].ran

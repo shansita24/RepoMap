@@ -1,0 +1,117 @@
+# External scanner ingestion (`repomap/external/`)
+
+RepoMap's own taint + rule engine (`taint.py` + `rules.py`) is the deterministic
+core: no finding without a concrete evidence chain, no data-flow claim without a
+resolved call edge. That precision means it stays silent on anything it can't
+prove — a pattern that's *probably* dangerous but has no traced attacker-source
+is not reported.
+
+This layer lets a handful of mature, already-open-source **local** scanners
+contribute exactly that kind of pattern-level evidence, normalized into the
+same `repomap.model.Finding` shape RepoMap's own rules produce — one report,
+one query API, for both.
+
+```
+repo files
+    │
+    ├─▶ RepoMap native (taint + rules)  ──┐
+    │                                     ├─▶ external/dedup.py ──▶ security.findings
+    └─▶ external scanners (opt-in) ───────┘        (merge / corroborate)
+```
+
+## Principles
+
+1. **Local only, by design.** Semgrep always runs against a local rule
+   file/dir with `--metrics=off` — never a registry ref. Gitleaks runs
+   `--no-git` against the working tree, not a network-fetched database. No
+   adapter here ever uploads source, findings, or paths anywhere.
+2. **Never fatal.** A missing binary, a timeout, or a non-JSON crash is
+   recorded as a `ScanDiagnostic` (`repomap/external/base.py`) and skipped.
+   `repomap security` never aborts because an external tool isn't installed.
+3. **Attribution preserved.** A normalized finding's `rule_id` is
+   `"<engine>:<engine's own rule id>"` (e.g. `bandit:B602`,
+   `semgrep:python-eval-exec`) — never rewritten to a RepoMap rule id. A
+   separate `category` field (RepoMap's own rule-id vocabulary: `sqli`,
+   `command-injection`, `code-injection`, `hardcoded-secret`, `weak-crypto`, …)
+   exists purely for cross-engine correlation.
+4. **Secrets are never echoed.** Gitleaks matches are redacted exactly like
+   `repomap/secrets.py` — kind, location, entropy, never the secret value.
+5. **Deterministic core stays deterministic.** `repomap analyze` and a plain
+   `repomap security` (no `--external`) are completely unaffected — this
+   layer only runs when explicitly requested.
+
+## Engines
+
+| Engine | Binary | Install | Scope | Network? |
+|---|---|---|---|---|
+| **Semgrep** | `semgrep` | `pip install semgrep` | multi-language patterns; bundled offline rule pack (`external/rules/local.yml`), or point `--semgrep-config` at your own local pack | none (`--metrics=off`, local config) |
+| **Bandit** | `bandit` | `pip install bandit` | Python-specific | none |
+| **Gitleaks** | `gitleaks` | not a Python package — [releases](https://github.com/gitleaks/gitleaks) / `brew install gitleaks` / `choco install gitleaks` | secret patterns, working tree only (`--no-git`) | none |
+
+Each is auto-detected (`shutil.which`); an engine you haven't installed is
+reported as `skipped` in diagnostics, not an error.
+
+## Usage
+
+```bash
+repomap security ./repo --external                       # all three (skips what's missing)
+repomap security ./repo --external semgrep,bandit         # just these
+repomap security ./repo --external --external-timeout 60  # per-engine subprocess timeout
+repomap security ./repo --external semgrep --semgrep-config ./my-rules/   # your own local pack
+```
+
+Output — CLI summary, `security.md` §8b "External scanners", and
+`security.json`'s `security.external` block — always shows what ran, what was
+skipped and why, and how many findings each contributed
+(`security.summary.by_engine`, `.external_engines_ran`, `.corroborated_findings`).
+`repomap findings` tags a multi-engine finding: `[semgrep+bandit]`.
+
+## Bandit category mapping (`external/bandit.py`)
+
+Bandit test ids are mapped to RepoMap's correlation categories (`command-injection`,
+`code-injection`, `hardcoded-secret`, `insecure-deserialization`, `weak-crypto`,
+`sqli`, `ssrf`, `path-traversal`, `template-injection`); anything unmapped is
+still reported, just tagged `category: other` (never merged with a RepoMap
+finding, but never dropped either). Severity/confidence come straight from
+Bandit's own `issue_severity` / `issue_confidence` — a scanner-only confidence
+(0.35 / 0.55 / 0.75), deliberately capped below what a *proven* RepoMap taint
+path can reach.
+
+## Deduplication (`external/dedup.py`)
+
+Two findings are the *same* location iff: same `file`, same `category`
+(`finding.category` if set, else `finding.rule_id`), and lines within `WINDOW=2`
+of each other.
+
+| Situation | Result |
+|---|---|
+| RepoMap native + one external match | native finding stays primary (keeps its id), `engines` gains the external name, confidence bumped by `+0.15` (capped at `0.97`) |
+| Two external engines agree | the first becomes primary, same bump |
+| External-only, no match | reported standalone at the engine's own confidence — **never boosted** |
+
+This is deliberately conservative: agreement nudges confidence, it never
+manufactures certainty, and a native finding is never demoted or removed by an
+external disagreement.
+
+## Adding a new adapter
+
+1. Subclass `ExternalScanner` (`external/base.py`): set `name`, `binary`,
+   implement `_invoke(repo, timeout, config) -> (findings, exit_code)` — may
+   raise, the base class's `run()` wraps it into a `ScanDiagnostic`.
+2. Build each `Finding` via `external/normalize.py::make_finding(engine=...,
+   rule_id=..., category=..., ...)` so namespacing/attribution stay consistent.
+3. Map the engine's own severity/confidence vocabulary through
+   `normalize.severity_of` / `confidence_of`, or a bespoke table if the engine's
+   scale doesn't fit those words (see `bandit.py::_CONF`).
+4. Register it in `external/runner.py::ENGINES`.
+5. Add mapping tests with canned output (see `tests/test_external.py`) plus an
+   end-to-end test gated on `shutil.which("<binary>")`.
+
+## What this is *not*
+
+- Not a replacement for RepoMap's own taint engine — that stays the
+  proof-required, always-on core.
+- Not OSV-Scanner / Trivy (dependency-vulnerability / container / IaC
+  scanning) — a distinct, still-open follow-up (`docs/roadmap.md`).
+- Not an LLM triage layer — `repomap/agent/llm.py` is a separate, still-unwired
+  seam; this layer produces more *deterministic* evidence, nothing speculative.

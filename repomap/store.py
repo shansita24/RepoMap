@@ -22,7 +22,7 @@ from typing import Any
 
 from .model import FileAnalysis
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -120,7 +120,8 @@ CREATE TABLE IF NOT EXISTS findings (
     id TEXT, repo_id INTEGER NOT NULL, rule_id TEXT, title TEXT, severity TEXT,
     confidence REAL, cwe TEXT, owasp TEXT, file TEXT, line INTEGER, language TEXT,
     message TEXT, reasoning TEXT, endpoint TEXT, source TEXT, sink TEXT,
-    flow_id TEXT, remediation TEXT, validation TEXT, status TEXT
+    flow_id TEXT, remediation TEXT, validation TEXT, status TEXT,
+    category TEXT, engines TEXT
 );
 CREATE TABLE IF NOT EXISTS finding_evidence (
     finding_id TEXT, repo_id INTEGER NOT NULL, ord INTEGER, evidence TEXT
@@ -398,13 +399,14 @@ class Store:
                  p["hops"], p["file"], p["line"], json.dumps(p["steps"])))
         for f in sec.get("findings", []):
             self.conn.execute(
-                "INSERT INTO findings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO findings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (f["id"], repo_id, f["rule_id"], f["title"], f["severity"],
                  f["confidence"], f.get("cwe"), f.get("owasp"), f["file"], f["line"],
                  f["language"], f["message"], f.get("reasoning", ""), f.get("endpoint"),
                  f.get("source"), f.get("sink"), f.get("flow_id"),
                  f.get("remediation", ""), f.get("validation", "not-run"),
-                 f.get("status", "reported")))
+                 f.get("status", "reported"), f.get("category"),
+                 json.dumps(f.get("engines", ["repomap"]))))
             for i, ev in enumerate(f.get("evidence", [])):
                 self.conn.execute("INSERT INTO finding_evidence VALUES(?,?,?,?)",
                                   (f["id"], repo_id, i, ev))

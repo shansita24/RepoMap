@@ -46,7 +46,8 @@ _SECRET_SCAN_MAX = 400_000
 
 
 def run(files: list, graphs: dict[str, Any], repo: Path,
-        *, catalog: Catalog | None = None) -> dict[str, Any]:
+        *, catalog: Catalog | None = None, external: str | None = None,
+        external_timeout: int = 120, semgrep_config: str | None = None) -> dict[str, Any]:
     cat = catalog or Catalog()
     lang_by_file = {fa.path: (fa.language or "") for fa in files}
     calls = [c for fa in files for c in fa.calls]
@@ -185,7 +186,24 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         "_lang_by_file": lang_by_file,
         "_handlers_reaching_db": handlers_reaching_db,
     }
-    sec["findings"] = [asdict(f) for f in evaluate_rules(sec)]
+    native = evaluate_rules(sec)
+
+    # -- external scanners (opt-in) ---------------------------------
+    ext_findings: list = []
+    ext_diagnostics: list = []
+    if external:
+        from .external.runner import run_external
+        ext_findings, ext_diagnostics = run_external(
+            repo, external, timeout=external_timeout, semgrep_config=semgrep_config)
+    from .external.dedup import merge as merge_external
+    all_findings = merge_external(native, ext_findings)
+
+    sec["findings"] = [asdict(f) for f in all_findings]
+    sec["external"] = {
+        "requested": external, "timeout": external_timeout,
+        "diagnostics": [asdict(d) for d in ext_diagnostics],
+        "raw_findings": len(ext_findings),
+    }
 
     # -- security knowledge graph -----------------------------
     from .secgraph import build as build_secgraph
@@ -296,11 +314,21 @@ def _summarise(sec):
     from collections import Counter
     fs = sec["findings"]
     reported = [f for f in fs if f["status"] == "reported"]
+    engines_ran = [d["engine"] for d in sec.get("external", {}).get("diagnostics", [])
+                  if d.get("ran")]
+    corroborated = sum(1 for f in reported if len(f.get("engines", ["repomap"])) > 1)
+    by_engine: Counter = Counter()
+    for f in reported:
+        for e in f.get("engines", ["repomap"]):
+            by_engine[e] += 1
     return {
         "findings_total": len(fs),
         "findings_reported": len(reported),
         "by_severity": dict(Counter(f["severity"] for f in reported).most_common()),
         "by_rule": dict(Counter(f["rule_id"] for f in reported).most_common()),
+        "by_engine": dict(by_engine.most_common()),
+        "external_engines_ran": engines_ran,
+        "corroborated_findings": corroborated,
         "data_flow_paths": len(sec["data_flow_paths"]),
         "unsanitized_paths": sum(1 for p in sec["data_flow_paths"] if not p["sanitized"]),
         "endpoints": len(sec["endpoints"]),

@@ -10,7 +10,8 @@ from typing import Any
 
 from .model import FileAnalysis, SecurityLocation
 
-MODEL_SCHEMA = 3   # +coverage tiers, +optional "scip" overlay block
+MODEL_SCHEMA = 4   # +coverage tiers, +optional "scip" overlay block
+                    # v4: security.findings gain category/engines; +security.external block
 
 
 def build_model(repo: Path, files: list[FileAnalysis], graphs: dict[str, Any],

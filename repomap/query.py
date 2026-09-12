@@ -212,7 +212,7 @@ class Query:
     def get_findings(self, severity: str | None = None, rule: str | None = None,
                      min_confidence: float = 0.0, include_suppressed: bool = False) -> list[dict]:
         q = ("SELECT id,rule_id,title,severity,confidence,cwe,owasp,file,line,"
-             "message,endpoint,source,sink,flow_id,validation,status "
+             "message,endpoint,source,sink,flow_id,validation,status,category,engines "
              "FROM findings WHERE repo_id=? AND confidence>=?")
         p: list = [self.rid, min_confidence]
         if severity:
@@ -223,7 +223,12 @@ class Query:
             q += " AND status='reported'"
         order = ("CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
                  "WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, confidence DESC")
-        return [_row(r) for r in self.store.conn.execute(f"{q} ORDER BY {order}", p)]
+        out = []
+        for r in self.store.conn.execute(f"{q} ORDER BY {order}", p):
+            d = _row(r)
+            d["engines"] = _j(d.get("engines")) or ["repomap"]
+            out.append(d)
+        return out
 
     def explain_finding(self, finding_id: str) -> dict | None:
         r = self.store.conn.execute(
@@ -232,6 +237,7 @@ class Query:
         if not r:
             return None
         d = _row(r)
+        d["engines"] = _j(d.get("engines")) or ["repomap"]
         d["evidence"] = [x["evidence"] for x in self.store.conn.execute(
             "SELECT evidence FROM finding_evidence WHERE repo_id=? AND finding_id=? "
             "ORDER BY ord", (self.rid, finding_id))]

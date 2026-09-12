@@ -214,6 +214,15 @@ class Finding:
     related_tests: list[str] = field(default_factory=list)
     validation: str = "not-run"        # validated|refuted|insufficient|not-run
     status: str = "reported"           # reported|suppressed
+    # cross-engine correlation key (e.g. "command-injection", "hardcoded-secret").
+    # Native rule-engine findings leave this unset — their `rule_id` already IS
+    # the category. External-scanner findings set it explicitly so dedup can
+    # match a Semgrep/Bandit hit against a RepoMap finding of the same kind
+    # despite different rule_id namespaces.
+    category: str | None = None
+    #: which engine(s) produced/confirmed this finding, e.g. ["repomap"],
+    #: ["semgrep"], or ["repomap", "bandit"] after dedup merges two hits.
+    engines: list[str] = field(default_factory=lambda: ["repomap"])
     id: str = ""
 
     def finalize(self) -> "Finding":

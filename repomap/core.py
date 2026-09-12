@@ -45,6 +45,9 @@ def analyze_repo(
     since: str | None = None,
     extra_ignores: tuple[str, ...] = (),
     security: bool = False,
+    external: str | None = None,
+    external_timeout: int = 120,
+    semgrep_config: str | None = None,
     scip: bool = False,
     memory: bool = False,
     embed_spec: str | None = None,
@@ -176,7 +179,9 @@ def analyze_repo(
     security_model: dict[str, Any] | None = None
     if security:
         from .securityscan import run as run_security
-        security_model = run_security(results, graphs, repo)
+        security_model = run_security(
+            results, graphs, repo, external=external,
+            external_timeout=external_timeout, semgrep_config=semgrep_config)
         if use_cache:
             store.write_security(repo_id, security_model)
             store.commit()

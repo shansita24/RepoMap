@@ -39,6 +39,13 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
     sv = summ.get("by_severity", {})
     w(f"- **By severity:** " + " · ".join(
         f"{_SEV_ICON.get(k,'')} {k} {v}" for k, v in sv.items()) or "- none")
+    ext = sec.get("external", {})
+    if ext.get("requested"):
+        ran = [d["engine"] for d in ext.get("diagnostics", []) if d.get("ran")]
+        skipped = [d["engine"] for d in ext.get("diagnostics", []) if not d.get("ran")]
+        w(f"- **External scanners:** ran {', '.join(ran) or 'none'}"
+          + (f"; skipped {', '.join(skipped)}" if skipped else "")
+          + f" · {summ.get('corroborated_findings', 0)} finding(s) corroborated by >1 engine")
     w("")
     w("> Findings are produced by a **deterministic** taint + rule engine. Each has "
       "an evidence chain pointing at real `file:line` locations. A finding is not a "
@@ -166,6 +173,21 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
             w(f"- `{f['rule_id']}` at `{f['file']}:{f['line']}` — {f['reasoning']}")
         w("")
 
+    # -- 8b external scanners (only when --external was used) --
+    ext = sec.get("external", {})
+    if ext.get("requested"):
+        w("### External scanners")
+        w("")
+        w("| Engine | Ran | Findings | Duration | Note |")
+        w("|---|:--:|--:|--:|---|")
+        for d in ext.get("diagnostics", []):
+            w(f"| {d['engine']} | {'✅' if d['ran'] else '—'} | {d['findings']} | "
+              f"{d['duration_sec']}s | {d.get('error') or ''} |")
+        w("")
+        w(f"{summ.get('corroborated_findings', 0)} finding(s) above were reported "
+          f"independently by more than one engine.")
+        w("")
+
     # -- 9 security graph -----------------------
     w("## 9. Security knowledge graph")
     w("")
@@ -198,8 +220,12 @@ def _finding_block(w, f, sec):
     w(f"### {_SEV_ICON.get(f['severity'],'')} [{f['severity'].upper()}] {f['title']} "
       f"— {f['rule_id']}")
     w("")
+    engines = f.get("engines") or ["repomap"]
     w(f"- **Confidence:** {f['confidence']:.0%} ({f.get('band', '')}) · "
       f"**{f['cwe']}** · {f['owasp']}")
+    if engines != ["repomap"]:
+        w(f"- **Engines:** {', '.join(engines)}"
+          + (" (corroborated)" if len(engines) > 1 else ""))
     if f.get("endpoint"):
         w(f"- **Endpoint:** `{f['endpoint']}`")
     w(f"- **Location:** `{f['file']}:{f['line']}`")
@@ -242,4 +268,9 @@ _LIMITS = [
     "`missing-authorization` requires a parameterised route + a detected resource "
     "lookup + zero authz points; it is a lead for review, not a proven IDOR.",
     "No data reaches an LLM. No dynamic execution. No CVE database.",
+    "External scanners (`--external`) run only when explicitly requested and only "
+    "against local files with `--metrics=off` / `--no-git` — never over the network. "
+    "Their findings keep the engine's own rule id (`engine:rule`) and are merged "
+    "with RepoMap's native findings only on file + category + nearby line; a "
+    "confidence bump from corroboration is capped and never implies proof.",
 ]

@@ -63,6 +63,17 @@ def main(argv: list[str] | None = None) -> int:
     repo_arg(s)
     s.add_argument("-o", "--output", type=Path, default=None)
     s.add_argument("--format", default="md,json")
+    s.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES",
+                   help="also run local scanners and fold their findings in "
+                        "(deduplicated, engine-attributed): bare flag = all of "
+                        "{semgrep,bandit,gitleaks}, or a comma list e.g. "
+                        "--external semgrep,bandit. Each is skipped (not fatal) "
+                        "if its binary isn't installed.")
+    s.add_argument("--external-timeout", type=int, default=120, metavar="SEC",
+                   help="per-engine subprocess timeout (default 120s)")
+    s.add_argument("--semgrep-config", default=None, metavar="PATH",
+                   help="local Semgrep rule file/dir to use instead of the bundled "
+                        "offline pack (never a registry ref — kept local by design)")
     scan_knobs(s)
 
     pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
@@ -196,6 +207,9 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         since=getattr(args, "since", None),
         extra_ignores=tuple(getattr(args, "ignore", [])),
         security=want_security,
+        external=getattr(args, "external", None),
+        external_timeout=getattr(args, "external_timeout", 120),
+        semgrep_config=getattr(args, "semgrep_config", None),
         scip=getattr(args, "scip", False),
         memory=getattr(args, "memory", False),
         embed_spec=getattr(args, "embed", None),
@@ -242,6 +256,17 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
               f"{s['data_flow_paths']} flows ({s['unsanitized_paths']} unsanitised) | "
               f"{s['endpoints']} endpoints ({s['endpoints_without_authz']} unguarded) | "
               f"{s['secrets']} secrets | {s['dependencies']} deps")
+        ext = model["security"].get("external", {})
+        for d in ext.get("diagnostics", []):
+            if d["ran"]:
+                print(f"  external [{d['engine']}]: {d['findings']} finding(s) in "
+                      f"{d['duration_sec']}s")
+            else:
+                print(f"  external [{d['engine']}]: skipped — {d.get('error', '?')}",
+                      file=sys.stderr)
+        if s.get("corroborated_findings"):
+            print(f"  {s['corroborated_findings']} finding(s) corroborated by "
+                  f"{'>1 engine' if s['corroborated_findings'] != 1 else 'a second engine'}")
     else:
         print(f"  {st['symbols']} symbols | {st['endpoints']} endpoints | "
               f"{st['call_edges']} call edges | {st['security_locations']} security-relevant")
@@ -324,8 +349,10 @@ def _cmd_findings(args, repo, cache_dir) -> int:
             print("no findings")
             return 0
         for f in rows:
+            engines = f.get("engines") or ["repomap"]
+            tag = "" if engines == ["repomap"] else f" [{'+'.join(engines)}]"
             print(f"[{f['severity']:8} {f['confidence']:.2f} {f['status']:10}] "
-                  f"{f['rule_id']:22} {f['cwe']:8} {f['file']}:{f['line']}")
+                  f"{f['rule_id']:26} {(f['cwe'] or '-'):8} {f['file']}:{f['line']}{tag}")
             print(f"    {f['message'][:110]}")
     return 0
 

@@ -1,0 +1,155 @@
+# Bundled, fully offline Semgrep rule pack used by `repomap security --external`.
+#
+# Deliberately small and pattern-only (no taint mode, no registry rules) so it
+# runs with zero network access and stays fast. It exists to give Semgrep a
+# genuine second opinion alongside RepoMap's own taint engine — not to
+# replace a real curated pack. Point `--semgrep-config <path>` at a bigger
+# local ruleset (e.g. a `p/*` pack you've downloaded once) when you want more.
+#
+# `metadata.category` maps each rule to RepoMap's shared correlation
+# vocabulary (repomap/rules.py rule ids) so cross-engine agreement can be
+# detected in repomap/external/dedup.py. Unrecognised categories are fine —
+# they are simply never merged with a RepoMap-native finding.
+
+rules:
+  - id: python-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Dynamic code evaluation (eval/exec) on a value that may be
+      attacker-influenced can lead to arbitrary code execution.
+    metadata:
+      category: code-injection
+      cwe: ["CWE-94: Improper Control of Generation of Code ('Code Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: exec(...)
+
+  - id: python-subprocess-shell-true
+    languages: [python]
+    severity: WARNING
+    message: >-
+      subprocess call with shell=True is dangerous if any part of the
+      command includes untrusted input.
+    metadata:
+      category: command-injection
+      cwe: ["CWE-78: OS Command Injection"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$FUNC(..., shell=True, ...)
+          - pattern: subprocess.$FUNC(..., True, ...)
+
+  - id: python-os-system
+    languages: [python]
+    severity: WARNING
+    message: os.system() runs its argument through the shell; avoid it for anything not fully static.
+    metadata:
+      category: command-injection
+      cwe: ["CWE-78: OS Command Injection"]
+      confidence: MEDIUM
+    patterns:
+      - pattern: os.system(...)
+
+  - id: python-insecure-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Deserializing untrusted data with pickle/yaml.load can execute arbitrary code.
+    metadata:
+      category: insecure-deserialization
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: pickle.loads(...)
+          - pattern: pickle.load(...)
+          - pattern: yaml.load(...)
+          - pattern: yaml.unsafe_load(...)
+
+  - id: python-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security purposes (collision attacks); use SHA-256+ or a password hash (bcrypt/argon2).
+    metadata:
+      category: weak-crypto
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+
+  - id: python-requests-tls-verify-disabled
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is disabled — the connection is vulnerable to man-in-the-middle.
+    metadata:
+      category: weak-crypto
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: requests.$METHOD(..., verify=False, ...)
+          - pattern: requests.$METHOD(..., verify=$X)
+      - metavariable-comparison:
+          metavariable: $X
+          comparison: str($X) == "False"
+
+  - id: javascript-eval-detected
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dynamic code evaluation (eval/new Function) on non-constant input can lead to arbitrary code execution.
+    metadata:
+      category: code-injection
+      cwe: ["CWE-94: Improper Control of Generation of Code ('Code Injection')"]
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: new Function(...)
+
+  - id: javascript-child-process-exec
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: child_process.exec runs a string through the shell; prefer execFile/spawn with an argument array for anything not fully static.
+    metadata:
+      category: command-injection
+      cwe: ["CWE-78: OS Command Injection"]
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: child_process.exec(...)
+          - pattern: require('child_process').exec(...)
+
+  - id: javascript-inner-html-assignment
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Assigning to innerHTML with non-literal content can lead to cross-site scripting; prefer textContent or a sanitizer.
+    metadata:
+      category: xss
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: LOW
+    patterns:
+      - pattern: $EL.innerHTML = $X
+      - metavariable-regex:
+          metavariable: $X
+          regex: "^(?!['\"`]).*$"
+
+  - id: java-runtime-exec
+    languages: [java]
+    severity: WARNING
+    message: Runtime.exec / ProcessBuilder with a dynamically built command can lead to OS command injection.
+    metadata:
+      category: command-injection
+      cwe: ["CWE-78: OS Command Injection"]
+      confidence: LOW
+    patterns:
+      - pattern-either:
+          - pattern: Runtime.getRuntime().exec(...)
+          - pattern: new ProcessBuilder(...)
