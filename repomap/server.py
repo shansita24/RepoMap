@@ -1,13 +1,21 @@
 """Local dashboard — ``repomap serve``.
 
 A dependency-free HTTP server (stdlib ``http.server`` only) that hands a
-single-page UI the deterministic model RepoMap already produces, plus three
-live endpoints:
+single-page UI **every** RepoMap capability, so nothing needs a separate
+terminal command:
 
-    GET  /api/report              the analysed model (report.json / security.json)
-    GET  /api/plan                the scan-triage decision (reads no file bodies)
-    GET  /api/snippet?path=&line= a small source range, for evidence display
-    POST /api/scan  {security}    run analyze / security and reload
+    GET  /api/report                    the analysed model (report.json / security.json)
+    GET  /api/plan                      the scan-triage decision (reads no file bodies)
+    GET  /api/snippet?path=&line=       a small source range, for evidence display
+    POST /api/scan  {security, external, external_timeout, semgrep_config,
+                      scip, memory, embed, jobs, max_file_kb, include_vendored}
+                                         run analyze/security (+ any opt-in tier) and reload
+    GET  /api/memory/status             semantic-memory index stats (or {available:false})
+    GET  /api/recall?q=&kind=&k=        semantic search over the memory index
+    POST /api/ask   {question, llm}     grounded Q&A (auto-runs security first if needed)
+    POST /api/investigate {objective, budget, llm}   run an agentic investigation
+    GET  /api/investigations            history (this repo, most recent first)
+    GET  /api/investigation?id=         one stored investigation, replayed in full
 
 Binds to 127.0.0.1 only. No auth — it is a single-user local tool.
 """
@@ -25,6 +33,7 @@ from .core import analyze_repo, plan_repo
 from .report_json import write_json
 from .report_md import write_markdown
 from .report_security import write_security_markdown
+from .store import Store
 
 _WEB = Path(__file__).parent / "web"
 _TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -56,13 +65,19 @@ class _State:
 
     # -- actions -------------------------------------------------------
     def run_scan(self, security: bool, jobs: int, max_file_kb: int,
-                 include_vendored: bool) -> dict[str, Any]:
+                 include_vendored: bool, *, external: str | None = None,
+                 external_timeout: int = 120, semgrep_config: str | None = None,
+                 scip: bool = False, memory: bool = False,
+                 embed_spec: str | None = None) -> dict[str, Any]:
         with self.lock:
             self.busy = True
             try:
                 model = analyze_repo(
                     self.repo, self.cache_dir, security=security, jobs=jobs,
                     max_file_kb=max_file_kb, include_vendored=include_vendored,
+                    external=external if security else None,
+                    external_timeout=external_timeout, semgrep_config=semgrep_config,
+                    scip=scip, memory=memory, embed_spec=embed_spec,
                     progress=lambda *_: None)
                 self.cache_dir.mkdir(parents=True, exist_ok=True)
                 base = "security" if security else "report"
@@ -86,6 +101,99 @@ class _State:
         lo, hi = max(1, line - context), min(len(text), line + context)
         return {"path": path, "start": lo, "end": hi, "focus": line,
                 "lines": [{"n": n, "text": text[n - 1]} for n in range(lo, hi + 1)]}
+
+    # -- semantic memory (read-only; building the index goes via run_scan) --
+    def memory_status(self) -> dict[str, Any]:
+        from .memory import Memory
+        if not Memory.index_exists(self.cache_dir, self.repo):
+            return {"available": False}
+        mem = Memory.open(self.cache_dir)
+        if mem is None:
+            return {"available": False,
+                    "reason": "index exists but sqlite-vec/embedder unavailable now"}
+        try:
+            return {"available": True, **mem.stats(self.repo)}
+        finally:
+            mem.close()
+
+    def recall(self, query: str, kind: str | None, k: int) -> dict[str, Any]:
+        from .memory import Memory
+        if not query.strip():
+            return {"available": True, "hits": []}
+        if not Memory.index_exists(self.cache_dir, self.repo):
+            return {"available": False, "hits": []}
+        mem = Memory.open(self.cache_dir)
+        if mem is None:
+            return {"available": False, "hits": []}
+        try:
+            return {"available": True, "hits": mem.search(self.repo, query, kind=kind, k=k)}
+        finally:
+            mem.close()
+
+    # -- agent (ask / investigate) — auto-run security once if needed ----
+    def _ensure_security(self) -> None:
+        db = self.cache_dir / "repomap.db"
+        if db.exists():
+            try:
+                st = Store(db)
+                rid = st.repo_id(str(self.repo))
+                has = st.conn.execute(
+                    "SELECT 1 FROM analysis_runs WHERE repo_id=? LIMIT 1", (rid,)).fetchone()
+                st.close()
+                if has:
+                    return
+            except Exception:
+                pass
+        self.run_scan(True, jobs=1, max_file_kb=1500, include_vendored=False)
+
+    def ask(self, question: str, llm: str | None = None) -> dict[str, Any]:
+        from .ask import answer
+        self._ensure_security()
+        return answer(self.cache_dir, self.repo, question, llm=llm)
+
+    def investigate(self, objective: str, budget: int = 40,
+                    llm: str | None = None) -> dict[str, Any]:
+        from .agent.investigator import Investigation
+        self._ensure_security()
+        return Investigation(self.repo, self.cache_dir, objective,
+                             budget=budget, llm=llm).run()
+
+    def list_investigations(self) -> list[dict[str, Any]]:
+        db = self.cache_dir / "repomap.db"
+        if not db.exists():
+            return []
+        st = Store(db)
+        rid = st.repo_id(str(self.repo))
+        rows = st.conn.execute(
+            "SELECT id,objective,started_at,duration_sec,budget,llm,summary "
+            "FROM investigations WHERE repo_id=? ORDER BY started_at DESC LIMIT 100",
+            (rid,)).fetchall()
+        st.close()
+        return [dict(r) for r in rows]
+
+    def get_investigation(self, inv_id: str) -> dict[str, Any] | None:
+        db = self.cache_dir / "repomap.db"
+        if not db.exists():
+            return None
+        st = Store(db)
+        r = st.conn.execute("SELECT * FROM investigations WHERE id=?", (inv_id,)).fetchone()
+        if not r:
+            st.close()
+            return None
+        rec = dict(r)
+        rec["hypotheses"] = [dict(h) | {"evidence": json.loads(h["evidence_json"] or "[]")}
+                             for h in st.conn.execute(
+                                 "SELECT * FROM hypotheses WHERE investigation_id=?", (inv_id,))]
+        for h in rec["hypotheses"]:
+            h.pop("evidence_json", None)
+        rec["actions"] = [dict(a) | {"args": json.loads(a["args_json"] or "{}")}
+                          for a in st.conn.execute(
+                              "SELECT * FROM agent_actions WHERE investigation_id=? ORDER BY ord",
+                              (inv_id,))]
+        for a in rec["actions"]:
+            a.pop("args_json", None)
+        st.close()
+        return rec
 
 
 def _handler(state: _State):
@@ -125,21 +233,51 @@ def _handler(state: _State):
 
         def do_POST(self):
             u = urlparse(self.path)
-            if u.path != "/api/scan":
-                return self._json({"error": "not found"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
             except Exception:
                 body = {}
-            if state.busy:
-                return self._json({"error": "a scan is already running"}, 409)
-            state.run_scan(
-                security=bool(body.get("security")),
-                jobs=int(body.get("jobs", 1)),
-                max_file_kb=int(body.get("max_file_kb", 1500)),
-                include_vendored=bool(body.get("include_vendored", False)))
-            return self._json(_report_view(state.load_report()))
+
+            if u.path == "/api/scan":
+                if state.busy:
+                    return self._json({"error": "a scan is already running"}, 409)
+                try:
+                    state.run_scan(
+                        security=bool(body.get("security")),
+                        jobs=int(body.get("jobs", 1)),
+                        max_file_kb=int(body.get("max_file_kb", 1500)),
+                        include_vendored=bool(body.get("include_vendored", False)),
+                        external=(body.get("external") or None),
+                        external_timeout=int(body.get("external_timeout", 120)),
+                        semgrep_config=(body.get("semgrep_config") or None),
+                        scip=bool(body.get("scip")), memory=bool(body.get("memory")),
+                        embed_spec=(body.get("embed") or None))
+                except Exception as exc:
+                    return self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+                return self._json(_report_view(state.load_report()))
+
+            if u.path == "/api/ask":
+                q = str(body.get("question") or "").strip()
+                if not q:
+                    return self._json({"error": "question is required"}, 400)
+                try:
+                    return self._json(state.ask(q, llm=body.get("llm") or None))
+                except Exception as exc:
+                    return self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+
+            if u.path == "/api/investigate":
+                obj = str(body.get("objective") or "").strip()
+                if not obj:
+                    return self._json({"error": "objective is required"}, 400)
+                try:
+                    return self._json(state.investigate(
+                        obj, budget=int(body.get("budget", 40)),
+                        llm=body.get("llm") or None))
+                except Exception as exc:
+                    return self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+
+            return self._json({"error": "not found"}, 404)
 
         # -- api ---------------------------------------------------
         def _api_get(self, p: str, q: dict):
@@ -163,6 +301,19 @@ def _handler(state: _State):
                 line = int((q.get("line") or ["1"])[0])
                 ctx = int((q.get("context") or ["4"])[0])
                 return self._json(state.snippet(path, line, ctx))
+            if p == "/api/memory/status":
+                return self._json(state.memory_status())
+            if p == "/api/recall":
+                query = (q.get("q") or [""])[0]
+                kind = (q.get("kind") or [None])[0] or None
+                k = int((q.get("k") or ["10"])[0])
+                return self._json(state.recall(query, kind, k))
+            if p == "/api/investigations":
+                return self._json(state.list_investigations())
+            if p == "/api/investigation":
+                inv_id = (q.get("id") or [""])[0]
+                rec = state.get_investigation(inv_id) if inv_id else None
+                return self._json(rec if rec else {"error": "not found"}, 200 if rec else 404)
             return self._json({"error": "not found"}, 404)
 
         # -- static ----------------------------------------------
@@ -182,7 +333,7 @@ def _report_view(model: dict[str, Any] | None) -> dict[str, Any]:
     keep = ("schema", "repository", "analysis", "languages", "coverage", "files",
             "symbols", "imports", "calls", "call_edges", "endpoints",
             "security_locations", "import_graph", "cycles", "statistics",
-            "security", "_source", "_mtime")
+            "security", "scip", "memory", "_source", "_mtime")
     return {k: model[k] for k in keep if k in model}
 
 

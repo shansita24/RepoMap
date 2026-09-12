@@ -84,11 +84,17 @@ repomap recall    ./myrepo "user id lookup"  # semantic search over that index
 repomap recall    ./myrepo "login" --kind endpoint
 ```
 
-`repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`):
-Overview · Triage · Files · Symbols · interactive Call graph · Endpoints /
-attack surface · Findings (evidence chain + data-flow steps + highlighted
-source) · Data flow · Dependencies · Secrets — and Analyze / Security-scan
-buttons that run the deterministic pipeline and reload in place.
+`repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`)
+and the **one place to drive every capability above without a separate terminal
+command**: Overview · Triage · Files · Symbols · interactive Call graph ·
+Endpoints/attack surface · Findings (evidence chain + data-flow steps +
+highlighted source, engine-attributed) · **External** (per-engine diagnostics +
+cross-engine corroboration) · Data flow · Dependencies · Secrets ·
+**Precise (SCIP)** · **Memory** (semantic search box) · **Ask** (grounded Q&A +
+session history) · **Investigate** (agentic runs + replayable history). A single
+`⚙ options` panel toggles Analyze/Security mode, which external scanners to run,
+SCIP, and memory-index building (remembered across visits) — one **Run** button
+kicks off the whole pipeline and every view reloads in place.
 
 Sample `security` run (a small vulnerable Flask app):
 
