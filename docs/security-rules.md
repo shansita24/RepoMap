@@ -20,6 +20,25 @@ evidence** (`confidence.py`), not asserted.
 | `weak-crypto` | CWE-327 | A02 | medium | `SecurityLocation` subcategory `weak-crypto` (no taint) |
 | `hardcoded-secret` | CWE-798 | A07 | high | `SecretLocation` (regex + entropy) |
 | `missing-authorization` | CWE-862 | A01 | medium | parameterised route **and** resource lookup in/below the handler **and** zero `AuthPoint` on it |
+| `llm-excessive-agency` | CWE-862 | [LLM08:2025-Excessive Agency](https://genai.owasp.org/llmrisk/llm08-excessive-agency/) (OWASP GenAI/LLM Top 10) | high | `langchain-tool` endpoint (a LangChain/`@tool` agent tool — see below) whose handler has an identifier-shaped parameter (`userId`, `pk`, `uuid`, `slug`, ...) **and** zero `AuthPoint` on it |
+| `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
+
+### LLM-agent tool endpoints
+
+`analyzers/python_ast.py` recognises `Tool(name=..., func=...)` /
+`StructuredTool(...)` / `StructuredTool.from_function(...)` calls and a bare
+`@tool` decorator (LangChain / LangChain-core) and records them as an
+`Endpoint` with `framework="langchain-tool"` — the same IR concept as an HTTP
+route, method `"TOOL"`, path = the tool's declared name. Every endpoint-based
+view and rule (attack surface, `missing-authorization`'s pattern) therefore
+sees agent tools for free. `llm-excessive-agency` is the tool-specific sibling
+of `missing-authorization`: instead of a URL path shape, it inspects the
+handler function's own parameter names (`rules.py::_looks_like_id_param`,
+tokenised so `valid`/`paid`/`grid` don't false-positive on "ends with id").
+Static analysis cannot see the natural-language prompt-injection delivery
+mechanism an attacker would use — this rule flags the missing server-side
+identity check that would stop it regardless of delivery. Python only today;
+JS/TS LangChain.js is unimplemented.
 
 ## Confidence factors (`confidence.py`)
 

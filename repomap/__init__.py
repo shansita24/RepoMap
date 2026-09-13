@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -11,7 +11,7 @@ PIPELINE_VERSION = 5
 # Security layer versions — a bump forces `repomap security` to recompute
 # (the parse cache in `files` is untouched).
 TAINT_VERSION = 1
-RULES_VERSION = 1
+RULES_VERSION = 2   # v2: llm-excessive-agency (LangChain/agent tool identity check)
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

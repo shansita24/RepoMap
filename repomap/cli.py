@@ -74,6 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--semgrep-config", default=None, metavar="PATH",
                    help="local Semgrep rule file/dir to use instead of the bundled "
                         "offline pack (never a registry ref — kept local by design)")
+    s.add_argument("--osv", action="store_true",
+                   help="look up declared dependencies against osv.dev for known "
+                        "CVE/GHSA/PYSEC advisories. THE ONLY NETWORK CALL IN REPOMAP: "
+                        "sends {ecosystem, name, version} per dependency, nothing else "
+                        "(no source, no file contents, no findings). Off by default.")
     scan_knobs(s)
 
     pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
@@ -210,6 +215,7 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         external=getattr(args, "external", None),
         external_timeout=getattr(args, "external_timeout", 120),
         semgrep_config=getattr(args, "semgrep_config", None),
+        osv=getattr(args, "osv", False),
         scip=getattr(args, "scip", False),
         memory=getattr(args, "memory", False),
         embed_spec=getattr(args, "embed", None),
@@ -267,6 +273,14 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         if s.get("corroborated_findings"):
             print(f"  {s['corroborated_findings']} finding(s) corroborated by "
                   f"{'>1 engine' if s['corroborated_findings'] != 1 else 'a second engine'}")
+        osv = model["security"].get("osv", {})
+        if osv.get("requested"):
+            if osv.get("error"):
+                print(f"  osv: skipped — {osv['error']}", file=sys.stderr)
+            else:
+                print(f"  osv: {osv.get('vulnerable', 0)} vulnerable dependenc"
+                      f"{'y' if osv.get('vulnerable') == 1 else 'ies'} "
+                      f"(queried {osv.get('queried', 0)} against osv.dev)")
     else:
         print(f"  {st['symbols']} symbols | {st['endpoints']} endpoints | "
               f"{st['call_edges']} call edges | {st['security_locations']} security-relevant")

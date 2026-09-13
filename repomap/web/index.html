@@ -215,7 +215,7 @@ const S = {report:null, plan:null, view:"overview", busy:false,
 
 const DEFAULT_OPTS = {mode:"security", jobs:1, maxKb:1500, vendored:false,
   extSemgrep:true, extBandit:true, extGitleaks:true, semgrepConfig:"", scip:false,
-  memory:false, embed:"fastembed"};
+  memory:false, embed:"fastembed", osv:false};
 function loadOpts(){
   try{ return {...DEFAULT_OPTS, ...JSON.parse(localStorage.rmOpts||"{}")}; }
   catch(e){ return {...DEFAULT_OPTS}; }
@@ -302,6 +302,13 @@ function renderOptsPanel(){
       <option value="hash" ${o.embed==="hash"?"selected":""}>hash (offline, no download, lower quality)</option>
     </select></div>
     <div class="divider"></div>
+    <h4>Dependency vulnerabilities <span style="color:var(--fg-mute);font-weight:400">(security mode only)</span></h4>
+    <div class="row"><input type="checkbox" id="oOsv" ${o.osv?"checked":""}>
+      <label for="oOsv">Check declared dependencies against osv.dev (CVE/GHSA/PYSEC)</label></div>
+    <div class="row sub" style="color:var(--warn)">⚠ the only network call in RepoMap — sends
+      {ecosystem, name, version} per dependency to osv.dev, nothing else. Off by default and
+      never turned on by "maximum-coverage settings".</div>
+    <div class="divider"></div>
     <h4>Scan knobs</h4>
     <div class="row"><label for="oJobs">parse jobs</label><input type="number" id="oJobs" value="${o.jobs}" min="0" max="64" style="width:64px"></div>
     <div class="row"><label for="oKb">max file KB</label><input type="number" id="oKb" value="${o.maxKb}" min="1" style="width:64px"></div>
@@ -312,6 +319,7 @@ function renderOptsPanel(){
   $$('input[name=mode]').forEach(r=>r.addEventListener("change",e=>{if(e.target.checked){S.opts.mode=e.target.value;saveOpts();scanBar();}}));
   bind("#oScip","scip"); bind("#oSemgrep","extSemgrep"); bind("#oBandit","extBandit");
   bind("#oGitleaks","extGitleaks"); bind("#oMemory","memory"); bind("#oVend","vendored");
+  bind("#oOsv","osv");
   bind("#oSemgrepCfg","semgrepConfig",e=>e.value);
   bind("#oEmbed","embed",e=>e.value);
   bind("#oJobs","jobs",e=>+e.value); bind("#oKb","maxKb",e=>+e.value);
@@ -325,6 +333,7 @@ function runFromOpts(){
     scip:o.scip, memory:o.memory, embed:o.embed,
     external: security && engines.length ? engines.join(",") : null,
     semgrep_config: (security && o.semgrepConfig.trim()) ? o.semgrepConfig.trim() : null,
+    osv: security && o.osv,
   });
 }
 async function scan(security,opts){
@@ -751,14 +760,32 @@ function deps(host,r){
   if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b></div>`;return;}
   const rows=sec.dependencies;
   if(!rows.length){host.innerHTML=`<div class="empty">no dependency manifests found</div>`;return;}
+  const osv=sec.osv||{};
+  const vulnByDep=new Map();
+  for(const f of sec.findings){
+    if(!f.rule_id.startsWith("osv:")) continue;
+    if(!vulnByDep.has(f.source)) vulnByDep.set(f.source,[]);
+    vulnByDep.get(f.source).push(f);
+  }
+  let banner="";
+  if(osv.requested){
+    banner = osv.error
+      ? `<div class="panel"><div class="body meta">osv.dev lookup failed: <span class="mono">${esc(osv.error)}</span></div></div>`
+      : `<div class="panel"><div class="body">${vulnByDep.size?
+          `<b style="color:var(--bad)">${vulnByDep.size}</b> of ${osv.queried||0} checked dependencies have known advisories (osv.dev).`:
+          `No known advisories in ${osv.queried||0} dependencies checked against osv.dev.`}</div></div>`;
+  } else {
+    banner = `<div class="panel"><div class="body meta">Not checked against osv.dev yet — tick "Check declared dependencies against osv.dev" in ⚙ options (this is the one feature that uses the network) and Run.</div></div>`;
+  }
   const cols=[
     ["ecosystem","ecosystem",x=>`<span class="pill">${esc(x.ecosystem)}</span>`],
-    ["name","name",x=>`<span class="mono">${esc(x.name)}</span>`],
+    ["name","name",x=>`<span class="mono">${esc(x.name)}</span>`
+        +(vulnByDep.has(x.name)?` <span class="pill bad">${vulnByDep.get(x.name).length} advisory${vulnByDep.get(x.name).length===1?"":"ies"}</span>`:"")],
     ["version","version",x=>`<span class="mono">${esc(x.version||"*")}</span>`],
     ["scope","scope",x=>esc(x.scope||"runtime")],
     ["manifest","manifest",x=>`<span class="mono">${esc(x.manifest)}</span>`],
   ];
-  host.innerHTML=tableView("Dependencies",rows,cols,"name",[
+  host.innerHTML=banner+tableView("Dependencies",rows,cols,"name",[
     {key:"ecosystem",label:"eco",opts:[...new Set(rows.map(d=>d.ecosystem))].sort()}]);
   wireTables(host);
 }

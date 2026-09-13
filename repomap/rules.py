@@ -82,6 +82,17 @@ RULES: list[Rule] = [
          "A02:2021-Cryptographic Failures", "medium", ("weak-crypto",),
          "A broken or weak cryptographic primitive is used (MD5/SHA-1/DES/ECB).",
          "Use SHA-256+/bcrypt/argon2 for hashing; AES-GCM for encryption.", source_required=False),
+    Rule("llm-excessive-agency", "LLM agent tool missing identity check", "CWE-862",
+         "LLM08:2025-Excessive Agency", "high", (),
+         "An LLM-agent tool accepts a resource/user identifier as a tool-call argument with "
+         "no check that it matches the caller's own authenticated identity — an attacker who "
+         "can influence the agent's reasoning (prompt injection, or a hijacked "
+         "Thought/Observation in a ReAct-style loop) can supply an arbitrary identifier and "
+         "read another user's data, without touching an HTTP endpoint at all.",
+         "Resolve the identifier from the authenticated session server-side; never let the "
+         "LLM/tool-call arguments decide *whose* data a tool operates on. If an identifier "
+         "argument is unavoidable, validate it equals the caller's own id before use.",
+         source_required=False),
 ]
 
 _BY_SINK: dict[str, Rule] = {}
@@ -219,6 +230,38 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
                       "no auth_point associated with this handler/endpoint"],
         ).finalize())
 
+    # -- structural rule: LLM agent tool missing identity check (excessive agency) --
+    llm_rule = next(r for r in RULES if r.id == "llm-excessive-agency")
+    for e in ctx.get("endpoints", []):
+        if e.get("framework") != "langchain-tool":
+            continue
+        handler = e["handler"]
+        if handler in authz_syms or _ep_key(e) in authz_eps:
+            continue
+        params = ctx.get("_handler_params", {}).get(handler, [])
+        id_param = next((p for p in params if _looks_like_id_param(p)), None)
+        if not id_param:
+            continue
+        conf = score(reaches_endpoint=True, no_authorization=True, sink_identified=False,
+                     base=0.2, certainty="likely")
+        findings.append(Finding(
+            rule_id=llm_rule.id, title=llm_rule.name, severity=llm_rule.severity,
+            confidence=conf, cwe=llm_rule.cwe, owasp=llm_rule.owasp,
+            file=e["file"], line=e["line"], language=e["language"],
+            message=(f"Agent tool `{e['path']}` (handler `{handler}`) takes `{id_param}` as "
+                     f"a tool-call argument and uses it to look up data, with no check that "
+                     f"it matches the current user's own identity."),
+            reasoning="LLM-agent tool endpoint + resource-identifier-shaped parameter + "
+                      "zero detected authorization points on the handler. Static analysis "
+                      "cannot see the natural-language prompt-injection delivery mechanism; "
+                      "this flags the missing server-side check that would stop it.",
+            remediation=llm_rule.remediation,
+            endpoint=_ep_key(e), source="llm-tool-parameter",
+            sink="broken-access-control",
+            evidence=[f"{e['file']}:{e['line']} — tool `{e['path']}` -> {handler}({id_param})",
+                      "no auth_point associated with this handler/endpoint"],
+        ).finalize())
+
     findings.sort(key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))
     return findings
 
@@ -245,3 +288,20 @@ def _ep_for_symbol(ctx, sym):
 def _has_id_param(path: str) -> bool:
     import re
     return bool(re.search(r"[:{<]\s*\w*(id|pk|uuid|slug|key|name)\b|/:\w+|/<\w+>", path, re.I))
+
+
+_ID_WORDS = {"id", "pk", "uuid", "slug"}
+
+
+def _looks_like_id_param(name: str) -> bool:
+    """A bare parameter name shaped like a resource/user identifier
+    (`userId`, `user_id`, `accountId`, `pk`, `uuid`, ...) — the tool-call
+    equivalent of `_has_id_param`'s URL-path check, but for a function
+    signature with no URL to inspect. Splits camelCase/snake_case and checks
+    only the *last* word, so `valid`/`paid`/`grid` (end in "id" as plain text
+    but aren't identifier-shaped) don't false-positive."""
+    import re
+    if name in ("self", "cls"):
+        return False
+    words = re.findall(r"[A-Za-z][a-z0-9]*", name)
+    return bool(words) and words[-1].lower() in _ID_WORDS

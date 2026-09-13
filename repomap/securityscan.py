@@ -17,6 +17,7 @@ from . import RULES_VERSION, TAINT_VERSION
 from .catalog import Catalog
 from .deps import is_manifest, parse as parse_manifest
 from .model import AuthPoint, DbOperation, ExternalService, TestCase
+from .rules import SEV_ORDER
 from .rules import evaluate as evaluate_rules
 from .secrets import scan_file as scan_secrets
 from .security import scan as catalog_scan
@@ -47,7 +48,8 @@ _SECRET_SCAN_MAX = 400_000
 
 def run(files: list, graphs: dict[str, Any], repo: Path,
         *, catalog: Catalog | None = None, external: str | None = None,
-        external_timeout: int = 120, semgrep_config: str | None = None) -> dict[str, Any]:
+        external_timeout: int = 120, semgrep_config: str | None = None,
+        osv: bool = False) -> dict[str, Any]:
     cat = catalog or Catalog()
     lang_by_file = {fa.path: (fa.language or "") for fa in files}
     calls = [c for fa in files for c in fa.calls]
@@ -185,6 +187,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         "secrets": [asdict(s) for s in secrets],
         "_lang_by_file": lang_by_file,
         "_handlers_reaching_db": handlers_reaching_db,
+        "_handler_params": {q: (s.params or []) for q, s in sym_by_qual.items()
+                           if s.kind in ("function", "method", "constructor")},
     }
     native = evaluate_rules(sec)
 
@@ -198,12 +202,22 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .external.dedup import merge as merge_external
     all_findings = merge_external(native, ext_findings)
 
+    # -- OSV/CVE dependency lookup (opt-in, the only network call in RepoMap) --
+    osv_diag: dict[str, Any] = {"requested": False}
+    if osv:
+        from .osv import check as osv_check
+        osv_findings, osv_diag = osv_check(sec["dependencies"])
+        all_findings = sorted(all_findings + osv_findings,
+                              key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))
+        osv_diag["requested"] = True
+
     sec["findings"] = [asdict(f) for f in all_findings]
     sec["external"] = {
         "requested": external, "timeout": external_timeout,
         "diagnostics": [asdict(d) for d in ext_diagnostics],
         "raw_findings": len(ext_findings),
     }
+    sec["osv"] = osv_diag
 
     # -- security knowledge graph -----------------------------
     from .secgraph import build as build_secgraph

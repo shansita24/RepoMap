@@ -48,6 +48,7 @@ def analyze_repo(
     external: str | None = None,
     external_timeout: int = 120,
     semgrep_config: str | None = None,
+    osv: bool = False,
     scip: bool = False,
     memory: bool = False,
     embed_spec: str | None = None,
@@ -181,7 +182,7 @@ def analyze_repo(
         from .securityscan import run as run_security
         security_model = run_security(
             results, graphs, repo, external=external,
-            external_timeout=external_timeout, semgrep_config=semgrep_config)
+            external_timeout=external_timeout, semgrep_config=semgrep_config, osv=osv)
         if use_cache:
             store.write_security(repo_id, security_model)
             store.commit()
@@ -201,7 +202,7 @@ def analyze_repo(
     }
     model = build_model(repo, results, graphs, stats, sec)
     if security_model is not None:
-        for k in ("_lang_by_file", "_handlers_reaching_db"):
+        for k in ("_lang_by_file", "_handlers_reaching_db", "_handler_params"):
             security_model.pop(k, None)
         model["security"] = security_model
 

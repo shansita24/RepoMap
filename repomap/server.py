@@ -7,9 +7,11 @@ terminal command:
     GET  /api/report                    the analysed model (report.json / security.json)
     GET  /api/plan                      the scan-triage decision (reads no file bodies)
     GET  /api/snippet?path=&line=       a small source range, for evidence display
-    POST /api/scan  {security, external, external_timeout, semgrep_config,
+    POST /api/scan  {security, external, external_timeout, semgrep_config, osv,
                       scip, memory, embed, jobs, max_file_kb, include_vendored}
-                                         run analyze/security (+ any opt-in tier) and reload
+                                         run analyze/security (+ any opt-in tier) and reload.
+                                         `osv: true` is the only field here that reaches the
+                                         network (osv.dev) — everything else stays local.
     GET  /api/memory/status             semantic-memory index stats (or {available:false})
     GET  /api/recall?q=&kind=&k=        semantic search over the memory index
     POST /api/ask   {question, llm}     grounded Q&A (auto-runs security first if needed)
@@ -72,7 +74,7 @@ class _State:
     def run_scan(self, security: bool, jobs: int, max_file_kb: int,
                  include_vendored: bool, *, external: str | None = None,
                  external_timeout: int = 120, semgrep_config: str | None = None,
-                 scip: bool = False, memory: bool = False,
+                 osv: bool = False, scip: bool = False, memory: bool = False,
                  embed_spec: str | None = None) -> dict[str, Any]:
         with self.lock:
             self.busy = True
@@ -82,6 +84,7 @@ class _State:
                     max_file_kb=max_file_kb, include_vendored=include_vendored,
                     external=external if security else None,
                     external_timeout=external_timeout, semgrep_config=semgrep_config,
+                    osv=osv if security else False,
                     scip=scip, memory=memory, embed_spec=embed_spec,
                     progress=lambda *_: None)
                 self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -256,6 +259,7 @@ def _handler(state: _State):
                         external=(body.get("external") or None),
                         external_timeout=int(body.get("external_timeout", 120)),
                         semgrep_config=(body.get("semgrep_config") or None),
+                        osv=bool(body.get("osv")),
                         scip=bool(body.get("scip")), memory=bool(body.get("memory")),
                         embed_spec=(body.get("embed") or None))
                 except Exception as exc:

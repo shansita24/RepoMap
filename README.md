@@ -22,7 +22,7 @@ source of truth.
 | `repomap serve <repo>` | yes | local web dashboard — browse the analysis and run scans from a browser (stdlib HTTP server, binds `127.0.0.1`, no extra deps) |
 | `repomap plan <repo>` | yes | the up-front triage decision: which files will be read/parsed, which are skipped (vendored / generated / minified / lockfile / binary / too-large) and why — **reads no file contents** |
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
-| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR), attack surface, dependencies, security knowledge graph. `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. |
+| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR, **LLM-agent tools with no identity check — OWASP LLM08:2025-Excessive Agency**), attack surface, dependencies, security knowledge graph. `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. `--osv` checks declared dependencies against osv.dev for known CVE/GHSA/PYSEC advisories — **the only feature in RepoMap that makes a network call**, off by default. |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
 | `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence; adds a semantic top-up when a memory index exists |
 | `repomap recall <repo> "<query>"` | yes | semantic search over the memory index (symbols / endpoints / findings); needs a prior `analyze --memory` |
@@ -40,6 +40,7 @@ Plus `status`, `languages`, `symbols`, `graph`, `clean`.
 | **C** precise | external **SCIP** indexers (`scip-python`, `scip-typescript`, `rust-analyzer`, `scip-go`) | exact symbol defs, `resolved` call/import overlay in `model["scip"]` | runs a real indexer | opt-in: `analyze --scip` |
 | **memory** | `sqlite-vec` `vec0` table in `repomap.db` + a local ONNX embedder (`fastembed`), or an offline `hash` embedder | semantic recall over symbols/endpoints/findings, hash-gated re-embed | one embed per changed item | opt-in: `analyze --memory` |
 | **external** | local scanners (**Semgrep**, **Bandit**, **Gitleaks**) via `repomap/external/` | pattern-level findings the proof-required native taint engine won't claim; merged into the same `Finding` shape, engine-attributed, deduplicated | runs each installed engine, local-only (`--metrics=off` / `--no-git`, no registry, no network) | opt-in: `security --external` |
+| **osv** | `repomap/osv.py` — [osv.dev](https://osv.dev) `querybatch` + capped detail lookups, stdlib `urllib` only | known CVE/GHSA/PYSEC advisories for declared, versioned dependencies (`osv:<id>` findings) | one network round-trip per opt-in run — **the only network call anywhere in RepoMap**, and the dashboard's "maximum coverage" preset never turns it on | opt-in: `security --osv` |
 
 Every tier degrades to nothing: a missing binary or optional package leaves the
 lower tiers — and every existing query — untouched. A language with no analyzer
@@ -204,6 +205,6 @@ repomap/
   report_json.py report_md.py report_security.py
   agent/            llm · tools · planner · hypotheses · validator · investigator
   cli.py
-tests/              87 tests (3 skip w/o an optional binary/model) · fixtures/poly
+tests/              102 tests (4 skip w/o an optional binary/model) · fixtures/poly
                    (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

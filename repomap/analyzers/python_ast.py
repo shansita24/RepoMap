@@ -11,6 +11,9 @@ from ..model import Assign, Call, Endpoint, FileAnalysis, Import, Symbol
 from .base import LanguageAnalyzer
 
 _HTTP_METHODS = {"get", "post", "put", "delete", "patch", "head", "options", "trace"}
+#: LangChain / LangChain-core constructors that register a function as an
+#: LLM-agent-callable tool — see `_agent_tool_call` / `_endpoints`'s `@tool` case.
+_AGENT_TOOL_CTORS = {"Tool", "StructuredTool"}
 
 _PY_STDLIB = frozenset("""
     abc argparse asyncio base64 collections contextlib copy csv dataclasses datetime
@@ -24,7 +27,9 @@ _PY_STDLIB = frozenset("""
 
 class PythonAstAnalyzer(LanguageAnalyzer):
     name = "python-ast"
-    version = 4   # v3: Assign + Call.args; v4: f-string interpolation markers kept
+    # v3: Assign + Call.args; v4: f-string interpolation markers kept;
+    # v5: LangChain/agent `Tool(...)`/`StructuredTool(...)`/`@tool` -> Endpoint
+    version = 5
 
     def languages(self) -> set[str]:
         return {"python"}
@@ -180,6 +185,9 @@ class _Walker:
                     "path", "re_path", "url"
                 }:
                     self._django_route(sub)
+                elif (isinstance(sub.func, ast.Name) and sub.func.id in _AGENT_TOOL_CTORS) or \
+                        (isinstance(sub.func, ast.Attribute) and sub.func.attr == "from_function"):
+                    self._agent_tool_call(sub)
 
     # -- assignments (for taint) --------------------------------
     def _assigns(self, node: ast.AST, func: str | None) -> None:
@@ -228,6 +236,48 @@ class _Walker:
                                  file=self.fa.path, line=node.lineno,
                                  language="python").finalize()
                     )
+        for dec in node.decorator_list:
+            # LangChain / LangChain-core `@tool` — decorates the function that
+            # becomes an LLM-agent-callable tool, same attack-surface concept as
+            # an HTTP endpoint (see model.py Endpoint + rules.py llm-excessive-agency).
+            dec_name = (dec.func.id if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name)
+                       else dec.id if isinstance(dec, ast.Name) else None)
+            if dec_name == "tool":
+                name = (_first_str(dec) if isinstance(dec, ast.Call) else None) or node.name
+                self.fa.endpoints.append(
+                    Endpoint(method="TOOL", path=name, framework="langchain-tool",
+                             handler=node.name, file=self.fa.path, line=node.lineno,
+                             language="python").finalize()
+                )
+
+    # -- LLM agent tools: `Tool(name=..., func=<handler>, ...)` /
+    # `StructuredTool.from_function(func=<handler>, name=..., ...)`. Modelled as
+    # an Endpoint (framework="langchain-tool") so every endpoint-consuming rule
+    # and view (attack surface, missing-authorization-style checks, `ask`) gets
+    # LLM tool call sites for free instead of needing a parallel concept.
+    def _agent_tool_call(self, call: ast.Call) -> None:
+        name = func_ref = None
+        for kw in call.keywords:
+            if kw.arg == "name" and isinstance(kw.value, ast.Constant) \
+                    and isinstance(kw.value.value, str):
+                name = kw.value.value
+            elif kw.arg == "func" and isinstance(kw.value, ast.Name):
+                func_ref = kw.value.id
+        if name is None and call.args and isinstance(call.args[0], ast.Constant) \
+                and isinstance(call.args[0].value, str):
+            name = call.args[0].value
+        if func_ref is None:
+            for a in call.args:
+                if isinstance(a, ast.Name):
+                    func_ref = a.id
+                    break
+        if not func_ref:
+            return
+        self.fa.endpoints.append(
+            Endpoint(method="TOOL", path=name or func_ref, framework="langchain-tool",
+                     handler=func_ref, file=self.fa.path, line=call.lineno,
+                     language="python").finalize()
+        )
 
     def _django_route(self, call: ast.Call) -> None:
         route = _first_str(call)
