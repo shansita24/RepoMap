@@ -16,11 +16,16 @@ terminal command:
     POST /api/investigate {objective, budget, llm}   run an agentic investigation
     GET  /api/investigations            history (this repo, most recent first)
     GET  /api/investigation?id=         one stored investigation, replayed in full
+    GET  /api/environment               which optional coverage tools are installed
+                                         (ctags, SCIP indexers, sqlite-vec/fastembed,
+                                         semgrep/bandit/gitleaks) — read-only, no
+                                         install ever happens from the dashboard.
 
 Binds to 127.0.0.1 only. No auth — it is a single-user local tool.
 """
 from __future__ import annotations
 
+import importlib
 import json
 import threading
 import webbrowser
@@ -314,6 +319,8 @@ def _handler(state: _State):
                 inv_id = (q.get("id") or [""])[0]
                 rec = state.get_investigation(inv_id) if inv_id else None
                 return self._json(rec if rec else {"error": "not found"}, 200 if rec else 404)
+            if p == "/api/environment":
+                return self._json(_capabilities())
             return self._json({"error": "not found"}, 404)
 
         # -- static ----------------------------------------------
@@ -324,6 +331,48 @@ def _handler(state: _State):
             self._send(200, fp.read_bytes(),
                        _TYPES.get(fp.suffix, "application/octet-stream"))
     return H
+
+
+def _capabilities() -> dict[str, Any]:
+    """Read-only environment check for the maximum-coverage tiers. Every check
+    here is cheap: `shutil.which` / one cached `ctags --version` / a plain
+    module import — nothing installs anything, ever, from this endpoint."""
+    from .analyzers.ctags import _ctags_bin, _CTAGS_LANG
+    from .external.runner import ENGINES
+    from .scip import INDEXERS
+
+    def has(mod: str) -> bool:
+        try:
+            importlib.import_module(mod)
+            return True
+        except Exception:
+            return False
+
+    ctags_bin = _ctags_bin()
+    return {
+        "ctags": {
+            "available": bool(ctags_bin), "binary": ctags_bin,
+            "languages_added": len(_CTAGS_LANG),
+            "hint": "choco install universal-ctags / brew install universal-ctags / "
+                    "apt install universal-ctags",
+        },
+        "scip_indexers": [
+            {"language": ix.language, "binary": ix.binary, "available": ix.available()}
+            for ix in INDEXERS
+        ],
+        "memory": {
+            "sqlite_vec": has("sqlite_vec"), "fastembed": has("fastembed"),
+            "hint": 'pip install ".[memory]"  (or: pip install sqlite-vec fastembed)',
+        },
+        "external_scanners": [
+            {"engine": name, "binary": s.binary, "available": s.available(),
+             "hint": "pip install semgrep" if name == "semgrep"
+                     else "pip install bandit" if name == "bandit"
+                     else "https://github.com/gitleaks/gitleaks releases "
+                          "(not a Python package)"}
+            for name, s in ENGINES.items()
+        ],
+    }
 
 
 def _report_view(model: dict[str, Any] | None) -> dict[str, Any]:

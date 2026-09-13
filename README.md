@@ -86,15 +86,20 @@ repomap recall    ./myrepo "login" --kind endpoint
 
 `repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`)
 and the **one place to drive every capability above without a separate terminal
-command**: Overview · Triage · Files · Symbols · interactive Call graph ·
+command**: Overview · **Coverage** (a read-only environment checklist for every
+optional tier — ctags / SCIP indexers / sqlite-vec+fastembed / Semgrep-Bandit-
+Gitleaks — plus this repo's per-language gaps and a one-click "apply maximum-
+coverage settings" preset) · Triage · Files · Symbols · interactive Call graph ·
 Endpoints/attack surface · Findings (evidence chain + data-flow steps +
 highlighted source, engine-attributed) · **External** (per-engine diagnostics +
 cross-engine corroboration) · Data flow · Dependencies · Secrets ·
 **Precise (SCIP)** · **Memory** (semantic search box) · **Ask** (grounded Q&A +
 session history) · **Investigate** (agentic runs + replayable history). A single
-`⚙ options` panel toggles Analyze/Security mode, which external scanners to run,
-SCIP, and memory-index building (remembered across visits) — one **Run** button
-kicks off the whole pipeline and every view reloads in place.
+`⚙ options` panel toggles Analyze/Security mode, which external scanners to run
+(plus an optional path to your own local Semgrep rule pack), SCIP, and
+memory-index building (remembered across visits) — one **Run** button kicks off
+the whole pipeline and every view reloads in place. The dashboard never installs
+anything itself — Coverage only ever *reports* what's on `PATH`.
 
 Sample `security` run (a small vulnerable Flask app):
 

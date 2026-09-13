@@ -214,7 +214,7 @@ const S = {report:null, plan:null, view:"overview", busy:false,
            memStatus:null, askHistory:[], invHistory:null};
 
 const DEFAULT_OPTS = {mode:"security", jobs:1, maxKb:1500, vendored:false,
-  extSemgrep:true, extBandit:true, extGitleaks:true, scip:false,
+  extSemgrep:true, extBandit:true, extGitleaks:true, semgrepConfig:"", scip:false,
   memory:false, embed:"fastembed"};
 function loadOpts(){
   try{ return {...DEFAULT_OPTS, ...JSON.parse(localStorage.rmOpts||"{}")}; }
@@ -225,6 +225,7 @@ function saveOpts(){ localStorage.rmOpts = JSON.stringify(S.opts); }
 
 const VIEWS = [
   ["overview","Overview",  r=>1],
+  ["coverage","Coverage",  r=>null],
   ["triage",  "Triage",    r=>S.plan?S.plan.summary.files_discovered:null],
   ["files",   "Files",     r=>r&&r.files.length],
   ["symbols", "Symbols",   r=>r&&r.symbols.length],
@@ -288,6 +289,10 @@ function renderOptsPanel(){
     <div class="row"><input type="checkbox" id="oSemgrep" ${o.extSemgrep?"checked":""}><label for="oSemgrep">Semgrep</label></div>
     <div class="row"><input type="checkbox" id="oBandit" ${o.extBandit?"checked":""}><label for="oBandit">Bandit</label></div>
     <div class="row"><input type="checkbox" id="oGitleaks" ${o.extGitleaks?"checked":""}><label for="oGitleaks">Gitleaks</label></div>
+    <div class="row sub" style="margin-top:2px">
+      <input type="text" id="oSemgrepCfg" placeholder="custom Semgrep rule pack path (optional)"
+             value="${esc(o.semgrepConfig)}" style="width:100%">
+    </div>
     <div class="divider"></div>
     <h4>Semantic memory</h4>
     <div class="row"><input type="checkbox" id="oMemory" ${o.memory?"checked":""}>
@@ -307,6 +312,7 @@ function renderOptsPanel(){
   $$('input[name=mode]').forEach(r=>r.addEventListener("change",e=>{if(e.target.checked){S.opts.mode=e.target.value;saveOpts();scanBar();}}));
   bind("#oScip","scip"); bind("#oSemgrep","extSemgrep"); bind("#oBandit","extBandit");
   bind("#oGitleaks","extGitleaks"); bind("#oMemory","memory"); bind("#oVend","vendored");
+  bind("#oSemgrepCfg","semgrepConfig",e=>e.value);
   bind("#oEmbed","embed",e=>e.value);
   bind("#oJobs","jobs",e=>+e.value); bind("#oKb","maxKb",e=>+e.value);
 }
@@ -318,6 +324,7 @@ function runFromOpts(){
     jobs:o.jobs, max_file_kb:o.maxKb, include_vendored:o.vendored,
     scip:o.scip, memory:o.memory, embed:o.embed,
     external: security && engines.length ? engines.join(",") : null,
+    semgrep_config: (security && o.semgrepConfig.trim()) ? o.semgrepConfig.trim() : null,
   });
 }
 async function scan(security,opts){
@@ -334,7 +341,7 @@ async function scan(security,opts){
 function go(v){ S.view=v; renderNav(); draw();
   history.replaceState(null,"","#"+v); }
 
-const NO_REPORT_NEEDED = new Set(["triage","overview","ask","investigate","memory"]);
+const NO_REPORT_NEEDED = new Set(["triage","overview","coverage","ask","investigate","memory"]);
 function draw(){
   const r=S.report, host=$("#view");
   const meta=VIEWS.find(v=>v[0]===S.view);
@@ -344,7 +351,7 @@ function draw(){
     host.innerHTML=`<div class="empty"><b>No analysis yet</b>Run <em>Analyze</em> or <em>Security scan</em> to populate the dashboard.</div>`;
     return;
   }
-  ({overview,triage,files,symbols,callgraph,endpoints,findings,external,dataflow,deps,secrets,
+  ({overview,coverage,triage,files,symbols,callgraph,endpoints,findings,external,dataflow,deps,secrets,
     precise,memory,ask,investigate})[S.view](host,r);
 }
 
@@ -396,6 +403,88 @@ function overview(host,r){
       jobs ${an.parallel_jobs??1}${an.commit?` · @ ${esc(an.commit)}`:""}
       ${st.skip_reasons&&Object.keys(st.skip_reasons).length?"<br>skip: "+Object.entries(st.skip_reasons).map(([k,v])=>`${k} ${v}`).join(" · "):""}
     </div></div>`;
+}
+
+/* ---------- Coverage (environment checklist + per-language gaps) ---------- */
+async function coverage(host,r){
+  host.innerHTML=`<div class="empty"><span class="spin"></span> checking environment…</div>`;
+  let env;
+  try{ env=await api.get("/api/environment"); }
+  catch(e){ host.innerHTML=`<div class="empty">${esc(e.message)}</div>`; return; }
+  S._env=env;
+
+  const row=(label,ok,detail,hint)=>`<tr>
+      <td>${esc(label)}</td>
+      <td>${ok?'<span class="pill ok">installed</span>':'<span class="pill bad">missing</span>'}</td>
+      <td class="mono" style="color:var(--fg-mute)">${esc(detail||"")}</td>
+      <td class="mono" style="color:var(--fg-mute);font-size:11.5px">${ok?"":esc(hint||"")}</td>
+    </tr>`;
+  const tierRows =
+    row("Tier B — Universal Ctags",env.ctags.available,
+        env.ctags.binary||`+${env.ctags.languages_added} languages when installed`,env.ctags.hint)
+    + env.scip_indexers.map(ix=>row(`Tier C — SCIP: ${ix.language}`,ix.available,ix.binary,
+        `install ${ix.binary}`)).join("")
+    + row("Memory — sqlite-vec",env.memory.sqlite_vec,"",env.memory.hint)
+    + row("Memory — fastembed",env.memory.fastembed,"",env.memory.hint)
+    + env.external_scanners.map(e=>row(`External — ${e.engine}`,e.available,e.binary,e.hint)).join("");
+  const missing=[...new Set([
+      !env.ctags.available&&"ctags",
+      ...env.scip_indexers.filter(x=>!x.available).map(x=>x.binary),
+      !env.memory.sqlite_vec&&"sqlite-vec", !env.memory.fastembed&&"fastembed",
+      ...env.external_scanners.filter(x=>!x.available).map(x=>x.engine),
+    ].filter(Boolean))];
+
+  let langPanel="";
+  if(r&&r.coverage){
+    const present=r.coverage.filter(c=>c.files>0).sort((a,b)=>b.files-a.files);
+    const gaps=present.filter(c=>c.status!=="working");
+    const alsoSupported=r.coverage.filter(c=>c.files===0&&c.supported).map(c=>c.language);
+    langPanel = `<div class="panel flush"><h2>Languages present in this repo <span style="color:var(--fg-mute)">(last scan)</span></h2>
+      <div class="twrap"><table><thead><tr><th>language</th><th>analyzer</th><th>files</th><th>analyzed</th><th>status</th></tr></thead>
+      <tbody>${present.map(c=>`<tr>
+        <td class="mono">${esc(c.language)}</td><td>${esc(c.analyzer||"—")}</td>
+        <td>${fmt(c.files)}</td><td>${fmt(c.analyzed)}</td>
+        <td><span class="pill ${c.status==='working'?'ok':c.status==='metadata-only'?'bad':''}">${esc(c.status)}</span></td>
+      </tr>`).join("")||`<tr><td colspan=5>no language detected</td></tr>`}</tbody></table></div>
+      ${alsoSupported.length?`<div class="body" style="padding-top:0"><span class="meta">also supported, no files here: ${esc(alsoSupported.join(", "))}</span></div>`:""}
+      </div>`
+      + (gaps.length?`<div class="panel"><h2>Gaps in this repo</h2><div class="body">
+          ${gaps.map(c=>`<div class="meta">${esc(c.language)} (${c.files} file${c.files===1?"":"s"}) is <b>${esc(c.status)}</b>`+
+            (c.status==="metadata-only"&&!env.ctags.available?" — install Universal Ctags to get symbols for it":"")+`</div>`).join("")}
+        </div></div>`:"");
+  } else {
+    langPanel = `<div class="empty">Run a scan to see this repo's per-language coverage here.</div>`;
+  }
+
+  host.innerHTML=`
+    <div class="panel"><div class="body">
+      <p class="meta" style="margin:0">Everything below is optional — RepoMap's deterministic core
+      (Python + Tree-sitter, taint engine, rules) works with none of it installed. Each row is a
+      real check, no terminal involved; RepoMap never runs an installer for you — the hint column
+      is what <em>you'd</em> run once, outside the dashboard, to widen coverage.</p>
+    </div></div>
+    <div class="panel flush"><h2>Environment checklist</h2><div class="twrap"><table>
+      <thead><tr><th>tier / tool</th><th>status</th><th>detail</th><th>to install</th></tr></thead>
+      <tbody>${tierRows}</tbody></table></div></div>
+    <div class="panel"><h2>Run with maximum-coverage settings</h2><div class="body">
+      <p class="meta" style="margin:0 0 10px">Turns on Security mode, every installed external
+      scanner, SCIP, and semantic-memory indexing in <em>⚙ options</em> — opens the panel so you can
+      review before hitting Run. ${missing.length?`${missing.length} optional tool(s) not installed
+      (${esc(missing.join(", "))}) are simply skipped, not fatal.`:"Everything optional is installed."}</p>
+      <button class="primary" id="maxCovBtn" style="background:var(--accent);color:#fff;border:0;
+        border-radius:8px;padding:8px 16px;font-weight:600">Apply maximum-coverage settings</button>
+    </div></div>
+    ${langPanel}`;
+  $("#maxCovBtn").onclick=()=>{ applyMaxCoverage(env); toggleOpts(true); toast("options set — review and hit Run",2600); };
+}
+function applyMaxCoverage(env){
+  Object.assign(S.opts,{
+    mode:"security", scip:true, memory:true,
+    embed: env.memory.fastembed?"fastembed":"hash",
+    extSemgrep:true, extBandit:true, extGitleaks:true,
+    jobs:0, maxKb:Math.max(S.opts.maxKb,5000),
+  });
+  saveOpts(); scanBar();
 }
 
 /* ---------- Triage ---------- */
