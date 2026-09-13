@@ -3,16 +3,35 @@
 Fully local, no network. Bandit exits non-zero when it finds issues (that is
 not a failure) so success is judged by "did stdout parse as Bandit JSON",
 never by exit code.
+
+Bandit is given RepoMap's own **discovered file list**, never `-r <repo>`
+directly. `bandit -r` walks the raw filesystem and does not honour
+`.gitignore` — a repo with a committed-but-gitignored virtualenv
+(`env/`, `venv/`, `.venv/`) makes it recurse into tens of thousands of
+installed-package files and time out without reporting anything. RepoMap's
+own `discovery.discover_files()` is git-aware (or, outside a git repo, skips
+the same vendor/venv directory names — see `discovery.VENDOR`/`plan.py`), so
+handing it that exact file list keeps Bandit's scope identical to every other
+analyzer here and makes it fast and deterministic regardless of what's sitting
+un-ignored on disk.
 """
 from __future__ import annotations
 
 import json
 import subprocess
+import time
 from pathlib import Path
 
+from ..discovery import discover_files
+from ..languages import detect_language
 from ..model import Finding
 from .base import ExternalScanner, rel
 from .normalize import make_finding
+
+#: keep well under Windows' ~8K default / ~32K hard command-line limit
+#: regardless of path length, and avoid one pathological repo making a single
+#: subprocess call run forever.
+_CHUNK = 400
 
 # Bandit test_id -> shared correlation category (repomap rule-id vocabulary).
 # Unmapped ids fall back to "other" — still reported, just not correlated.
@@ -46,17 +65,42 @@ class BanditScanner(ExternalScanner):
 
     def _invoke(self, repo: Path, *, timeout: int,
                config: str | None) -> tuple[list[Finding], int | None]:
-        cmd = [self.binary, "-r", str(repo), "-f", "json", "-q"]
-        if config:
-            cmd += ["-c", config]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        try:
-            data = json.loads(proc.stdout)
-        except ValueError:
-            if proc.returncode not in (0, 1):
-                raise RuntimeError((proc.stderr or "no output")[:300])
-            return [], proc.returncode
-        return [_to_finding(repo, r) for r in data.get("results", [])], proc.returncode
+        targets = _python_files(repo)
+        if not targets:
+            return [], 0
+        findings: list[Finding] = []
+        code = 0
+        remaining = float(timeout)
+        for i in range(0, len(targets), _CHUNK):
+            chunk = targets[i:i + _CHUNK]
+            cmd = [self.binary, "-f", "json", "-q"]
+            if config:
+                cmd += ["-c", config]
+            cmd += chunk
+            started = time.time()
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  timeout=max(1, remaining))
+            remaining = max(1.0, remaining - (time.time() - started))
+            try:
+                data = json.loads(proc.stdout)
+            except ValueError:
+                if proc.returncode not in (0, 1):
+                    raise RuntimeError((proc.stderr or "no output")[:300])
+                continue
+            code = proc.returncode
+            findings.extend(_to_finding(repo, r) for r in data.get("results", []))
+        return findings, code
+
+
+def _python_files(repo: Path) -> list[str]:
+    """RepoMap's own (git-aware, vendor-excluding) file list, filtered to
+    Python — the same set the native `python-ast` analyzer sees."""
+    out = []
+    for relpath in discover_files(repo):
+        posix = relpath.as_posix()
+        if detect_language(posix) == "python":
+            out.append(str(repo / relpath))
+    return out
 
 
 def _to_finding(repo: Path, r: dict) -> Finding:

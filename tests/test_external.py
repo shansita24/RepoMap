@@ -13,8 +13,10 @@ from pathlib import Path
 import pytest
 
 from repomap.external import dedup
+from repomap.external.bandit import BanditScanner, _python_files
 from repomap.external.bandit import _to_finding as bandit_finding
 from repomap.external.base import ExternalScanner, ScanDiagnostic, rel
+from repomap.external.gitleaks import _default_allowlist_config
 from repomap.external.gitleaks import _to_finding as gitleaks_finding
 from repomap.external.normalize import confidence_of, make_finding, severity_of
 from repomap.external.runner import resolve_engines, run_external
@@ -67,6 +69,75 @@ def test_bandit_unmapped_test_id_falls_back_to_other():
         "issue_text": "n/a",
     })
     assert f.category == "other" and f.cwe is None
+
+
+# -- bandit scoping (regression: `bandit -r <repo>` recurses into a
+# committed-but-gitignored venv/node_modules and times out without reporting
+# anything real; bandit must only ever see RepoMap's own discovered files) --
+
+def test_python_files_excludes_vendor_dirs(tmp_path):
+    (tmp_path / "app.py").write_text("x = 1\n")
+    vendored = tmp_path / "env" / "site-packages"
+    vendored.mkdir(parents=True)
+    (vendored / "pkg.py").write_text("import os\nos.system('rm -rf /')\n")
+
+    files = _python_files(tmp_path)
+    names = {Path(f).relative_to(tmp_path).as_posix() for f in files}
+    assert names == {"app.py"}
+
+
+def test_bandit_invoke_chunks_and_merges_across_calls(monkeypatch, tmp_path):
+    for i in range(5):
+        (tmp_path / f"m{i}.py").write_text("import subprocess\n"
+                                           "subprocess.call('x', shell=True)\n")
+    monkeypatch.setattr("repomap.external.bandit._CHUNK", 2)   # force 3 chunks
+
+    import json as _json
+    import subprocess as _subprocess
+    from types import SimpleNamespace
+    real_run = _subprocess.run
+    calls = []
+
+    def fake_run(cmd, **kw):
+        if cmd[0] != "bandit":            # let discover_files' `git ls-files` through untouched
+            return real_run(cmd, **kw)
+        calls.append(cmd)
+        targets = [c for c in cmd if c.endswith(".py")]
+        results = [{"test_id": "B602", "test_name": "x", "filename": t,
+                    "line_number": 2, "issue_severity": "HIGH",
+                    "issue_confidence": "HIGH", "issue_text": "t"} for t in targets]
+        return SimpleNamespace(stdout=_json.dumps({"results": results}),
+                               stderr="", returncode=1)
+
+    monkeypatch.setattr("repomap.external.bandit.subprocess.run", fake_run)
+    findings, diag = BanditScanner().run(tmp_path)
+    assert len(calls) == 3                    # 5 files / chunk size 2 -> 3 calls
+    assert len(findings) == 5 and diag.ran and diag.error is None
+
+
+@pytest.mark.skipif(not shutil.which("bandit"), reason="bandit not installed")
+def test_bandit_end_to_end_ignores_vendor_dir(tmp_path):
+    (tmp_path / "app.py").write_text("import subprocess\n"
+                                     "subprocess.call('x', shell=True)\n")
+    vendored = tmp_path / "venv" / "lib"
+    vendored.mkdir(parents=True)
+    (vendored / "bad.py").write_text("import subprocess\n"
+                                     "subprocess.call('y', shell=True)\n")
+    findings, diags = run_external(tmp_path, "bandit")
+    files_hit = {f.file for f in findings}
+    assert "app.py" in files_hit
+    assert not any("venv" in f for f in files_hit)
+
+
+# -- gitleaks default allowlist (best-effort, untestable end-to-end without
+# gitleaks installed — verified as generated TOML content instead) ---------
+
+def test_gitleaks_default_allowlist_extends_builtin_rules():
+    cfg = _default_allowlist_config()
+    assert "[extend]" in cfg and "useDefault = true" in cfg
+    assert "[allowlist]" in cfg
+    for name in ("node_modules", "venv", "__pycache__", "vendor"):
+        assert name in cfg
 
 
 def test_semgrep_mapping(tmp_path):
@@ -219,6 +290,21 @@ def test_semgrep_end_to_end(tmp_path):
     (tmp_path / "app.py").write_text("x = eval(y)\n")
     findings, diags = run_external(tmp_path, "semgrep")
     assert any(f.rule_id == "semgrep:python-eval-exec" for f in findings)
+
+
+@pytest.mark.skipif(not shutil.which("semgrep"), reason="semgrep not installed")
+def test_semgrep_yaml_rule_excludes_safe_loader(tmp_path):
+    """Regression: the bundled pack must not flag yaml.load(f, Loader=yaml.SafeLoader)
+    or yaml.safe_load(f) — only yaml.load(f) with no/unsafe Loader is a real issue."""
+    (tmp_path / "app.py").write_text(
+        "import yaml\n"
+        "def safe1(f): return yaml.load(f, Loader=yaml.SafeLoader)\n"
+        "def safe2(f): return yaml.safe_load(f)\n"
+        "def unsafe(f): return yaml.load(f)\n")
+    findings, diags = run_external(tmp_path, "semgrep")
+    hits = {f.line: f.rule_id for f in findings
+           if f.rule_id == "semgrep:python-yaml-load-unsafe-loader"}
+    assert hits == {4: "semgrep:python-yaml-load-unsafe-loader"}
 
 
 @pytest.mark.skipif(not (shutil.which("bandit") and shutil.which("semgrep")),

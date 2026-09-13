@@ -368,12 +368,20 @@ function overview(host,r){
   ];
   let sevTiles="";
   if(sec){ const bs=sec.summary.by_severity||{};
+    let extLine="";
+    if(sec.external&&sec.external.requested){
+      const ok=sec.external.diagnostics.filter(d=>d.ran);
+      const bad=sec.external.diagnostics.filter(d=>!d.ran);
+      extLine = `<div class="meta" style="margin-top:10px">`
+        + (ok.length?`external ran: ${ok.map(d=>esc(d.engine)).join(", ")}`:`<span style="color:var(--bad)">no external engine ran</span>`)
+        + (bad.length?` · <span style="color:var(--warn)">skipped: ${bad.map(d=>esc(d.engine)+(d.error?` (${(d.error.includes("TimeoutExpired")?"timed out":"failed")})`:"")).join(", ")}</span>`:"")
+        + ` · ${sec.summary.corroborated_findings||0} corroborated`
+        + (bad.length?` — <a href="#" data-goto-external>see why ›</a>`:"")
+        + `</div>`;
+    }
     sevTiles = `<div class="panel"><h2>Findings</h2><div class="body"><div class="tiles">`+
       SEV.map(s=>`<div class="tile sev" style="--c:${SEVC[s]}"><div class="v">${fmt(bs[s]||0)}</div><div class="k">${s}</div></div>`).join("")+
-      `</div>`+(sec.external&&sec.external.requested?
-        `<div class="meta" style="margin-top:10px">external: ${sec.external.diagnostics.filter(d=>d.ran).map(d=>esc(d.engine)).join(", ")||"none ran"}`+
-        ` · ${sec.summary.corroborated_findings||0} corroborated</div>`:"")+
-      `</div></div>`;
+      `</div>${extLine}</div></div>`;
   }
   let extraTiles="";
   if(r.scip){ const s=r.scip.summary;
@@ -403,6 +411,8 @@ function overview(host,r){
       jobs ${an.parallel_jobs??1}${an.commit?` · @ ${esc(an.commit)}`:""}
       ${st.skip_reasons&&Object.keys(st.skip_reasons).length?"<br>skip: "+Object.entries(st.skip_reasons).map(([k,v])=>`${k} ${v}`).join(" · "):""}
     </div></div>`;
+  const goLink=host.querySelector("[data-goto-external]");
+  if(goLink) goLink.onclick=e=>{ e.preventDefault(); go("external"); };
 }
 
 /* ---------- Coverage (environment checklist + per-language gaps) ---------- */

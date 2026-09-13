@@ -58,7 +58,7 @@ rules:
   - id: python-insecure-deserialization
     languages: [python]
     severity: ERROR
-    message: Deserializing untrusted data with pickle/yaml.load can execute arbitrary code.
+    message: Deserializing untrusted data with pickle/yaml.unsafe_load can execute arbitrary code.
     metadata:
       category: insecure-deserialization
       cwe: ["CWE-502: Deserialization of Untrusted Data"]
@@ -68,8 +68,32 @@ rules:
       - pattern-either:
           - pattern: pickle.loads(...)
           - pattern: pickle.load(...)
-          - pattern: yaml.load(...)
           - pattern: yaml.unsafe_load(...)
+
+  - id: python-yaml-load-unsafe-loader
+    languages: [python]
+    severity: ERROR
+    # NOTE: yaml.load(x, Loader=yaml.SafeLoader) — and yaml.safe_load() — are the
+    # *recommended safe* calls and must NOT match here. Only the unqualified
+    # yaml.load(x), which defaults to the unsafe Loader on older PyYAML and is
+    # still exploitable if the caller passes yaml.Loader/yaml.UnsafeLoader/
+    # yaml.FullLoader, is a real issue. Excluding SafeLoader/CSafeLoader below
+    # is what keeps this rule from flagging already-safe code (a real false
+    # positive an earlier version of this pack produced on `_load_llm_config`
+    # in a repo that was already doing this correctly).
+    message: >-
+      yaml.load() without Loader=yaml.SafeLoader can execute arbitrary code via
+      crafted YAML; use yaml.safe_load() or pass Loader=yaml.SafeLoader.
+    metadata:
+      category: insecure-deserialization
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      confidence: MEDIUM
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+      - pattern-not: yaml.safe_load(...)
 
   - id: python-weak-hash
     languages: [python]
