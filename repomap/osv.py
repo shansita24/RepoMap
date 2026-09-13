@@ -84,6 +84,13 @@ def check(dependencies: list[dict[str, Any]], *, timeout: int = 20) -> tuple[lis
         if not vuln_ids:
             continue
         diag.vulnerable += 1
+
+        # One dependency easily has a dozen+ OSV ids (GHSA + PyPI Advisory DB
+        # + OSS-Fuzz often all describe the *same* underlying CVE) — dedupe by
+        # CVE alias where we have one, so the report has one row per real
+        # advisory instead of one per database that happened to publish it.
+        advisories: list[dict] = []
+        seen: set[str] = set()
         for vid in vuln_ids:
             detail = None
             if lookups < MAX_DETAIL_LOOKUPS:
@@ -92,33 +99,49 @@ def check(dependencies: list[dict[str, Any]], *, timeout: int = 20) -> tuple[lis
                     lookups += 1
                 except (urllib.error.URLError, TimeoutError, OSError, ValueError):
                     detail = None
-            findings.append(_to_finding(dep, vid, detail))
+            detail = detail or {}
+            cve = next((a for a in (detail.get("aliases") or []) if a.startswith("CVE-")), None)
+            key = cve or vid
+            if key in seen:
+                continue
+            seen.add(key)
+            advisories.append({
+                "id": vid, "cve": cve,
+                "summary": (detail.get("summary") or detail.get("details") or "").strip(),
+                "severity": _severity_of(detail),
+            })
+        findings.append(_to_finding(dep, advisories))
     diag.detail_lookups = lookups
     return findings, vars(diag)
 
 
-def _to_finding(dep: dict, vuln_id: str, detail: dict | None) -> Finding:
-    detail = detail or {}
-    summary = (detail.get("summary") or detail.get("details") or "").strip()
-    aliases = detail.get("aliases") or []
-    cve = next((a for a in aliases if a.startswith("CVE-")), None)
-    severity = _severity_of(detail)
-    title = f"Known-vulnerable dependency: {dep['name']} {dep.get('version') or ''}".strip()
-    ids = vuln_id + (f" ({cve})" if cve and cve != vuln_id else "")
+_SEV_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+
+
+def _to_finding(dep: dict, advisories: list[dict]) -> Finding:
+    n = len(advisories)
+    plural = "y" if n == 1 else "ies"
+    worst = max((a["severity"] for a in advisories), key=lambda s: _SEV_RANK.get(s, 2))
+    label = lambda a: a["cve"] or a["id"]
+    preview = ", ".join(label(a) for a in advisories[:3]) + (f", +{n - 3} more" if n > 3 else "")
     return Finding(
-        rule_id=f"osv:{vuln_id}", title=title, severity=severity,
+        rule_id=f"osv:{dep['name']}",
+        title=f"{n} known vulnerabilit{plural}: {dep['name']} {dep.get('version') or ''}".strip(),
+        severity=worst,
         confidence=0.9,   # this is a database match, not a heuristic — high but not 1.0
         cwe=None, owasp=None, category="vulnerable-dependency",
         file=dep.get("manifest", ""), line=dep.get("line", 0) or 0, language="",
-        message=(f"{dep['name']} {dep.get('version') or '?'} ({dep.get('ecosystem')}) "
-                 f"has known vulnerability {ids}" + (f": {summary[:200]}" if summary else ".")),
-        evidence=[f"{dep.get('manifest','')}:{dep.get('line',0)} — {dep['name']} "
-                  f"{dep.get('version') or '?'}", f"osv.dev/vulnerability/{vuln_id}"],
+        message=(f"{dep['name']} {dep.get('version') or '?'} ({dep.get('ecosystem')}) has "
+                 f"{n} known vulnerabilit{plural} (osv.dev): {preview}"),
+        evidence=[f"{a['id']}" + (f" ({a['cve']})" if a["cve"] else "")
+                  + (f" — {a['summary'][:160]}" if a["summary"] else "")
+                  for a in advisories],
         source=dep["name"],   # lets UIs match this finding back to its dependency row
         reasoning=f"OSV.dev database match on {dep.get('ecosystem')} package "
-                 f"{dep['name']}=={dep.get('version')}.",
-        remediation="Upgrade to a version outside the affected range "
-                   "(see the advisory link in evidence); re-run to confirm it clears.",
+                 f"{dep['name']}=={dep.get('version')} — {n} distinct advisor{plural} "
+                 f"after de-duplicating by CVE alias.",
+        remediation="Upgrade to a version outside the affected range(s) — see the "
+                   "advisory ids in evidence; re-run to confirm it clears.",
         engines=["osv"],
     ).finalize()
 

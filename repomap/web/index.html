@@ -779,8 +779,11 @@ function deps(host,r){
   }
   const cols=[
     ["ecosystem","ecosystem",x=>`<span class="pill">${esc(x.ecosystem)}</span>`],
-    ["name","name",x=>`<span class="mono">${esc(x.name)}</span>`
-        +(vulnByDep.has(x.name)?` <span class="pill bad">${vulnByDep.get(x.name).length} advisory${vulnByDep.get(x.name).length===1?"":"ies"}</span>`:"")],
+    ["name","name",x=>{
+        const hit=vulnByDep.get(x.name); if(!hit) return `<span class="mono">${esc(x.name)}</span>`;
+        const n=hit[0].evidence.length;
+        return `<span class="mono">${esc(x.name)}</span> <span class="pill bad">${n} advisor${n===1?"y":"ies"}</span>`;
+      }],
     ["version","version",x=>`<span class="mono">${esc(x.version||"*")}</span>`],
     ["scope","scope",x=>esc(x.scope||"runtime")],
     ["manifest","manifest",x=>`<span class="mono">${esc(x.manifest)}</span>`],

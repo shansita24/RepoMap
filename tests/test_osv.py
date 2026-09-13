@@ -50,12 +50,30 @@ def test_check_maps_ecosystem_and_returns_findings(monkeypatch):
                                           "version": "0.12.2"}]
     assert len(findings) == 1
     f = findings[0]
-    assert f.rule_id == "osv:PYSEC-2019-1"
+    assert f.rule_id == "osv:flask"              # one finding per dependency, not per advisory id
     assert f.severity == "high"                 # CVSS 7.5 -> high
     assert "CVE-2019-1010083" in f.message
+    assert "PYSEC-2019-1" in f.evidence[0]
     assert f.source == "flask"                  # lets the dashboard match it back to the dep row
     assert f.file == "requirements.txt" and f.line == 3
     assert diag["queried"] == 1 and diag["vulnerable"] == 1 and diag["detail_lookups"] == 1
+
+
+def test_check_dedupes_multiple_ids_reporting_the_same_cve(monkeypatch):
+    """GHSA + PyPI Advisory DB (PYSEC) routinely both publish the same CVE —
+    that must collapse into one advisory in one finding, not two rows."""
+    monkeypatch.setattr(osv, "_post_json", lambda *a, **k: {
+        "results": [{"vulns": [{"id": "GHSA-aaaa"}, {"id": "PYSEC-2023-1"}]}]})
+
+    def fake_get(url, timeout):
+        # both ids describe the same underlying CVE
+        return {"aliases": ["CVE-2023-99999"], "summary": "same bug, two databases"}
+    monkeypatch.setattr(osv, "_get_json", fake_get)
+
+    findings, diag = osv.check([_dep()])
+    assert len(findings) == 1
+    assert len(findings[0].evidence) == 1        # deduped down to a single advisory
+    assert diag["detail_lookups"] == 2           # both were still looked up to discover the alias
 
 
 def test_check_handles_no_vulns_found(monkeypatch):
@@ -83,7 +101,7 @@ def test_check_survives_detail_lookup_failure(monkeypatch):
 
     findings, diag = osv.check([_dep()])
     assert len(findings) == 1                  # still reports the id even without detail
-    assert findings[0].rule_id == "osv:GHSA-xxxx"
+    assert findings[0].rule_id == "osv:flask"
     assert "GHSA-xxxx" in findings[0].message
 
 
@@ -100,7 +118,8 @@ def test_detail_lookup_cap_is_respected(monkeypatch):
     calls = []
     monkeypatch.setattr(osv, "_get_json", lambda *a, **k: calls.append(1) or {})
     findings, diag = osv.check([_dep()])
-    assert len(findings) == 2                   # both ids still reported...
+    assert len(findings) == 1                    # one finding for the dependency...
+    assert len(findings[0].evidence) == 2        # ...listing both advisory ids...
     assert len(calls) == 1                       # ...but only one detail lookup was made
     assert diag["detail_lookups"] == 1
 
