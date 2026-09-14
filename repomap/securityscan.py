@@ -44,6 +44,15 @@ _TEST_DIR = re.compile(r"(^|/)(tests?|__tests__|spec|testing)(/|$)", re.I)
 _TEST_NAME = re.compile(r"(^test[_A-Z]|_test$|Tests?$|Spec$|\.test\.|\.spec\.)")
 _SEC_TEST = re.compile(r"auth|permission|access|inject|xss|csrf|security|owner|forbid|401|403", re.I)
 _SECRET_SCAN_MAX = 400_000
+#: construction of a ReAct-style LLM agent loop (LangChain and friends) — see
+#: rules.py::llm-prompt-injection-surface. Every framework of this shape trusts
+#: prior conversation turns / tool observations as part of its reasoning
+#: context, with no cryptographic boundary between system- and model/user-
+#: authored content — a structural risk, not a specific misconfiguration.
+_AGENT_EXECUTOR_CALLS = re.compile(
+    r"\b(AgentExecutor(\.from_agent_and_tools)?|initialize_agent|"
+    r"create_react_agent|create_openai_tools_agent|create_tool_calling_agent|"
+    r"create_structured_chat_agent|create_json_chat_agent)\b")
 
 
 def run(files: list, graphs: dict[str, Any], repo: Path,
@@ -173,6 +182,12 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     # -- which handlers can reach a DB op (for IDOR rule) ---
     handlers_reaching_db = _handlers_reaching_db(files, graphs, db_ops, seclocs)
 
+    # -- LLM agent-executor construction (for llm-prompt-injection-surface) --
+    agent_executors = [
+        {"file": c.file, "line": c.line, "expr": c.callee_expr}
+        for c in calls if _AGENT_EXECUTOR_CALLS.search(c.callee_expr)
+    ]
+
     sec: dict[str, Any] = {
         "versions": {"taint": TAINT_VERSION, "rules": RULES_VERSION},
         "endpoints": [asdict(e) for e in endpoints],
@@ -189,6 +204,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         "_handlers_reaching_db": handlers_reaching_db,
         "_handler_params": {q: (s.params or []) for q, s in sym_by_qual.items()
                            if s.kind in ("function", "method", "constructor")},
+        "_agent_executors": agent_executors,
     }
     native = evaluate_rules(sec)
 

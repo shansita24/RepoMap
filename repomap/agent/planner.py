@@ -9,6 +9,14 @@ from __future__ import annotations
 import re
 
 _FAMILIES = {
+    "llm-agent-attack-chain": [
+        ("get_endpoints", "enumerate agent tools (framework=langchain-tool) and HTTP endpoints"),
+        ("get_findings", "pull deterministic findings: excessive-agency, injection, prompt-injection surface"),
+        ("_hypothesise_llm_attack_chain", "correlate excessive-agency + injection (+ prompt-"
+                                         "injection-surface) findings into one attack-chain hypothesis"),
+        ("_gather_evidence", "collect handler snippets"),
+        ("_validate", "re-verify every constituent finding still resolves on disk"),
+    ],
     "broken-access-control": [
         ("get_endpoints", "enumerate the HTTP attack surface"),
         ("get_authorization_points", "locate authorization / ownership checks"),
@@ -50,6 +58,11 @@ _FAMILIES = {
 }
 
 _KEYWORDS = {
+    # checked before "injection" — "prompt injection" would otherwise match
+    # the generic injection family's bare "inject" substring first.
+    "llm-agent-attack-chain": r"prompt inject|llm agent|react hijack|excessive agency|"
+                              r"agent tool|tool.call|jailbreak|attack chain|thought.action|"
+                              r"observation inject",
     "broken-access-control": r"broken access|idor|access control|authoriz|ownership|"
                              r"privilege|forbidden|insecure direct object",
     "injection": r"inject|sqli|sql injection|command inject|rce|xss|template inject|eval|"

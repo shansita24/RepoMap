@@ -117,7 +117,11 @@ def main(argv: list[str] | None = None) -> int:
     ask = sub.add_parser("ask", help="repository-grounded Q&A (deterministic; --llm optional)")
     repo_arg(ask)
     ask.add_argument("question")
-    ask.add_argument("--llm", default=None)
+    ask.add_argument("--llm", default=None, metavar="SPEC",
+                     help="'ollama:<model>' (local, needs Ollama running) or "
+                          "'api:<model>' (any OpenAI-compatible API — needs env "
+                          "REPOMAP_LLM_BASE_URL + REPOMAP_LLM_API_KEY). Omit for "
+                          "fully deterministic (default).")
     ask.add_argument("--json", action="store_true")
 
     rc = sub.add_parser("recall", help="semantic search over the memory index "
@@ -133,7 +137,12 @@ def main(argv: list[str] | None = None) -> int:
     repo_arg(inv)
     inv.add_argument("objective")
     inv.add_argument("--budget", type=int, default=40)
-    inv.add_argument("--llm", default=None)
+    inv.add_argument("--llm", default=None, metavar="SPEC",
+                     help="'ollama:<model>' (local) or 'api:<model>' (OpenAI-"
+                          "compatible API, e.g. Groq/Together for an open-source "
+                          "model). Omit for fully deterministic (default). Try "
+                          "objective \"prompt injection attack chain\" to see the "
+                          "correlated llm-excessive-agency + injection hypothesis.")
     inv.add_argument("--json", action="store_true")
 
     ir = sub.add_parser("investigation", help="show a stored investigation record")

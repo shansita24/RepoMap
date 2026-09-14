@@ -56,6 +56,15 @@ def check_reaches_resource(q: Query, handler: str) -> tuple[bool, str]:
     return False, "no resource lookup found in or below this handler"
 
 
+def check_finding_exists(q: Query, finding_id: str) -> tuple[bool, str]:
+    d = q.explain_finding(finding_id)
+    if not d:
+        return False, f"finding {finding_id} not found"
+    if d.get("status") == "suppressed":
+        return False, f"finding {finding_id} is suppressed (sanitiser detected on its flow)"
+    return True, f"finding {finding_id} ({d['rule_id']}, {d['file']}:{d['line']}) confirmed present"
+
+
 def check_secret(q: Query, path: str, line: int) -> tuple[bool, str]:
     snip = q.snippet(path, line, 0)
     if "error" in snip or not snip.get("lines"):

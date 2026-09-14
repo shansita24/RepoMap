@@ -215,7 +215,7 @@ const S = {report:null, plan:null, view:"overview", busy:false,
 
 const DEFAULT_OPTS = {mode:"security", jobs:1, maxKb:1500, vendored:false,
   extSemgrep:true, extBandit:true, extGitleaks:true, semgrepConfig:"", scip:false,
-  memory:false, embed:"fastembed", osv:false};
+  memory:false, embed:"fastembed", osv:false, llmSpec:""};
 function loadOpts(){
   try{ return {...DEFAULT_OPTS, ...JSON.parse(localStorage.rmOpts||"{}")}; }
   catch(e){ return {...DEFAULT_OPTS}; }
@@ -903,14 +903,28 @@ async function memory(host,_r){
   $("#mQ").onkeydown=e=>{ if(e.key==="Enter") go(); };
 }
 
+/* ---------- shared: LLM spec field (Ask + Investigate) ---------- */
+function llmFieldHtml(id){
+  return `<div class="row sub" style="margin:6px 0 12px">
+    <input type="text" id="${id}" value="${esc(S.opts.llmSpec)}" style="width:100%"
+      placeholder="LLM (optional, deterministic without one): ollama:llama3.1 or api:<model>">
+  </div>`;
+}
+function bindLlmField(id){
+  $(id).addEventListener("change",e=>{ S.opts.llmSpec=e.target.value.trim(); saveOpts(); });
+}
+const llmParam=()=> S.opts.llmSpec || null;
+
 /* ---------- Ask ---------- */
 function ask(host,_r){
   host.innerHTML=`<div class="qa">
       <input type="text" id="aQ" placeholder='e.g. "which endpoints lack authorization?"'>
       <button id="aGo">Ask</button>
     </div>
+    ${llmFieldHtml("aLlm")}
     <div id="aAnswer"></div>
     <div class="panel flush" id="aHistWrap" hidden><h2>This session</h2><div class="body" style="padding:0" id="aHist"></div></div>`;
+  bindLlmField("#aLlm");
   const showAnswer=res=>{
     $("#aAnswer").innerHTML=`<div class="panel"><h2>${esc(res.intent)}</h2><div class="body">
       <div class="answer">${esc(res.answer)}</div>
@@ -930,7 +944,7 @@ function ask(host,_r){
     $("#aGo").disabled=true; $("#aGo").innerHTML=`<span class=spin></span>`;
     $("#aAnswer").innerHTML=`<div class="empty"><span class="spin"></span> thinking (runs a security scan first if needed)…</div>`;
     try{
-      const res=await api.post("/api/ask",{question:q});
+      const res=await api.post("/api/ask",{question:q, llm:llmParam()});
       S.askHistory.push({question:q,...res}); renderHist(); showAnswer(res);
     }catch(e){ $("#aAnswer").innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
     $("#aGo").disabled=false; $("#aGo").textContent="Ask";
@@ -943,16 +957,18 @@ function ask(host,_r){
 /* ---------- Investigate ---------- */
 function investigate(host,_r){
   host.innerHTML=`<div class="qa">
-      <input type="text" id="iObj" placeholder='objective, e.g. "find broken access control"'>
+      <input type="text" id="iObj" placeholder='objective, e.g. "prompt injection attack chain" or "find broken access control"'>
       <input type="number" id="iBudget" value="40" min="1" max="200" style="width:70px;flex:0 0 70px">
       <button id="iGo">Run</button>
     </div>
+    ${llmFieldHtml("iLlm")}
     <div id="iResult"></div>
     <div class="panel flush"><h2>History <span style="color:var(--fg-mute)" id="iHistCount"></span></h2>
       <div class="body" style="padding:0" id="iHist"></div></div>`;
+  bindLlmField("#iLlm");
   const renderHyp=rec=>{
     $("#iResult").innerHTML=`<div class="panel"><h2>${esc(rec.family||"investigation")}
-        <span style="color:var(--fg-mute)">${rec.duration_sec}s · budget ${rec.budget_used??rec.budget}/${rec.budget}</span></h2>
+        <span style="color:var(--fg-mute)">${rec.duration_sec}s · budget ${rec.budget_used??rec.budget}/${rec.budget}${rec.llm&&rec.llm!=="null"?` · llm ${esc(rec.llm)}`:""}</span></h2>
       <div class="body">
         <div class="answer" style="margin-bottom:10px">${esc(rec.summary)}</div>
         ${(rec.hypotheses||[]).map(h=>`
@@ -982,7 +998,7 @@ function investigate(host,_r){
     $("#iGo").disabled=true;
     $("#iResult").innerHTML=`<div class="empty"><span class="spin"></span> investigating (runs a security scan first if needed)…</div>`;
     try{
-      const rec=await api.post("/api/investigate",{objective:obj, budget:+$("#iBudget").value});
+      const rec=await api.post("/api/investigate",{objective:obj, budget:+$("#iBudget").value, llm:llmParam()});
       renderHyp(rec); loadHist();
     }catch(e){ $("#iResult").innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
     $("#iGo").disabled=false;

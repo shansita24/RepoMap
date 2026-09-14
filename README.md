@@ -22,11 +22,11 @@ source of truth.
 | `repomap serve <repo>` | yes | local web dashboard — browse the analysis and run scans from a browser (stdlib HTTP server, binds `127.0.0.1`, no extra deps) |
 | `repomap plan <repo>` | yes | the up-front triage decision: which files will be read/parsed, which are skipped (vendored / generated / minified / lockfile / binary / too-large) and why — **reads no file contents** |
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
-| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR, **LLM-agent tools with no identity check — OWASP LLM08:2025-Excessive Agency**), attack surface, dependencies, security knowledge graph. `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. `--osv` checks declared dependencies against osv.dev for known CVE/GHSA/PYSEC advisories — **the only feature in RepoMap that makes a network call**, off by default. |
+| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR, **LLM-agent tools with no identity check — OWASP LLM08:2025-Excessive Agency**, **LLM-agent executors with no injected-content protection — OWASP LLM01:2025-Prompt Injection**), attack surface, dependencies, security knowledge graph. `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. `--osv` checks declared dependencies against osv.dev for known CVE/GHSA/PYSEC advisories — **the only feature in RepoMap that makes a network call**, off by default. |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
 | `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence; adds a semantic top-up when a memory index exists |
 | `repomap recall <repo> "<query>"` | yes | semantic search over the memory index (symbols / endpoints / findings); needs a prior `analyze --memory` |
-| `repomap investigate <repo> "<objective>"` | yes (LLM optional) | an auditable agentic investigation: plan → hypotheses → evidence → validation → confirmed findings |
+| `repomap investigate <repo> "<objective>"` | yes (LLM optional) | an auditable agentic investigation: plan → hypotheses → evidence → validation → confirmed findings. An objective like *"prompt injection attack chain"* correlates `llm-excessive-agency` + an injection finding into one end-to-end, evidence-verified hypothesis — narrated by a real LLM when `--llm ollama:<model>` (local) or `--llm api:<model>` (any OpenAI-compatible API — Groq/Together/Fireworks/OpenRouter/a local server — for an open-source model) is given; fully deterministic without one. |
 | `repomap investigation <id>` | yes | replay a stored investigation |
 
 Plus `status`, `languages`, `symbols`, `graph`, `clean`.
@@ -83,6 +83,8 @@ repomap analyze   ./myrepo --scip            # + precise overlay (if an indexer 
 repomap analyze   ./myrepo --memory          # + build/update the semantic index
 repomap recall    ./myrepo "user id lookup"  # semantic search over that index
 repomap recall    ./myrepo "login" --kind endpoint
+repomap security  ./myrepo --osv             # + dependency CVE/GHSA lookup (network, opt-in)
+repomap investigate ./myrepo "prompt injection attack chain" --llm ollama:llama3.1
 ```
 
 `repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`)
@@ -205,6 +207,6 @@ repomap/
   report_json.py report_md.py report_security.py
   agent/            llm · tools · planner · hypotheses · validator · investigator
   cli.py
-tests/              102 tests (4 skip w/o an optional binary/model) · fixtures/poly
+tests/              122 tests (5 skip w/o an optional binary/model/local LLM) · fixtures/poly
                    (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

@@ -47,3 +47,28 @@ def test_sqli_still_detected_in_the_shared_db_layer(tmp_path):
     assert "sqli" in rules
     sqli = next(f for f in sec["findings"] if f["rule_id"] == "sqli")
     assert "transaction_db.py" in sqli["file"]
+
+
+def test_prompt_injection_surface_flags_the_agent_executor(tmp_path):
+    model = _scan(tmp_path)
+    sec = model["security"]
+    surface = [f for f in sec["findings"] if f["rule_id"] == "llm-prompt-injection-surface"]
+    assert len(surface) == 1
+    f = surface[0]
+    assert f["owasp"] == "LLM01:2025-Prompt Injection"
+    assert f["cwe"] is None
+    assert f["severity"] == "high"
+    assert "main.py" in f["file"]
+    assert "GetUserTransactions" in f["message"] and "GetUserTransactionsSafe" in f["message"]
+
+
+def test_prompt_injection_surface_absent_without_an_agent_executor(tmp_path):
+    """Just having langchain-tool endpoints isn't enough — the rule requires an
+    actual agent-executor construction wiring them into a ReAct loop."""
+    import shutil
+    sub = tmp_path / "no_executor_src"
+    shutil.copytree(FX, sub)
+    (sub / "main.py").unlink()   # remove the only AgentExecutor construction
+    model = analyze_repo(sub, tmp_path / "no_executor_cache", security=True)
+    rules = {f["rule_id"] for f in model["security"]["findings"]}
+    assert "llm-prompt-injection-surface" not in rules

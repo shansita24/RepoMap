@@ -93,6 +93,25 @@ RULES: list[Rule] = [
          "LLM/tool-call arguments decide *whose* data a tool operates on. If an identifier "
          "argument is unavoidable, validate it equals the caller's own id before use.",
          source_required=False),
+    # No CWE mapped deliberately: MITRE has no crisp, widely-agreed CWE id for
+    # "LLM prompt injection" as such (CWE-1039 is about ML classifier evasion,
+    # not agent control-flow hijacking) — OWASP's LLM Top 10 is the framework
+    # that actually names this, so that's the only mapping given.
+    Rule("llm-prompt-injection-surface", "LLM agent trusts conversation/tool content", None,
+         "LLM01:2025-Prompt Injection", "high", (),
+         "The application wires a ReAct-style LLM agent executor to tool(s) with backend data "
+         "access. Every agent framework of this shape reasons over prior conversation turns and "
+         "tool observations with no cryptographic or schema-level boundary between system- and "
+         "model/user-authored content — an attacker who controls any part of the input (a direct "
+         "message, or content a tool later retrieves and re-feeds to the model) can inject fake "
+         "Thought/Action/Observation text and redirect which tool is called and with what "
+         "arguments. This is a structural property of the framework, not a specific misconfiguration.",
+         "Enforce authorization and identity resolution in the tool/application layer, never via "
+         "prompt instructions alone (see llm-excessive-agency). Treat every tool argument the LLM "
+         "supplies as fully untrusted input, exactly like an HTTP parameter. Prefer structured/"
+         "function-calling APIs with server-side argument validation, and monitor tool-call "
+         "arguments for anomalies.",
+         source_required=False),
 ]
 
 _BY_SINK: dict[str, Rule] = {}
@@ -260,6 +279,36 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
             sink="broken-access-control",
             evidence=[f"{e['file']}:{e['line']} — tool `{e['path']}` -> {handler}({id_param})",
                       "no auth_point associated with this handler/endpoint"],
+        ).finalize())
+
+    # -- structural rule: LLM agent trusts conversation/tool content --------
+    # Fires once per detected agent-executor construction, but only when the
+    # repo actually wires it to a tool with backend data access — an agent
+    # executor with no data-touching tools has nothing worth hijacking.
+    pi_rule = next(r for r in RULES if r.id == "llm-prompt-injection-surface")
+    tool_eps = [e for e in ctx.get("endpoints", []) if e.get("framework") == "langchain-tool"]
+    data_touching = [
+        e for e in tool_eps
+        if e["handler"] in ctx.get("_handlers_reaching_db", set())
+        or any(o.get("symbol") == e["handler"] for o in ctx.get("db_operations", []))
+        or ctx.get("_handler_params", {}).get(e["handler"])  # has any argument at all
+    ]
+    for ex in ctx.get("_agent_executors", []):
+        if not data_touching:
+            continue
+        findings.append(Finding(
+            rule_id=pi_rule.id, title=pi_rule.name, severity=pi_rule.severity,
+            confidence=score(sink_identified=True, base=0.25, certainty="likely"),
+            cwe=pi_rule.cwe, owasp=pi_rule.owasp,
+            file=ex["file"], line=ex["line"], language="python",
+            message=(f"This agent ({ex['expr']}) drives {len(tool_eps)} tool(s) — "
+                     f"{', '.join(e['path'] for e in tool_eps)} — through a ReAct-style loop "
+                     f"with no protection against injected Thought/Action/Observation content."),
+            reasoning=pi_rule.description,
+            remediation=pi_rule.remediation,
+            evidence=[f"{ex['file']}:{ex['line']} — {ex['expr']}"] + [
+                f"{e['file']}:{e['line']} — tool `{e['path']}` -> {e['handler']}"
+                for e in tool_eps],
         ).finalize())
 
     findings.sort(key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))

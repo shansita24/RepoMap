@@ -121,6 +121,63 @@ class Investigation:
                 target=f"{f['file']}:{f['line']}", kind=_rule_for(sink),
                 evidence=[f"flow:{f['id']}"]).finalize())
 
+    def _hypothesise_llm_attack_chain(self, ctx):
+        """Correlate findings a traditional (or single-rule) SAST reports
+        separately into one end-to-end attack-chain hypothesis: excessive
+        agent privilege (an LLM-agent tool with no identity check) chained
+        into whatever injection sink that tool's data-access layer reaches.
+
+        The correlation is repo-level co-occurrence, not a proven call-graph
+        path — RepoMap's static call resolution has no local-variable type
+        inference (`db = TransactionDb(); db.method()` is an unresolved
+        qualified call), so that link genuinely isn't provable today. This is
+        stated plainly in the hypothesis's reasoning rather than overclaimed;
+        the LLM narrative step (when a real provider is configured) is what
+        reasons qualitatively about *why* the pieces likely connect, from the
+        facts handed to it — it can narrate, it cannot promote a guess to proof.
+        """
+        findings = ctx.get("get_findings") or self._call("get_findings", include_suppressed=False)
+        agency = [f for f in findings if f["rule_id"] == "llm-excessive-agency"]
+        injection = [f for f in findings if f["rule_id"] in
+                    ("sqli", "command-injection", "code-injection",
+                     "insecure-deserialization", "ssrf", "path-traversal")]
+        surface = [f for f in findings if f["rule_id"] == "llm-prompt-injection-surface"]
+        if not agency or not injection:
+            return
+        for a in agency:
+            for i in injection:
+                statement = (
+                    f"An attacker who can influence this agent's reasoning (direct prompt "
+                    f"injection, or a hijacked ReAct Thought/Action/Observation) can supply an "
+                    f"arbitrary value for the unchecked tool argument at {a['file']}:{a['line']} "
+                    f"({a.get('endpoint', 'agent tool')}), which the application's data-access "
+                    f"layer passes into an unparameterised {i['rule_id']} sink at "
+                    f"{i['file']}:{i['line']} — chaining excessive agent privilege into "
+                    f"{i['rule_id']}."
+                    + (f" The agent executor itself has no protection against injected "
+                       f"Thought/Action/Observation content ({surface[0]['file']}:"
+                       f"{surface[0]['line']})." if surface else ""))
+                ev = [f"finding:{a['id']}", f"finding:{i['id']}"]
+                if surface:
+                    ev.append(f"finding:{surface[0]['id']}")
+                if getattr(self.llm, "name", "null") != "null":
+                    facts = [
+                        f"excessive-agency finding: {a['message']} ({a['file']}:{a['line']})",
+                        f"injection finding: {i['message']} ({i['file']}:{i['line']})",
+                    ]
+                    if surface:
+                        facts.append(f"prompt-injection-surface finding: {surface[0]['message']} "
+                                     f"({surface[0]['file']}:{surface[0]['line']})")
+                    narrated = self.llm.summarise(
+                        "Narrate this as a numbered, step-by-step attacker attack chain from "
+                        "user input to impact. Use ONLY the facts below — do not invent files, "
+                        "lines, parameters, or data not listed.", facts)
+                    if narrated and narrated.strip():
+                        statement = narrated.strip()
+                self.hypotheses.append(Hypothesis(
+                    statement=statement, target=f"{i['file']}:{i['line']}",
+                    kind="llm-attack-chain", evidence=ev).finalize())
+
     def _hypothesise_secrets(self, ctx):
         for s in ctx.get("get_secrets") or []:
             self.hypotheses.append(Hypothesis(
@@ -189,6 +246,18 @@ class Investigation:
                 h.status = "confirmed" if ok else "rejected"
                 h.rejected_reason = None if ok else why
                 h.confidence = 0.7 if ok else 0.0
+            elif h.kind == "llm-attack-chain":
+                fids = [e.split(":", 1)[1] for e in h.evidence if e.startswith("finding:")]
+                checks = [validator.check_finding_exists(self._q, fid) for fid in fids]
+                h.evidence += [f"chain link: {why}" for _ok, why in checks]
+                oks = sum(ok for ok, _ in checks)
+                if len(checks) >= 2 and oks == len(checks):
+                    h.status = "confirmed"
+                    h.confidence = score(reaches_endpoint=True, no_authorization=True,
+                                         sink_identified=True, base=0.25, certainty="likely")
+                else:
+                    h.status = "insufficient"
+                    h.rejected_reason = f"only {oks}/{len(checks)} constituent findings re-verified"
             else:  # flow-based
                 fid = next((e.split(":", 1)[1] for e in h.evidence
                             if e.startswith("flow:")), None)

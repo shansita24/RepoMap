@@ -202,7 +202,8 @@ def analyze_repo(
     }
     model = build_model(repo, results, graphs, stats, sec)
     if security_model is not None:
-        for k in ("_lang_by_file", "_handlers_reaching_db", "_handler_params"):
+        for k in ("_lang_by_file", "_handlers_reaching_db", "_handler_params",
+                  "_agent_executors"):
             security_model.pop(k, None)
         model["security"] = security_model
 
