@@ -1,0 +1,187 @@
+# Limitations
+
+A single, canonical list of what RepoMap does not do. Individual docs note
+caveats specific to their layer (`docs/taint-analysis.md`, `docs/memory.md`);
+this page pulls them into one place, plus the limitations that apply to the
+platform as a whole. If a decision hinges on one of these, read the source
+file/line the finding points at — every claim RepoMap makes is evidence-
+backed, but evidence-backed is not the same as proven.
+
+## Static analysis, in general
+
+- No dynamic execution, no runtime instrumentation, no fuzzing. Nothing here
+  observes the program actually run — everything is inferred from source.
+- Reflection, dynamic dispatch, `eval`/code generation, macros, and metaprogramming
+  are out of scope for the taint engine; a flow through one of these is invisible.
+- A finding is a **lead with evidence**, not a proof of exploitability. Runtime-
+  only conditions (feature flags, environment-specific config, request context)
+  can make a reported flow unreachable in practice, or make an unreported one
+  reachable — a human reviewer closes that gap, not the tool.
+
+## Taint engine (`docs/taint-analysis.md`)
+
+- Intra-procedural precision only; inter-procedural chaining is shallow (≤3
+  hops) and positional — keyword/spread arguments, overloads, and higher-order
+  functions all reduce precision.
+- No type inference (`obj.method()` with an unknown `obj` type doesn't chain),
+  no alias analysis, no container/field sensitivity beyond identifier text.
+- Sanitiser recognition is pattern-based: a custom validator RepoMap doesn't
+  recognise causes a false positive; code that merely *looks* like a sanitiser
+  but isn't effective causes a false negative.
+
+## Rule engine (`docs/security-rules.md`)
+
+- `missing-authorization` requires a parameterised route + a detected resource
+  lookup + zero detected authz points on the handler — a lead for review, not a
+  proven IDOR. A custom/unrecognised auth framework can false-positive here.
+- Framework auth/route detection covers common decorators/middleware; a bespoke
+  scheme may go undetected, again surfacing as a false "missing authorization."
+- CWE/OWASP/NIST/MITRE mappings are populated only where a clean, widely-agreed
+  fit exists — several rules deliberately leave one or more blank (see
+  `docs/security-rules.md`'s mapping table) rather than force a misleading one.
+- `sqli-credential-exposure` (`repomap/schema.py`) only recognises a
+  credential-shaped column declared in an inline `CREATE TABLE` string literal
+  — an ORM model class (SQLAlchemy `Column(...)`, Django
+  `models.CharField(...)`) or a schema defined only in a separate migration
+  file is invisible to it, so a real "SQLi can reach a credentials table" risk
+  can go unflagged in ORM-heavy codebases even though the underlying `sqli`
+  finding itself still fires.
+
+## External scanners (`--external`) and OSV (`--osv`)
+
+- External scanners run only when explicitly requested, only against local
+  files, with `--metrics=off --no-git` — never over the network. Their findings
+  keep the engine's own rule id (`engine:rule`) and are merged with RepoMap's
+  native findings only on file + category + nearby line; a confidence bump from
+  corroboration is capped and never implies proof.
+- `--osv` is the **only** network call anywhere in RepoMap: it sends
+  `{ecosystem, name, version}` per declared dependency to osv.dev, off by
+  default. It answers "is this exact version affected by a known advisory,"
+  not "is this dependency used in a vulnerable way here."
+
+## Semantic memory (`--memory`, `docs/memory.md`)
+
+- The offline `hash` embedder's cosine scores can fall outside `[0, 1]` — it's
+  a functional fallback for when `fastembed` isn't installed, not a quality
+  baseline.
+- Semantic search is a **retrieval aid**, never the source of truth: a fuzzy
+  match is never the reason a sink is or isn't reported by the deterministic
+  engine.
+
+## Agentic layer (`docs/agent-architecture.md`)
+
+- The LLM (`--llm ollama:<model>` / `--llm api:<model>`) may only re-rank
+  candidates and narrate facts it is handed — it can neither add a fact nor
+  overturn a validation result. Every "confirmed" hypothesis is re-verified
+  deterministically against the underlying findings, with or without an LLM.
+- Multi-finding attack-chain correlation (e.g. `llm-agent-attack-chain`) is
+  **repo-level co-occurrence, not a proven call-graph path** — it links an
+  excessive-agency finding to an injection finding in the same repo, not a
+  traced data flow between them. The hypothesis's own `reasoning` states this.
+- `investigate --token-budget` caps *cumulative reported token usage*; a
+  provider that omits usage data from its response (some self-hosted
+  OpenAI-compatible servers) is invisible to the cap until it reports usage on
+  a later call.
+- `CachingLLM` caches `summarise()` output keyed on (model, objective, evidence
+  text) — a byte-for-byte change to the evidence (e.g. one changed line number)
+  is a cache miss, not a stale hit; there is no fuzzy invalidation.
+
+### AI-proposed leads (`kind="ai-lead"`)
+
+- **The only place an LLM originates a claim rather than narrating one
+  RepoMap already proved.** The guardrail is narrow and specific: a lead
+  must cite a real `file:line` (checked on disk) or it's rejected outright,
+  and even a validly-anchored one is capped at `open`, confidence `0.2` —
+  never `confirmed`. That check proves the *location* is real; it proves
+  nothing about whether the LLM's *statement* about that location is
+  correct. Treat every `ai-lead` as exactly what its own text says it is: an
+  unverified hint from a model, not a finding.
+- No dedup against existing findings or other `ai-lead`s — a chatty model
+  re-proposing the same file:line across several investigate runs produces
+  several separate hypotheses, not one.
+- Costs one extra LLM call per investigation whenever a real provider is
+  configured (skipped only if the run gathered nothing at all) — factor this
+  into `--token-budget` if you're running `investigate --llm ...` at volume,
+  e.g. in a loop or from CI.
+- Capped at 5 proposed leads per run; a model that proposes more than that
+  has its later proposals silently dropped, not queued.
+
+### Dynamic mode (`investigate --dynamic`, `agent/react.py`)
+
+- **Trades coverage for flexibility.** The fixed-plan loop guarantees every
+  step of its objective family's template runs; the dynamic loop only
+  investigates what the LLM chooses to — a real finding the fixed-plan path
+  would surface can be missed entirely if the LLM's chosen tool sequence
+  never reaches it.
+- **Small/local models struggle with structured tool calls** more than with
+  plain narration — verified live against `qwen2.5:0.5b`: it frequently
+  guessed wrong argument values (e.g. a category name that doesn't exist in
+  the catalog) or drifted into inventing tool names like `get_callers()`
+  (with parentheses, as if writing code) instead of the plain name the spec
+  asked for. The loop never crashes on this — a bad call becomes an error
+  Observation and the loop continues or the step/token budget simply runs
+  out — but a small model may spend its whole budget without producing a
+  single hypothesis. A larger model is recommended for this mode
+  specifically, more so than for narration-only use.
+- Cost and latency scale with steps taken (up to the 60-step hard ceiling),
+  not a fixed template — a vague objective can burn the full budget before
+  stopping.
+- No sandboxing beyond the tool allowlist itself: the loop cannot write,
+  execute code, or reach the network through a tool call, but a
+  hallucinated-but-syntactically-valid call with nonsense arguments is still
+  possible (handled: becomes an error Observation, not a crash).
+- A location-anchored (business-logic-shaped) hypothesis reaching `open`
+  means its cited `file:line`s exist on disk — it does **not** mean the LLM's
+  reasoning about them is correct. `open` is "worth a human look," never a
+  verified claim.
+- **The system prompt got longer** when `hypothesize` (mid-loop, immediate
+  feedback) and a worked example were added — it now documents three turn
+  shapes and an illustrative IDOR-style strategy instead of two turn shapes
+  and no example. That's sent on **every** turn, so this raises the
+  per-turn prompt-token cost of the whole mode. The trade is real: better
+  instruction-following (verified live — the guidance visibly helped a
+  0.5B model use `hypothesize` correctly and react to its own "insufficient"
+  feedback) at the cost of more tokens spent per step, on every step,
+  whether or not the extra guidance was needed for that particular turn.
+
+## Business-logic flow analysis (`investigate "business logic..."`, `agent/planner.py`)
+
+- **Lead generation only — there is no ground truth.** RepoMap has no model
+  of what your business rules should be, so this family (and the dynamic
+  loop's location-anchored hypotheses) can never confirm or reject a
+  violation — every hypothesis it produces is capped at `open`. It names the
+  Auth → Endpoint → Function → DB/external flow shape and the concrete gap to
+  check (missing authorization, or when authorization is present, state-
+  ordering/idempotency/replay) and stops there.
+- Only flags endpoints that reach a **direct or one-hop-transitive** DB
+  operation or external-service call (`validator.check_reaches_resource` /
+  `check_reaches_external`) — a deeper call chain, or an effect routed
+  through a message queue/background job RepoMap doesn't trace, is invisible
+  to this family.
+- No actual state-machine modeling: RepoMap does not track an entity's
+  possible states or valid transitions between them — the flow assembled
+  here is a *lead* pointing at where a human (or an LLM in dynamic mode)
+  should look for a race condition, replay, or step-skipping bug, not a
+  detector for one.
+
+## CI mode (`repomap ci`, `docs/ci-integration.md`)
+
+- Findings are filtered to files the diff touched; a vulnerability introduced
+  indirectly (a changed call site reaching an unchanged sink) is only caught if
+  the taint engine's own path analysis reaches it — the changed-file filter
+  itself does not walk the call graph.
+- `repomap ci` is advisory by default (exit 0 regardless of findings) until a
+  team opts into `--fail-on`. This is deliberate — see the project brief's own
+  maturity model: blocking is earned after the tool proves low false positives,
+  acceptable latency, and engineer trust on a given repo, not assumed upfront.
+
+## What's not attempted at all
+
+- No multi-repository correlation (cross-repo API/identity/data-flow
+  reasoning) — this build is scoped to a single repository end-to-end.
+- No production-only context (live traffic, feature-flag state, real
+  credentials/secrets values, infrastructure topology beyond what's declared
+  in-repo).
+- No self-improvement from engineer feedback across runs — every run reasons
+  from the current repo state and its own evidence, not from a memory of past
+  human verdicts on similar findings.

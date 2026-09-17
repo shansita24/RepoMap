@@ -22,11 +22,12 @@ source of truth.
 | `repomap serve <repo>` | yes | local web dashboard — browse the analysis and run scans from a browser (stdlib HTTP server, binds `127.0.0.1`, no extra deps) |
 | `repomap plan <repo>` | yes | the up-front triage decision: which files will be read/parsed, which are skipped (vendored / generated / minified / lockfile / binary / too-large) and why — **reads no file contents** |
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
-| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR, **LLM-agent tools with no identity check — OWASP LLM08:2025-Excessive Agency**, **LLM-agent executors with no injected-content protection — OWASP LLM01:2025-Prompt Injection**), attack surface, dependencies, security knowledge graph. `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. `--osv` checks declared dependencies against osv.dev for known CVE/GHSA/PYSEC advisories — **the only feature in RepoMap that makes a network call**, off by default. |
+| `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR, **LLM-agent tools with no identity check — OWASP LLM08:2025-Excessive Agency**, **LLM-agent executors with no injected-content protection — OWASP LLM01:2025-Prompt Injection**), attack surface, dependencies, security knowledge graph. Each finding also carries an **impact** statement and, where a clean fit exists, **NIST SP 800-53** / **MITRE ATT&CK** mappings alongside CWE/OWASP (see `docs/security-rules.md`). `--external [semgrep,bandit,gitleaks]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. `--osv` checks declared dependencies against osv.dev for known CVE/GHSA/PYSEC advisories — **the only feature in RepoMap that makes a network call**, off by default. |
+| `repomap ci <repo> --base <ref>` | yes | **advisory PR security review, GitHub Actions ready**: runs `security --since <base>` (cache fast-path), filters findings to changed files, emits workflow annotations + a `$GITHUB_STEP_SUMMARY` — exit 0 by default (`--fail-on <severity>` to block). See `docs/ci-integration.md`. |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
 | `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence; adds a semantic top-up when a memory index exists |
 | `repomap recall <repo> "<query>"` | yes | semantic search over the memory index (symbols / endpoints / findings); needs a prior `analyze --memory` |
-| `repomap investigate <repo> "<objective>"` | yes (LLM optional) | an auditable agentic investigation: plan → hypotheses → evidence → validation → confirmed findings. An objective like *"prompt injection attack chain"* correlates `llm-excessive-agency` + an injection finding into one end-to-end, evidence-verified hypothesis — narrated by a real LLM when `--llm ollama:<model>` (local) or `--llm api:<model>` (any OpenAI-compatible API — Groq/Together/Fireworks/OpenRouter/a local server — for an open-source model) is given; fully deterministic without one. |
+| `repomap investigate <repo> "<objective>"` | yes (LLM optional) | an auditable agentic investigation: plan → hypotheses → evidence → validation → confirmed findings. An objective like *"prompt injection attack chain"* correlates `llm-excessive-agency` + an injection finding into one end-to-end, evidence-verified hypothesis; *"business logic flaws"* assembles Auth → Endpoint → Function → DB/external flow leads (always `open`, never confirmed — no ground truth exists for a business-rule violation) — narrated by a real LLM when `--llm ollama:<model>` (local) or `--llm api:<model>` (any OpenAI-compatible API — Groq/Together/Fireworks/OpenRouter/a local server — for an open-source model) is given; fully deterministic without one. `--dynamic` (requires `--llm`) switches from the fixed plan-per-objective template to a ReAct loop where the LLM freely picks which tool to call next — still never "confirms" anything itself, see `docs/agent-architecture.md`. |
 | `repomap investigation <id>` | yes | replay a stored investigation |
 
 Plus `status`, `languages`, `symbols`, `graph`, `clean`.
@@ -85,6 +86,12 @@ repomap recall    ./myrepo "user id lookup"  # semantic search over that index
 repomap recall    ./myrepo "login" --kind endpoint
 repomap security  ./myrepo --osv             # + dependency CVE/GHSA lookup (network, opt-in)
 repomap investigate ./myrepo "prompt injection attack chain" --llm ollama:llama3.1
+repomap investigate ./myrepo "..." --llm ollama:llama3.1 --token-budget 20000  # capped, usage reported
+repomap investigate ./myrepo "business logic flaws"                # deterministic leads, never confirmed
+repomap investigate ./myrepo "..." --llm ollama:llama3.1 --dynamic  # LLM picks tools freely (needs --llm)
+
+repomap ci        ./myrepo --base origin/main            # advisory PR review, changed files only
+repomap ci        ./myrepo --base origin/main --fail-on high  # opt-in: block on high/critical
 ```
 
 `repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`)
@@ -179,7 +186,8 @@ invalidation; memory rows are hash-gated per item; multi-repo, multi-run.
 `ir.md` · `security-engine.md` · `taint-analysis.md` · `security-rules.md` ·
 `external-scanners.md` · `agent-architecture.md` · `agent-tools.md` ·
 `dependency-analysis` (in `security-engine.md`) · `evaluation.md` ·
-`performance.md` · `ai-memory-tools-survey.md` · `memory.md`.
+`performance.md` · `ai-memory-tools-survey.md` · `memory.md` ·
+`ci-integration.md` · `limitations.md`.
 
 ## Layout
 

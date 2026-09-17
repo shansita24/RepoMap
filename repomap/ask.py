@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .agent.llm import get_llm
 from .query import Query
+from .store import Store
 
 _INTENTS = [
     ("auth_impl", r"how does auth|where.*(authentication|auth).*(implement|work|handled|done)"
@@ -39,7 +40,8 @@ def _intent(question: str) -> str:
     return "search"
 
 
-def answer(cache_dir: Path, repo: Path, question: str, *, llm: str | None = None) -> dict:
+def answer(cache_dir: Path, repo: Path, question: str, *, llm: str | None = None,
+          token_budget: int | None = None) -> dict:
     intent = _intent(question)
     with Query(cache_dir, repo) as q:
         ans, ev = _ANSWERERS.get(intent, _search)(q, question)
@@ -50,11 +52,17 @@ def answer(cache_dir: Path, repo: Path, question: str, *, llm: str | None = None
     if related:
         ev = ev + ["(semantic) " + r for r in related]
 
-    model = get_llm(llm)
+    store = Store(Path(cache_dir) / "repomap.db")
+    rid = store.repo_id(str(Path(repo).resolve()))
+    model = get_llm(llm, token_budget=token_budget,
+                    cache=(store.get_llm_cache, lambda k, v: store.put_llm_cache(rid, k, v)))
+    token_usage = 0
     if getattr(model, "name", "null") != "null" and ev:
         ans = model.summarise(question, [ans, *ev])
+        token_usage = getattr(model, "total_tokens", 0)
+    store.close()
     return {"question": question, "intent": intent, "answer": ans,
-            "evidence": ev, "semantic": related}
+            "evidence": ev, "semantic": related, "token_usage": token_usage}
 
 
 def _semantic(cache_dir: Path, repo: Path, question: str, k: int = 5) -> list[str]:

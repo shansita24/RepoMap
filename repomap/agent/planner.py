@@ -55,6 +55,19 @@ _FAMILIES = {
         ("_gather_evidence", "attach evidence + snippets"),
         ("_validate", "re-verify each finding's evidence chain"),
     ],
+    "business-logic": [
+        ("get_endpoints", "enumerate the application's state-changing/external-effect surface"),
+        ("get_authorization_points", "locate authorization / ownership checks"),
+        ("get_database_operations", "locate resource writes"),
+        ("get_external_services", "locate outbound calls (payment, notification, webhook, ...)"),
+        ("_hypothesise_business_logic", "assemble Auth -> Endpoint -> Function -> DB/External "
+                                        "flow per endpoint as a review lead — there is no "
+                                        "deterministic ground truth for a business-rule "
+                                        "violation, so this never confirms or rejects, only "
+                                        "flags the flow shape and the concrete gaps to check"),
+        ("_gather_evidence", "collect handler snippets"),
+        ("_validate", "confirm the endpoint/handler still resolves on disk"),
+    ],
 }
 
 _KEYWORDS = {
@@ -69,6 +82,9 @@ _KEYWORDS = {
                  r"deserializ",
     "secrets": r"secret|credential|api key|hardcoded|token|password",
     "ssrf": r"ssrf|server.side request|outbound request|url fetch",
+    "business-logic": r"business logic|business.rule|state transition|state machine|"
+                      r"workflow|race condition|toctou|replay attack|idempotenc|"
+                      r"price manipulat|discount|coupon|step.skip|sequence.*(bypass|skip)",
 }
 
 

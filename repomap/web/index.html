@@ -210,8 +210,8 @@ function toast(msg,ms=3200){const t=$("#toast");t.innerHTML=`<div class="toast">
 const SEV=["critical","high","medium","low","info"];
 const SEVC={critical:"var(--crit)",high:"var(--high)",medium:"var(--med)",low:"var(--low)",info:"var(--info)"};
 
-const S = {report:null, plan:null, view:"overview", busy:false,
-           memStatus:null, askHistory:[], invHistory:null};
+const S = {report:null, view:"overview", busy:false,
+           memStatus:null, askHistory:[], invHistory:null, audit:null};
 
 const DEFAULT_OPTS = {mode:"security", jobs:1, maxKb:1500, vendored:false,
   extSemgrep:true, extBandit:true, extGitleaks:true, semgrepConfig:"", scip:false,
@@ -225,21 +225,16 @@ function saveOpts(){ localStorage.rmOpts = JSON.stringify(S.opts); }
 
 const VIEWS = [
   ["overview","Overview",  r=>1],
-  ["coverage","Coverage",  r=>null],
-  ["triage",  "Triage",    r=>S.plan?S.plan.summary.files_discovered:null],
   ["files",   "Files",     r=>r&&r.files.length],
-  ["symbols", "Symbols",   r=>r&&r.symbols.length],
-  ["callgraph","Call graph",r=>r&&r.call_edges.length],
   ["endpoints","Endpoints",r=>r&&r.endpoints.length],
   ["findings","Findings",  r=>r&&r.security?r.security.findings.filter(f=>f.status==="reported").length:null],
   ["external","External",  r=>r&&r.security&&r.security.external&&r.security.external.requested?r.security.external.diagnostics.filter(d=>d.ran).length:null],
-  ["dataflow","Data flow", r=>r&&r.security?r.security.data_flow_paths.length:null],
   ["deps",    "Dependencies",r=>r&&r.security?r.security.dependencies.length:null],
   ["secrets", "Secrets",   r=>r&&r.security?r.security.secrets.length:null],
-  ["precise", "Precise (SCIP)",r=>r&&r.scip?r.scip.summary.symbols:null],
   ["memory",  "Memory",    r=>r&&r.memory&&r.memory.available?r.memory.total:null],
   ["ask",     "Ask",       r=>null],
   ["investigate","Investigate",r=>null],
+  ["audit",   "Full Audit",r=>null],
 ];
 
 function renderNav(){
@@ -350,7 +345,7 @@ async function scan(security,opts){
 function go(v){ S.view=v; renderNav(); draw();
   history.replaceState(null,"","#"+v); }
 
-const NO_REPORT_NEEDED = new Set(["triage","overview","coverage","ask","investigate","memory"]);
+const NO_REPORT_NEEDED = new Set(["overview","ask","investigate","memory","audit"]);
 function draw(){
   const r=S.report, host=$("#view");
   const meta=VIEWS.find(v=>v[0]===S.view);
@@ -360,8 +355,8 @@ function draw(){
     host.innerHTML=`<div class="empty"><b>No analysis yet</b>Run <em>Analyze</em> or <em>Security scan</em> to populate the dashboard.</div>`;
     return;
   }
-  ({overview,coverage,triage,files,symbols,callgraph,endpoints,findings,external,dataflow,deps,secrets,
-    precise,memory,ask,investigate})[S.view](host,r);
+  ({overview,files,endpoints,findings,external,deps,secrets,
+    memory,ask,investigate,audit})[S.view](host,r);
 }
 
 /* ---------- Overview ---------- */
@@ -422,120 +417,6 @@ function overview(host,r){
     </div></div>`;
   const goLink=host.querySelector("[data-goto-external]");
   if(goLink) goLink.onclick=e=>{ e.preventDefault(); go("external"); };
-}
-
-/* ---------- Coverage (environment checklist + per-language gaps) ---------- */
-async function coverage(host,r){
-  host.innerHTML=`<div class="empty"><span class="spin"></span> checking environment…</div>`;
-  let env;
-  try{ env=await api.get("/api/environment"); }
-  catch(e){ host.innerHTML=`<div class="empty">${esc(e.message)}</div>`; return; }
-  S._env=env;
-
-  const row=(label,ok,detail,hint)=>`<tr>
-      <td>${esc(label)}</td>
-      <td>${ok?'<span class="pill ok">installed</span>':'<span class="pill bad">missing</span>'}</td>
-      <td class="mono" style="color:var(--fg-mute)">${esc(detail||"")}</td>
-      <td class="mono" style="color:var(--fg-mute);font-size:11.5px">${ok?"":esc(hint||"")}</td>
-    </tr>`;
-  const tierRows =
-    row("Tier B — Universal Ctags",env.ctags.available,
-        env.ctags.binary||`+${env.ctags.languages_added} languages when installed`,env.ctags.hint)
-    + env.scip_indexers.map(ix=>row(`Tier C — SCIP: ${ix.language}`,ix.available,ix.binary,
-        `install ${ix.binary}`)).join("")
-    + row("Memory — sqlite-vec",env.memory.sqlite_vec,"",env.memory.hint)
-    + row("Memory — fastembed",env.memory.fastembed,"",env.memory.hint)
-    + env.external_scanners.map(e=>row(`External — ${e.engine}`,e.available,e.binary,e.hint)).join("");
-  const missing=[...new Set([
-      !env.ctags.available&&"ctags",
-      ...env.scip_indexers.filter(x=>!x.available).map(x=>x.binary),
-      !env.memory.sqlite_vec&&"sqlite-vec", !env.memory.fastembed&&"fastembed",
-      ...env.external_scanners.filter(x=>!x.available).map(x=>x.engine),
-    ].filter(Boolean))];
-
-  let langPanel="";
-  if(r&&r.coverage){
-    const present=r.coverage.filter(c=>c.files>0).sort((a,b)=>b.files-a.files);
-    const gaps=present.filter(c=>c.status!=="working");
-    const alsoSupported=r.coverage.filter(c=>c.files===0&&c.supported).map(c=>c.language);
-    langPanel = `<div class="panel flush"><h2>Languages present in this repo <span style="color:var(--fg-mute)">(last scan)</span></h2>
-      <div class="twrap"><table><thead><tr><th>language</th><th>analyzer</th><th>files</th><th>analyzed</th><th>status</th></tr></thead>
-      <tbody>${present.map(c=>`<tr>
-        <td class="mono">${esc(c.language)}</td><td>${esc(c.analyzer||"—")}</td>
-        <td>${fmt(c.files)}</td><td>${fmt(c.analyzed)}</td>
-        <td><span class="pill ${c.status==='working'?'ok':c.status==='metadata-only'?'bad':''}">${esc(c.status)}</span></td>
-      </tr>`).join("")||`<tr><td colspan=5>no language detected</td></tr>`}</tbody></table></div>
-      ${alsoSupported.length?`<div class="body" style="padding-top:0"><span class="meta">also supported, no files here: ${esc(alsoSupported.join(", "))}</span></div>`:""}
-      </div>`
-      + (gaps.length?`<div class="panel"><h2>Gaps in this repo</h2><div class="body">
-          ${gaps.map(c=>`<div class="meta">${esc(c.language)} (${c.files} file${c.files===1?"":"s"}) is <b>${esc(c.status)}</b>`+
-            (c.status==="metadata-only"&&!env.ctags.available?" — install Universal Ctags to get symbols for it":"")+`</div>`).join("")}
-        </div></div>`:"");
-  } else {
-    langPanel = `<div class="empty">Run a scan to see this repo's per-language coverage here.</div>`;
-  }
-
-  host.innerHTML=`
-    <div class="panel"><div class="body">
-      <p class="meta" style="margin:0">Everything below is optional — RepoMap's deterministic core
-      (Python + Tree-sitter, taint engine, rules) works with none of it installed. Each row is a
-      real check, no terminal involved; RepoMap never runs an installer for you — the hint column
-      is what <em>you'd</em> run once, outside the dashboard, to widen coverage.</p>
-    </div></div>
-    <div class="panel flush"><h2>Environment checklist</h2><div class="twrap"><table>
-      <thead><tr><th>tier / tool</th><th>status</th><th>detail</th><th>to install</th></tr></thead>
-      <tbody>${tierRows}</tbody></table></div></div>
-    <div class="panel"><h2>Run with maximum-coverage settings</h2><div class="body">
-      <p class="meta" style="margin:0 0 10px">Turns on Security mode, every installed external
-      scanner, SCIP, and semantic-memory indexing in <em>⚙ options</em> — opens the panel so you can
-      review before hitting Run. ${missing.length?`${missing.length} optional tool(s) not installed
-      (${esc(missing.join(", "))}) are simply skipped, not fatal.`:"Everything optional is installed."}</p>
-      <button class="primary" id="maxCovBtn" style="background:var(--accent);color:#fff;border:0;
-        border-radius:8px;padding:8px 16px;font-weight:600">Apply maximum-coverage settings</button>
-    </div></div>
-    ${langPanel}`;
-  $("#maxCovBtn").onclick=()=>{ applyMaxCoverage(env); toggleOpts(true); toast("options set — review and hit Run",2600); };
-}
-function applyMaxCoverage(env){
-  Object.assign(S.opts,{
-    mode:"security", scip:true, memory:true,
-    embed: env.memory.fastembed?"fastembed":"hash",
-    extSemgrep:true, extBandit:true, extGitleaks:true,
-    jobs:0, maxKb:Math.max(S.opts.maxKb,5000),
-  });
-  saveOpts(); scanBar();
-}
-
-/* ---------- Triage ---------- */
-async function triage(host,r){
-  host.innerHTML=`<div class="empty"><span class="spin"></span> planning…</div>`;
-  try{ S.plan = await api.get("/api/plan"); }catch(e){ host.innerHTML=`<div class="empty">${esc(e.message)}</div>`; return; }
-  const p=S.plan, s=p.summary;
-  $("#viewSub").textContent=`${p.repository} — decided from path + one stat(), no file bodies read`;
-  const byLang={}; p.analyze.forEach(f=>byLang[f.language]=(byLang[f.language]||0)+1);
-  host.innerHTML=`
-    <div class="tiles">
-      <div class="tile"><div class="v">${fmt(s.files_discovered)}</div><div class="k">discovered</div></div>
-      <div class="tile"><div class="v">${fmt(s.to_analyze)}</div><div class="k">will parse</div></div>
-      <div class="tile"><div class="v">${fmt(s.skipped)}</div><div class="k">skipped</div></div>
-      <div class="tile"><div class="v">${fmt(s.unsupported)}</div><div class="k">unsupported</div></div>
-      <div class="tile"><div class="v">${fmt(s.ignored)}</div><div class="k">ignored</div></div>
-    </div>
-    <div class="panel"><h2>Why files are excluded</h2><div class="body">
-      <table><thead><tr><th>reason</th><th>count</th></tr></thead><tbody>
-      ${Object.entries(s.reasons).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td>${v}</td></tr>`).join("")||`<tr><td colspan=2>nothing excluded</td></tr>`}
-      </tbody></table></div></div>
-    <div class="panel"><h2>To analyse, by language</h2><div class="body">
-      <table><thead><tr><th>language</th><th>files</th></tr></thead><tbody>
-      ${Object.entries(byLang).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("")}
-      </tbody></table></div></div>
-    ${tableView("Excluded files", p.skipped, [
-        ["path","path",x=>`<span class="mono">${esc(x.path)}</span>`],
-        ["status","status",x=>`<span class="pill">${esc(x.status)}</span>`],
-        ["reason","reason",x=>`<span class="mono">${esc(x.reason)}</span>`],
-        ["size","size",x=>kb(x.size)],
-     ], "path")}`;
-  wireTables(host);
 }
 
 /* ---------- generic table ---------- */
@@ -603,49 +484,6 @@ function files(host,r){
   host.innerHTML=tableView("Files",flat,cols,"path",[
     {key:"language",label:"lang",opts:langs},{key:"status",label:"status",opts:stats}]);
   wireTables(host);
-}
-
-/* ---------- Symbols ---------- */
-function symbols(host,r){
-  const rows=r.symbols;
-  const kinds=[...new Set(rows.map(s=>s.kind))].sort();
-  const langs=[...new Set(rows.map(s=>s.language))].sort();
-  const cols=[
-    ["kind","kind",x=>`<span class="pill">${esc(x.kind)}</span>`],
-    ["qualified name","qualified_name",x=>`<a href="#" data-qn="${esc(x.qualified_name)}" class="mono">${esc(x.qualified_name)}</a>`],
-    ["signature","signature",x=>`<span class="mono" style="color:var(--fg-dim)">${esc(x.signature||"")}</span>`],
-    ["location","file",x=>`<span class="mono">${esc(x.file)}:${x.line}</span>`],
-  ];
-  host.innerHTML=tableView("Symbols",rows,cols,"qualified_name",[
-    {key:"kind",label:"kind",opts:kinds},{key:"language",label:"lang",opts:langs}]);
-  wireTables(host);
-  host.addEventListener("click",e=>{const a=e.target.closest("[data-qn]");
-    if(a){e.preventDefault();S._focusSym=a.dataset.qn;go("callgraph");}});
-}
-
-/* ---------- Call graph ---------- */
-function callgraph(host,r){
-  const edges=r.call_edges;
-  const syms=[...new Set(edges.flatMap(e=>[e.caller,e.callee]))].sort();
-  const cur=S._focusSym && syms.includes(S._focusSym) ? S._focusSym : syms[0];
-  const callers=edges.filter(e=>e.callee===cur);
-  const callees=edges.filter(e=>e.caller===cur);
-  const row=e=>`<div class="step"><b>${esc(e.caller)}</b> → ${esc(e.callee)}
-      <span style="color:var(--fg-mute)">${esc(e.file)}:${e.line}</span></div>`;
-  host.innerHTML=`
-    <div class="panel"><h2>Focus symbol</h2><div class="body">
-      <input list="symlist" id="symPick" value="${esc(cur||"")}" class="mono"
-        style="width:100%;background:var(--panel-2);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:9px">
-      <datalist id="symlist">${syms.slice(0,4000).map(s=>`<option>${esc(s)}</option>`).join("")}</datalist>
-    </div></div>
-    <div class="panel"><h2>Callers → ${esc(cur||"—")} <span style="color:var(--fg-mute)">${callers.length}</span></h2>
-      <div class="body">${callers.map(e=>`<div class="step">${esc(e.caller)} <span style="color:var(--fg-mute)">${esc(e.file)}:${e.line}</span>
-        <button class="chev" data-goto="${esc(e.caller)}">↳ open</button></div>`).join("")||`<span style="color:var(--fg-mute)">no resolved callers</span>`}</div></div>
-    <div class="panel"><h2>${esc(cur||"—")} → Callees <span style="color:var(--fg-mute)">${callees.length}</span></h2>
-      <div class="body">${callees.map(e=>`<div class="step">${esc(e.callee)} <span style="color:var(--fg-mute)">${esc(e.file)}:${e.line}</span>
-        <button class="chev" data-goto="${esc(e.callee)}">↳ open</button></div>`).join("")||`<span style="color:var(--fg-mute)">no resolved callees</span>`}</div></div>`;
-  $("#symPick").onchange=e=>{S._focusSym=e.target.value;callgraph(host,r);};
-  host.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>{S._focusSym=b.dataset.goto;callgraph(host,r);});
 }
 
 /* ---------- Endpoints ---------- */
@@ -718,40 +556,6 @@ async function expandFinding(f,box,btn){
     box.querySelector("#snip").outerHTML = s.lines?`<pre class="code">${s.lines.map(l=>
       `<span class="${l.n===s.focus?'hl':''}"><span class="ln">${l.n}</span>${esc(l.text)}</span>`).join("\n")}</pre>`:"";
   }catch(e){ box.querySelector("#snip").textContent="(source unavailable)"; }
-}
-
-/* ---------- Data flow ---------- */
-function dataflow(host,r){
-  const sec=r.security;
-  if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b></div>`;return;}
-  const rows=sec.data_flow_paths;
-  const srcs=[...new Set(rows.map(p=>p.source_category))].sort();
-  const snks=[...new Set(rows.map(p=>p.sink_category))].sort();
-  host.innerHTML=`
-    <div class="filters">
-      <select id="dS"><option value="">source: all</option>${srcs.map(s=>`<option>${esc(s)}</option>`).join("")}</select>
-      <select id="dK"><option value="">sink: all</option>${snks.map(s=>`<option>${esc(s)}</option>`).join("")}</select>
-      <label style="color:var(--fg-mute);font-size:12px"><input type="checkbox" id="dSan"> include sanitised</label>
-    </div><div class="panel flush"><div class="body" style="padding:0" id="dList"></div></div>`;
-  const render=()=>{
-    const s=$("#dS").value,k=$("#dK").value,san=$("#dSan").checked;
-    const list=rows.filter(p=>(san||!p.sanitized)&&(!s||p.source_category===s)&&(!k||p.sink_category===k))
-      .sort((a,b)=>a.hops-b.hops);
-    $("#dList").innerHTML=list.map((p,i)=>`
-      <div class="find">
-        <h3><span class="mono">${esc(p.source_category)}</span> → <span class="mono">${esc(p.sink_category)}</span>
-          <span class="meta">${esc(p.certainty)} · ${p.hops} hop${p.hops===1?"":"s"} ${p.sanitized?`· <span class="pill warn">sanitised${p.sanitizer?": "+esc(p.sanitizer):""}</span>`:""}</span></h3>
-        <div class="meta mono">${esc(p.file)}:${p.line}</div>
-        <button class="chev" data-i="${i}">steps ▾</button>
-        <div class="detail" id="dd${i}" hidden></div>
-      </div>`).join("")||`<div class="empty">no flows match</div>`;
-    $("#dList").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{
-      const box=$("#dd"+b.dataset.i);box.hidden=!box.hidden;
-      box.innerHTML=list[+b.dataset.i].steps.map(s=>`<div class="step">[<b>${esc(s.kind)}</b>] ${esc(s.expr)}
-        <span style="color:var(--fg-mute)">${esc(s.file)}:${s.line}</span></div>`).join("");
-    });
-  };
-  ["#dS","#dK","#dSan"].forEach(s=>$(s).onchange=render); render();
 }
 
 /* ---------- Dependencies ---------- */
@@ -844,32 +648,6 @@ function external(host,r){
     </div></div>`;
 }
 
-/* ---------- Precise overlay (SCIP) ---------- */
-function precise(host,r){
-  const sc=r.scip;
-  if(!sc){
-    host.innerHTML=`<div class="empty"><b>No SCIP run yet</b>Open <em>⚙ options</em>, tick <em>SCIP precise overlay</em>, and Run — needs an indexer (scip-python, scip-typescript, rust-analyzer, scip-go) on PATH.</div>`;
-    return;
-  }
-  const s=sc.summary;
-  $("#viewSub").textContent=s.indexers.length?`indexers: ${s.indexers.join(", ")}`:"requested, but no indexer ran";
-  host.innerHTML=`
-    <div class="tiles">
-      <div class="tile"><div class="v">${fmt(s.symbols)}</div><div class="k">precise symbols</div></div>
-      <div class="tile"><div class="v">${fmt(s.resolved_calls)}</div><div class="k">resolved calls</div></div>
-      <div class="tile"><div class="v">${fmt(s.resolved_imports)}</div><div class="k">resolved imports</div></div>
-      <div class="tile"><div class="v">${fmt(s.documents)}</div><div class="k">documents</div></div>
-    </div>
-    ${s.errors.length?`<div class="panel"><h2>Notes</h2><div class="body">
-        ${s.errors.map(e=>`<div class="meta mono">${esc(e)}</div>`).join("")}</div></div>`:""}
-    ${sc.calls&&sc.calls.length?tableView("Resolved calls",sc.calls,[
-        ["caller","caller",x=>`<span class="mono">${esc(x.caller||"?")}</span>`],
-        ["callee","callee",x=>`<span class="mono">${esc(x.callee)}</span>`],
-        ["location","file",x=>`<span class="mono">${esc(x.file)}:${x.line}</span>`],
-      ],"file"):""}`;
-  wireTables(host);
-}
-
 /* ---------- Memory / semantic recall ---------- */
 async function memory(host,_r){
   host.innerHTML=`<div class="qa">
@@ -957,18 +735,30 @@ function ask(host,_r){
 /* ---------- Investigate ---------- */
 function investigate(host,_r){
   host.innerHTML=`<div class="qa">
-      <input type="text" id="iObj" placeholder='objective, e.g. "prompt injection attack chain" or "find broken access control"'>
+      <input type="text" id="iObj" placeholder='objective, e.g. "prompt injection attack chain" or "find broken access control" or "business logic flaws"'>
       <input type="number" id="iBudget" value="40" min="1" max="200" style="width:70px;flex:0 0 70px">
       <button id="iGo">Run</button>
     </div>
     ${llmFieldHtml("iLlm")}
+    <div class="row" style="margin:0 0 12px">
+      <input type="checkbox" id="iDynamic" disabled>
+      <label for="iDynamic">Dynamic (ReAct)</label>
+    </div>
     <div id="iResult"></div>
     <div class="panel flush"><h2>History <span style="color:var(--fg-mute)" id="iHistCount"></span></h2>
       <div class="body" style="padding:0" id="iHist"></div></div>`;
   bindLlmField("#iLlm");
+  const syncDynamic=()=>{
+    const has=!!$("#iLlm").value.trim();
+    $("#iDynamic").disabled=!has;
+    if(!has) $("#iDynamic").checked=false;
+  };
+  $("#iLlm").addEventListener("input",syncDynamic); syncDynamic();
   const renderHyp=rec=>{
+    const steps=(rec.actions||rec.transcript||[]).filter(a=>a.tool);
+    const isDynamic = rec.family==="dynamic" || steps.some(a=>a.thought!=null);
     $("#iResult").innerHTML=`<div class="panel"><h2>${esc(rec.family||"investigation")}
-        <span style="color:var(--fg-mute)">${rec.duration_sec}s · budget ${rec.budget_used??rec.budget}/${rec.budget}${rec.llm&&rec.llm!=="null"?` · llm ${esc(rec.llm)}`:""}</span></h2>
+        <span style="color:var(--fg-mute)">${rec.duration_sec}s · budget ${rec.budget_used??rec.budget}/${rec.budget}${rec.llm&&rec.llm!=="null"?` · llm ${esc(rec.llm)}${rec.token_usage?` (${fmt(rec.token_usage)} tok)`:""}`:""}</span></h2>
       <div class="body">
         <div class="answer" style="margin-bottom:10px">${esc(rec.summary)}</div>
         ${(rec.hypotheses||[]).map(h=>`
@@ -978,7 +768,16 @@ function investigate(host,_r){
             <div class="msg">${esc(h.statement)}</div>
             ${(h.evidence||[]).slice(0,6).map(e=>`<div class="evline">• ${esc(e)}</div>`).join("")}
           </div>`).join("")||`<div class="empty">no hypotheses generated for this objective</div>`}
-      </div></div>`;
+      </div></div>
+      ${isDynamic&&steps.length?`<div class="panel"><h2>Transcript <span style="color:var(--fg-mute)">${steps.length} step(s)</span></h2>
+        <div class="body" style="padding:0">
+        ${steps.map(a=>`<div class="find">
+            <h3><span class="meta mono">${esc(a.tool)}</span>
+              <span class="meta">${a.arguments?esc(JSON.stringify(a.arguments)):""}</span></h3>
+            ${a.thought?`<div class="msg"><i>Thought:</i> ${esc(a.thought)}</div>`:""}
+            <div class="evline">Observation: ${esc(String(a.observation_full??a.result_summary??"").slice(0,600))}</div>
+          </div>`).join("")}
+        </div></div>`:""}`;
   };
   const loadHist=async()=>{
     try{ S.invHistory=await api.get("/api/investigations"); }catch(e){ S.invHistory=[]; }
@@ -998,7 +797,8 @@ function investigate(host,_r){
     $("#iGo").disabled=true;
     $("#iResult").innerHTML=`<div class="empty"><span class="spin"></span> investigating (runs a security scan first if needed)…</div>`;
     try{
-      const rec=await api.post("/api/investigate",{objective:obj, budget:+$("#iBudget").value, llm:llmParam()});
+      const rec=await api.post("/api/investigate",{objective:obj, budget:+$("#iBudget").value,
+        llm:llmParam(), dynamic:$("#iDynamic").checked});
       renderHyp(rec); loadHist();
     }catch(e){ $("#iResult").innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
     $("#iGo").disabled=false;
@@ -1006,6 +806,63 @@ function investigate(host,_r){
   $("#iGo").onclick=go;
   $("#iObj").onkeydown=e=>{ if(e.key==="Enter") go(); };
   loadHist();
+}
+
+/* ---------- Full Audit ---------- */
+function audit(host,_r){
+  host.innerHTML = `
+    <div class="panel"><h2>Deterministic + everything</h2><div class="body">
+      ${llmFieldHtml("auLlm")}
+      <button class="primary" id="auGo">Run Full Audit</button>
+    </div></div>
+    <div id="auResult"></div>`;
+  bindLlmField("#auLlm");
+  const renderResult=a=>{
+    if(!a){ $("#auResult").innerHTML=`<div class="empty">Nothing run yet this session.</div>`; return; }
+    const sec=a.report&&a.report.security;
+    const sv=sec?sec.summary.by_severity||{}:{};
+    const sevTiles=SEV.filter(s=>sv[s]).map(s=>
+      `<div class="tile sev" style="--c:${SEVC[s]}"><div class="v">${sv[s]}</div><div class="k">${s}</div></div>`).join("");
+    $("#auResult").innerHTML = `
+      <div class="tiles">
+        <div class="tile"><div class="v">${fmt(sec?sec.summary.findings_reported:0)}</div><div class="k">findings</div></div>
+        ${sevTiles}
+        <div class="tile"><div class="v">${a.investigations.length}</div><div class="k">correlated chain(s)</div></div>
+      </div>
+      ${a.investigations.length?a.investigations.map(rec=>`
+        <div class="panel"><h2>${esc(rec.family)}
+            <span style="color:var(--fg-mute)">${rec.duration_sec}s · ${rec.counts.confirmed}/${rec.counts.hypotheses} confirmed${rec.llm&&rec.llm!=="null"?` · llm ${esc(rec.llm)}${rec.token_usage?` (${fmt(rec.token_usage)} tok)`:""}`:""}</span></h2>
+          <div class="body">
+            <div class="answer" style="margin-bottom:10px">${esc(rec.summary)}</div>
+            ${rec.hypotheses.map(h=>`
+              <div class="find">
+                <h3><span class="hstat ${h.status}">${esc(h.status)}</span> conf ${(h.confidence*100|0)}%
+                  <span class="meta">${esc(h.kind)}</span></h3>
+                <div class="msg">${esc(h.statement)}</div>
+                ${(h.evidence||[]).slice(0,6).map(e=>`<div class="evline">• ${esc(e)}</div>`).join("")}
+              </div>`).join("")}
+          </div></div>`).join("")
+        :`<div class="panel"><div class="body meta">No correlated attack chains — every family
+           came back empty on this repo (see the Findings tab for the flat, uncorrelated list).</div></div>`}`;
+  };
+  $("#auGo").onclick=async()=>{
+    if(S.busy) return;
+    S.busy=true; scanBar();
+    $("#auGo").disabled=true; $("#auGo").innerHTML=`<span class=spin></span> running…`;
+    toast(`<span class=spin></span> running full audit — scan + up to 5 correlation passes…`,0);
+    try{
+      S.audit = await api.post("/api/audit",{
+        external:"semgrep,bandit,gitleaks", osv:S.opts.osv, scip:S.opts.scip,
+        memory:S.opts.memory, embed:S.opts.embed, llm:llmParam(),
+        jobs:S.opts.jobs, max_file_kb:S.opts.maxKb, include_vendored:S.opts.vendored});
+      S.report = S.audit.report;
+      toast("full audit complete", 2200);
+      renderResult(S.audit);
+    }catch(e){ toast("full audit failed: "+esc(e.message)); }
+    S.busy=false; scanBar(); renderNav(); refreshFoot();
+    $("#auGo").disabled=false; $("#auGo").textContent="Run Full Audit";
+  };
+  renderResult(S.audit);
 }
 
 /* ---------- boot ---------- */

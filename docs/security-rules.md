@@ -6,23 +6,62 @@ evidence** (`confidence.py`), not asserted.
 
 ## Rules
 
-| rule_id | CWE | OWASP | base severity | trigger |
-|---|---|---|---|---|
-| `sqli` | CWE-89 | A03 | high | `DataFlowPath` → `sql-execution` |
-| `command-injection` | CWE-78 | A03 | critical | → `command-execution` |
-| `code-injection` | CWE-94 | A03 | critical | → `code-eval` |
-| `path-traversal` | CWE-22 | A01 | high | → `path-traversal` / `file-write` |
-| `ssrf` | CWE-918 | A10 | high | → `ssrf` |
-| `open-redirect` | CWE-601 | A01 | medium | → `open-redirect` |
-| `xss` | CWE-79 | A03 | high | → `xss` |
-| `template-injection` | CWE-1336 | A03 | high | → `template-injection` |
-| `insecure-deserialization` | CWE-502 | A08 | high | → `insecure-deserialization` |
-| `weak-crypto` | CWE-327 | A02 | medium | `SecurityLocation` subcategory `weak-crypto` (no taint) |
-| `hardcoded-secret` | CWE-798 | A07 | high | `SecretLocation` (regex + entropy) |
-| `missing-authorization` | CWE-862 | A01 | medium | parameterised route **and** resource lookup in/below the handler **and** zero `AuthPoint` on it |
-| `llm-excessive-agency` | CWE-862 | [LLM08:2025-Excessive Agency](https://genai.owasp.org/llmrisk/llm08-excessive-agency/) (OWASP GenAI/LLM Top 10) | high | `langchain-tool` endpoint (a LangChain/`@tool` agent tool — see below) whose handler has an identifier-shaped parameter (`userId`, `pk`, `uuid`, `slug`, ...) **and** zero `AuthPoint` on it |
-| `llm-prompt-injection-surface` | *(none — see below)* | [LLM01:2025-Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP GenAI/LLM Top 10) | high | a ReAct-style agent-executor construction (`AgentExecutor(.from_agent_and_tools)?`, `initialize_agent`, `create_react_agent`, `create_*_agent`) **and** at least one `langchain-tool` endpoint with backend/data-access reach |
-| `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
+Every native rule also carries a one-sentence `impact` (the concrete
+consequence if exploited) and, where a clean fit exists, a NIST SP 800-53
+control id and a MITRE ATT&CK Enterprise technique id — left blank rather
+than forced when there is no widely-agreed mapping (same policy already
+applied to `cwe` on `llm-prompt-injection-surface`; see the per-rule comments
+in `rules.py` for the reasoning behind each blank).
+
+| rule_id | CWE | OWASP | NIST | MITRE | base severity | trigger |
+|---|---|---|---|---|---|---|
+| `sqli` | CWE-89 | A03 | SI-10 | T1190 | high | `DataFlowPath` → `sql-execution` |
+| `command-injection` | CWE-78 | A03 | SI-10 | T1190 | critical | → `command-execution` |
+| `code-injection` | CWE-94 | A03 | SI-10 | T1190 | critical | → `code-eval` |
+| `path-traversal` | CWE-22 | A01 | SI-10 | T1190 | high | → `path-traversal` / `file-write` |
+| `ssrf` | CWE-918 | A10 | SI-10 | T1190 | high | → `ssrf` |
+| `open-redirect` | CWE-601 | A01 | SI-10 | — | medium | → `open-redirect` |
+| `xss` | CWE-79 | A03 | SI-10 | T1190 | high | → `xss` |
+| `template-injection` | CWE-1336 | A03 | SI-10 | T1190 | high | → `template-injection` |
+| `insecure-deserialization` | CWE-502 | A08 | SI-10 | T1190 | high | → `insecure-deserialization` |
+| `weak-crypto` | CWE-327 | A02 | SC-13 | — | medium | `SecurityLocation` subcategory `weak-crypto` (no taint) |
+| `hardcoded-secret` | CWE-798 | A07 | IA-5 | T1552 | high | `SecretLocation` (regex + entropy) |
+| `missing-authorization` | CWE-862 | A01 | AC-3 | — | medium | parameterised route **and** resource lookup in/below the handler **and** zero `AuthPoint` on it |
+| `llm-excessive-agency` | CWE-862 | [LLM08:2025-Excessive Agency](https://genai.owasp.org/llmrisk/llm08-excessive-agency/) (OWASP GenAI/LLM Top 10) | AC-3 | — | high | `langchain-tool` endpoint (a LangChain/`@tool` agent tool — see below) whose handler has an identifier-shaped parameter (`userId`, `pk`, `uuid`, `slug`, ...) **and** zero `AuthPoint` on it |
+| `llm-prompt-injection-surface` | *(none — see below)* | [LLM01:2025-Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP GenAI/LLM Top 10) | SI-10 | — | high | a ReAct-style agent-executor construction (`AgentExecutor(.from_agent_and_tools)?`, `initialize_agent`, `create_react_agent`, `create_*_agent`) **and** at least one `langchain-tool` endpoint with backend/data-access reach |
+| `sqli-credential-exposure` | CWE-200 | A02 | IA-5 | — | critical | structural — see below; not a taint/sink rule |
+| `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
+
+MITRE is left blank for `open-redirect` and `weak-crypto` (ATT&CK Enterprise
+models an adversary's intrusion-stage behaviour; these are weaknesses that
+support or precede an attack rather than an intrusion technique themselves),
+and for `missing-authorization`, the two LLM rules, and `sqli-credential-
+exposure` (ditto for the first; for the LLM rules, MITRE's ML-specific
+framework — ATLAS — is the better fit than ATT&CK Enterprise; for
+`sqli-credential-exposure`, the entry vector is already covered by the paired
+`sqli` finding's own T1190, and no Enterprise technique cleanly names this
+structural correlation without forcing a poor fit).
+
+### `sqli-credential-exposure`: SQLi paired with a credential-bearing schema
+
+A **structural correlation**, not a taint rule: it fires once for every
+already-reported `sqli` finding whenever `repomap/schema.py` has detected a
+credential-shaped column (`password`, `token`, `secret`, `api_key`, ...)
+declared in a `CREATE TABLE` anywhere in the repo — even in a table the
+vulnerable query never references. Most SQL engines permit a `UNION SELECT`
+(or similar) from the same connection to read across tables with no
+additional privilege check, so an unparameterised SQL sink anywhere in a
+database that has *any* credential column is a lead worth naming explicitly,
+not left implicit in the paired `sqli` finding's impact text. This is exactly
+the "extract DocBrown's password via the vulnerable transactions query" attack
+in WithSecure's [Damn Vulnerable LLM
+Agent](https://github.com/WithSecureLabs/damn-vulnerable-llm-agent).
+
+`repomap/schema.py` only recognises inline `CREATE TABLE` DDL (a string
+literal in the source, as `sqlite3`/`psycopg2`/etc. callers commonly embed) —
+a schema defined purely through an ORM model class (SQLAlchemy `Column(...)`,
+Django `models.CharField(...)`) or a separate migration file isn't read. A
+regex scan, same trust level as `secrets.py`: a lead, not a full SQL parser.
 
 ### LLM-agent tool endpoints
 
@@ -81,6 +120,27 @@ Bands: `<0.31` low · `0.31–0.60` medium · `0.61–0.80` high · `≥0.81` ve
 - `certainty == "possible"` **and** not reaching an endpoint (e.g. a dynamically
   built SQL string with unproven source) → severity dropped one level, reasoning
   says so.
+
+## One sink, several paths → one finding
+
+The taint engine reports one `DataFlowPath` per distinct attacker-controlled
+route to a sink, so a single dangerous call reachable from several sources
+(e.g. both a CLI argument and an HTTP parameter feed the same `subprocess.run`)
+produces several paths — but the rule engine's flow-based rules
+(`_merge_same_sink` in `rules.py`) collapse everything that shares
+`(rule_id, file, line)` — the same sink call — into **one** finding: the
+highest-confidence, least-suppressed path is kept, and the others' source
+categories are folded into its evidence as `"N additional incoming path(s)
+reach this same sink"` rather than repeated as near-identical rows. Fixing
+the one sink (parameterise it, validate the path) addresses every converging
+route at once, so reporting it once is both less noisy and more accurate.
+
+This merge is deliberately narrow: it only touches flow-based findings at
+the *identical* sink location. A structural finding sharing a line with
+another (e.g. a Flask route decorated with both `GET` and `DELETE` — two
+distinct endpoints on one source line) is never merged, because those are
+genuinely different findings that happen to share a line, not the same
+finding reached two ways.
 
 ## Non-claims
 

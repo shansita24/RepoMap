@@ -19,6 +19,7 @@ from .deps import is_manifest, parse as parse_manifest
 from .model import AuthPoint, DbOperation, ExternalService, TestCase
 from .rules import SEV_ORDER
 from .rules import evaluate as evaluate_rules
+from .schema import scan_file as scan_schema
 from .secrets import scan_file as scan_secrets
 from .security import scan as catalog_scan
 from .taint import run as run_taint
@@ -162,9 +163,10 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                 kind=kind, name=s.qualified_name, file=fa.path, line=s.line,
                 language=s.language, covers=sorted(set(covers))).finalize())
 
-    # -- dependencies & secrets (read from disk) -------------
+    # -- dependencies, secrets & schema (read from disk) -----
     dependencies = []
     secrets = []
+    sensitive_columns = []
     for fa in files:
         abs_p = repo / fa.path
         eco = is_manifest(fa.path)
@@ -175,9 +177,12 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
             pass
         if fa.status in ("analyzed", "unsupported", "ignored") and fa.size <= _SECRET_SCAN_MAX:
             try:
-                secrets.extend(scan_secrets(fa.path, abs_p.read_bytes()))
+                data = abs_p.read_bytes()
             except OSError:
-                pass
+                data = None
+            if data is not None:
+                secrets.extend(scan_secrets(fa.path, data))
+                sensitive_columns.extend(scan_schema(fa.path, data))
 
     # -- which handlers can reach a DB op (for IDOR rule) ---
     handlers_reaching_db = _handlers_reaching_db(files, graphs, db_ops, seclocs)
@@ -200,6 +205,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         "tests": [asdict(t) for t in tests],
         "dependencies": [asdict(d) for d in dependencies],
         "secrets": [asdict(s) for s in secrets],
+        "schema_credential_columns": [asdict(c) for c in sensitive_columns],
         "_lang_by_file": lang_by_file,
         "_handlers_reaching_db": handlers_reaching_db,
         "_handler_params": {q: (s.params or []) for q, s in sym_by_qual.items()

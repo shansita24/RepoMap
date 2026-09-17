@@ -22,7 +22,7 @@ from typing import Any
 
 from .model import FileAnalysis
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -120,8 +120,8 @@ CREATE TABLE IF NOT EXISTS findings (
     id TEXT, repo_id INTEGER NOT NULL, rule_id TEXT, title TEXT, severity TEXT,
     confidence REAL, cwe TEXT, owasp TEXT, file TEXT, line INTEGER, language TEXT,
     message TEXT, reasoning TEXT, endpoint TEXT, source TEXT, sink TEXT,
-    flow_id TEXT, remediation TEXT, validation TEXT, status TEXT,
-    category TEXT, engines TEXT
+    flow_id TEXT, remediation TEXT, impact TEXT, nist TEXT, mitre TEXT,
+    validation TEXT, status TEXT, category TEXT, engines TEXT
 );
 CREATE TABLE IF NOT EXISTS finding_evidence (
     finding_id TEXT, repo_id INTEGER NOT NULL, ord INTEGER, evidence TEXT
@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS scip_imports (
 CREATE TABLE IF NOT EXISTS investigations (
     id TEXT PRIMARY KEY, repo_id INTEGER NOT NULL, objective TEXT, plan_json TEXT,
     started_at REAL, finished_at REAL, duration_sec REAL, budget INTEGER,
-    llm TEXT, summary TEXT
+    llm TEXT, summary TEXT, token_usage INTEGER
 );
 CREATE TABLE IF NOT EXISTS hypotheses (
     id TEXT, investigation_id TEXT, statement TEXT, target TEXT, status TEXT,
@@ -188,7 +188,14 @@ CREATE TABLE IF NOT EXISTS hypotheses (
 );
 CREATE TABLE IF NOT EXISTS agent_actions (
     investigation_id TEXT, ord INTEGER, tool TEXT, args_json TEXT,
-    result_summary TEXT, ts REAL
+    result_summary TEXT, ts REAL, thought TEXT, observation_full TEXT
+);
+-- LLM response cache (summarise() only): re-running `investigate`/`ask` on
+-- unchanged evidence costs zero tokens on a hit. Not in the schema-version
+-- drop list — it deliberately survives a security-table rebuild.
+CREATE TABLE IF NOT EXISTS llm_cache (
+    key TEXT PRIMARY KEY, repo_id INTEGER NOT NULL, response TEXT NOT NULL,
+    created_at REAL
 );
 
 CREATE INDEX IF NOT EXISTS ix_sym_repo_kind   ON symbols(repo_id, kind);
@@ -241,6 +248,16 @@ class Store:
                       "analysis_runs"):
                 self.conn.execute(f"DROP TABLE IF EXISTS {t}")
         self.conn.executescript(SCHEMA)
+        # `investigations` is deliberately not in the schema-version drop
+        # list above (investigation history should survive an unrelated
+        # security-table rebuild) — so a new column needs an explicit
+        # additive migration rather than relying on CREATE TABLE.
+        self._ensure_column("investigations", "token_usage", "INTEGER")
+        # `agent_actions` (like `investigations`) is deliberately not in the
+        # drop list above — a dynamic (ReAct) run's full transcript is the
+        # audit value of that mode and should survive an unrelated rebuild.
+        self._ensure_column("agent_actions", "thought", "TEXT")
+        self._ensure_column("agent_actions", "observation_full", "TEXT")
         self.conn.execute(
             "INSERT INTO meta(key,value) VALUES('schema_version',?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -252,6 +269,11 @@ class Store:
         return self.conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
         ).fetchone() is not None
+
+    def _ensure_column(self, table: str, column: str, decl: str) -> None:
+        cols = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     # -- repositories --------------------------------------------------
     def repo_id(self, root: str) -> int:
@@ -399,12 +421,13 @@ class Store:
                  p["hops"], p["file"], p["line"], json.dumps(p["steps"])))
         for f in sec.get("findings", []):
             self.conn.execute(
-                "INSERT INTO findings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO findings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (f["id"], repo_id, f["rule_id"], f["title"], f["severity"],
                  f["confidence"], f.get("cwe"), f.get("owasp"), f["file"], f["line"],
                  f["language"], f["message"], f.get("reasoning", ""), f.get("endpoint"),
                  f.get("source"), f.get("sink"), f.get("flow_id"),
-                 f.get("remediation", ""), f.get("validation", "not-run"),
+                 f.get("remediation", ""), f.get("impact", ""), f.get("nist"), f.get("mitre"),
+                 f.get("validation", "not-run"),
                  f.get("status", "reported"), f.get("category"),
                  json.dumps(f.get("engines", ["repomap"]))))
             for i, ev in enumerate(f.get("evidence", [])):
@@ -507,6 +530,19 @@ class Store:
                 f"SELECT COUNT(*) c FROM {t} WHERE repo_id=?", (repo_id,)
             ).fetchone()["c"]
         return out
+
+    # -- LLM response cache (agent/llm.py's CachingLLM) -----------
+    def get_llm_cache(self, key: str) -> str | None:
+        r = self.conn.execute("SELECT response FROM llm_cache WHERE key=?", (key,)).fetchone()
+        return r["response"] if r else None
+
+    def put_llm_cache(self, repo_id: int, key: str, response: str) -> None:
+        self.conn.execute(
+            "INSERT INTO llm_cache VALUES(?,?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET response=excluded.response, "
+            "created_at=excluded.created_at",
+            (key, repo_id, response, time.time()))
+        self.commit()
 
     def commit(self) -> None:
         self.conn.commit()

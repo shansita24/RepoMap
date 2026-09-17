@@ -211,6 +211,9 @@ class Finding:
     sink: str | None = None
     flow_id: str | None = None
     remediation: str = ""
+    impact: str = ""                   # one sentence: concrete consequence if exploited
+    nist: str | None = None            # NIST 800-53 control id, e.g. "SI-10"; None if no clean fit
+    mitre: str | None = None           # MITRE ATT&CK technique id, e.g. "T1190"; None if no clean fit
     related_tests: list[str] = field(default_factory=list)
     validation: str = "not-run"        # validated|refuted|insufficient|not-run
     status: str = "reported"           # reported|suppressed
@@ -263,6 +266,24 @@ class SecretLocation:
 
     def finalize(self) -> "SecretLocation":
         self.id = make_id("secret", self.file, self.line, self.kind)
+        return self
+
+
+@dataclass
+class SensitiveColumn:
+    """A `CREATE TABLE` schema declaration of a credential-shaped column
+    (password/token/secret/...) — used to flag that a SQL injection sink
+    elsewhere in the same codebase can plausibly be extended (e.g. a UNION
+    SELECT) to read it, even when the vulnerable query never references this
+    table. See :mod:`repomap.schema`."""
+    file: str
+    line: int
+    table: str
+    column: str
+    id: str = ""
+
+    def finalize(self) -> "SensitiveColumn":
+        self.id = make_id("schemacol", self.file, self.line, self.table, self.column)
         return self
 
 

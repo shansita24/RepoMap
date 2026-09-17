@@ -5,6 +5,7 @@ records every call (name, args, short result summary) for the audit trail.
 """
 from __future__ import annotations
 
+import inspect
 from typing import Any, Callable
 
 from ..query import Query
@@ -124,5 +125,20 @@ def dispatch(q: Query, name: str, **kwargs) -> Any:
     return TOOLS[name][0](q, **kwargs)
 
 
-def catalog() -> list[dict]:
-    return [{"name": n, "description": d} for n, (_, d) in sorted(TOOLS.items())]
+def catalog(detailed: bool = False) -> list[dict]:
+    """`detailed=True` adds each tool's parameter names/requiredness (via
+    `inspect.signature`, excluding the leading `q: Query` argument) — used
+    by the dynamic (ReAct) loop to render a tool spec the LLM can call
+    correctly. The plain form is unchanged for any other caller."""
+    out = []
+    for n, (fn, d) in sorted(TOOLS.items()):
+        entry: dict[str, Any] = {"name": n, "description": d}
+        if detailed:
+            params = list(inspect.signature(fn).parameters.values())[1:]  # skip `q`
+            entry["params"] = [
+                {"name": p.name, "required": p.default is inspect.Parameter.empty,
+                 "default": None if p.default is inspect.Parameter.empty else p.default}
+                for p in params
+            ]
+        out.append(entry)
+    return out

@@ -20,12 +20,13 @@ only re-rank candidates and narrate from facts it is handed, never invent one.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import urllib.error
 import urllib.request
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 
 class LLM(Protocol):
@@ -35,11 +36,19 @@ class LLM(Protocol):
     def summarise(self, objective: str, evidence: list[str]) -> str:
         """One-paragraph natural-language summary of an investigation."""
 
+    def converse(self, system: str, user: str) -> str | None:
+        """Free-form chat completion for the dynamic (ReAct) tool-selection
+        loop (agent/react.py). Returns `None` when no real provider is
+        configured — `NullLLM` always returns `None`, which is exactly the
+        signal `ReActInvestigation` uses to refuse running with nothing to
+        choose, rather than silently swapping to a different algorithm."""
+
 
 class NullLLM:
     """No LLM. Preserves input order; produces a templated summary."""
 
     name = "null"
+    last_usage: dict[str, int] = {}
 
     def rank(self, objective: str, items: list[dict], k: int) -> list[int]:
         return list(range(min(k, len(items))))
@@ -48,6 +57,9 @@ class NullLLM:
         return (f"Deterministic investigation of objective '{objective}'. "
                 f"{len(evidence)} evidence item(s) collected; see hypotheses and "
                 f"findings for detail. No language model was used.")
+
+    def converse(self, system: str, user: str) -> str | None:
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -72,6 +84,10 @@ class _ChatLLM:
     raise regardless of what `_chat` does."""
 
     name = "chat-llm"
+    #: token usage from the most recent `_chat` call, e.g.
+    #: {"prompt_tokens": N, "completion_tokens": N} — {} if unavailable
+    #: (call failed, or the provider's response didn't include usage).
+    last_usage: dict[str, int]
 
     def _chat(self, system: str, user: str, *, timeout: int = 60) -> str | None:
         raise NotImplementedError
@@ -103,6 +119,13 @@ class _ChatLLM:
         except Exception:
             out = None
         return out.strip() if out and out.strip() else fallback
+
+    def converse(self, system: str, user: str) -> str | None:
+        try:
+            out = self._chat(system, user, timeout=90)
+        except Exception:
+            return None
+        return out.strip() if out and out.strip() else None
 
 
 def _parse_index_list(text: str | None, n: int) -> list[int] | None:
@@ -146,6 +169,7 @@ class OllamaLLM(_ChatLLM):
         self.model = model
         self.name = f"ollama:{model}"
         self.base_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+        self.last_usage = {}
 
     def _chat(self, system: str, user: str, *, timeout: int = 60) -> str | None:
         try:
@@ -155,8 +179,11 @@ class OllamaLLM(_ChatLLM):
                  "messages": [{"role": "system", "content": system},
                              {"role": "user", "content": user}]},
                 {}, timeout)
+            self.last_usage = {"prompt_tokens": data.get("prompt_eval_count", 0),
+                               "completion_tokens": data.get("eval_count", 0)}
             return (data.get("message") or {}).get("content")
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError):
+            self.last_usage = {}
             return None
 
 
@@ -172,6 +199,7 @@ class OpenAICompatLLM(_ChatLLM):
         self.name = f"api:{model}"
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        self.last_usage = {}
 
     def _chat(self, system: str, user: str, *, timeout: int = 60) -> str | None:
         try:
@@ -181,18 +209,135 @@ class OpenAICompatLLM(_ChatLLM):
                  "messages": [{"role": "system", "content": system},
                              {"role": "user", "content": user}]},
                 {"Authorization": f"Bearer {self.api_key}"}, timeout)
+            u = data.get("usage") or {}
+            self.last_usage = {"prompt_tokens": u.get("prompt_tokens", 0),
+                               "completion_tokens": u.get("completion_tokens", 0)}
             return data["choices"][0]["message"]["content"]
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError):
+            self.last_usage = {}
             return None
 
 
-def get_llm(spec: str | None) -> LLM:
+class CachingLLM:
+    """Wraps any LLM with a cache over `summarise()`, keyed on
+    (model name, objective, evidence). Re-running `investigate`/`ask` on
+    unchanged evidence — a repeated CI dry-run, or the same `ask` question —
+    costs zero tokens on a hit. `rank()` always calls through: it's cheap and
+    its output can legitimately shift as the candidate list changes.
+    `get`/`put` are plain callables so this module never depends on
+    :class:`~repomap.store.Store` directly (kept an optional seam, wired up
+    by the CLI where a `Store` is already open)."""
+
+    def __init__(self, inner: LLM, get: Callable[[str], str | None],
+                put: Callable[[str, str], None]):
+        self.inner = inner
+        self.name = getattr(inner, "name", "llm")
+        self.last_usage: dict[str, int] = {}
+        self._get = get
+        self._put = put
+
+    def rank(self, objective: str, items: list[dict], k: int) -> list[int]:
+        out = self.inner.rank(objective, items, k)
+        self.last_usage = getattr(self.inner, "last_usage", {})
+        return out
+
+    def summarise(self, objective: str, evidence: list[str]) -> str:
+        key = _cache_key(self.name, objective, evidence)
+        cached = self._get(key)
+        if cached is not None:
+            self.last_usage = {}
+            return cached
+        out = self.inner.summarise(objective, evidence)
+        self.last_usage = getattr(self.inner, "last_usage", {})
+        self._put(key, out)
+        return out
+
+    def converse(self, system: str, user: str) -> str | None:
+        # not cached: each ReAct step's prompt is unique (a growing
+        # transcript), so a cache lookup would almost never hit — pass
+        # through and just propagate usage like rank().
+        out = self.inner.converse(system, user)
+        self.last_usage = getattr(self.inner, "last_usage", {})
+        return out
+
+
+_UNCAPPED = 2**62  # effectively no budget; BudgetedLLM still accumulates usage
+
+
+class BudgetedLLM:
+    """Wraps any LLM with a hard cap on cumulative token usage: once crossed,
+    remaining calls fall back to :class:`NullLLM` behaviour instead of
+    spending more. A real cost cap, distinct from `investigate`'s existing
+    `--budget` (a tool-call step count, not a token count)."""
+
+    def __init__(self, inner: LLM, token_budget: int):
+        self.inner = inner
+        self.token_budget = token_budget
+        self.name = getattr(inner, "name", "llm")
+        self.total_tokens = 0
+        self._fallback = NullLLM()
+        self._exhausted = False
+
+    def _record(self) -> None:
+        usage = getattr(self.inner, "last_usage", {}) or {}
+        self.total_tokens += usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)
+        self._exhausted = self.total_tokens >= self.token_budget
+
+    def rank(self, objective: str, items: list[dict], k: int) -> list[int]:
+        if self._exhausted:
+            return self._fallback.rank(objective, items, k)
+        out = self.inner.rank(objective, items, k)
+        self._record()
+        return out
+
+    def summarise(self, objective: str, evidence: list[str]) -> str:
+        if self._exhausted:
+            return self._fallback.summarise(objective, evidence)
+        out = self.inner.summarise(objective, evidence)
+        self._record()
+        return out
+
+    def converse(self, system: str, user: str) -> str | None:
+        if self._exhausted:
+            return self._fallback.converse(system, user)     # NullLLM.converse -> None
+        out = self.inner.converse(system, user)
+        self._record()
+        return out
+
+
+def _cache_key(model: str, objective: str, evidence: list[str]) -> str:
+    h = hashlib.sha256()
+    h.update(model.encode("utf-8")); h.update(b"\0")
+    h.update(objective.encode("utf-8")); h.update(b"\0")
+    for e in sorted(evidence):
+        h.update(e.encode("utf-8")); h.update(b"\0")
+    return h.hexdigest()
+
+
+def get_llm(spec: str | None, *, token_budget: int | None = None,
+           cache: tuple[Callable[[str], str | None], Callable[[str, str], None]] | None = None,
+           ) -> LLM:
     """`spec`:
         None / "null" / "none" / "off"  -> NullLLM (default; fully deterministic)
         "ollama:<model>"                -> local model via Ollama
         "api:<model>"                   -> OpenAI-compatible API (needs env vars above)
     Anything unrecognised, or a real provider that can't be constructed,
-    degrades to NullLLM — an LLM is always optional, never required."""
+    degrades to NullLLM — an LLM is always optional, never required.
+
+    `cache` wraps a real provider with :class:`CachingLLM`; a no-op for
+    `NullLLM` (nothing to cache when no LLM is configured). A real provider
+    is always wrapped with :class:`BudgetedLLM` — with `token_budget` if
+    given, otherwise effectively uncapped — so `.total_tokens` usage
+    accounting is available on every LLM-backed run, not only capped ones."""
+    llm = _build(spec)
+    if isinstance(llm, NullLLM):
+        return llm
+    if cache is not None:
+        llm = CachingLLM(llm, *cache)
+    return BudgetedLLM(llm, token_budget or _UNCAPPED)
+
+
+def _build(spec: str | None) -> LLM:
     if not spec or spec in ("null", "none", "off"):
         return NullLLM()
     try:

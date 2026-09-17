@@ -38,50 +38,98 @@ class Rule:
     description: str
     remediation: str
     source_required: bool = True
+    impact: str = ""
+    # NIST SP 800-53 control id (e.g. "SI-10") and MITRE ATT&CK Enterprise
+    # technique id (e.g. "T1190"). Left None where there is no clean,
+    # widely-agreed fit rather than forcing one — same policy already used
+    # for `cwe` below (see the llm-prompt-injection-surface rule).
+    nist: str | None = None
+    mitre: str | None = None
 
 
 RULES: list[Rule] = [
     Rule("sqli", "SQL injection", "CWE-89", "A03:2021-Injection", "high",
          ("sql-execution",),
          "User-controlled data reaches a SQL execution API without parameterisation.",
-         "Use parameterised queries / bound parameters; never concatenate input into SQL."),
+         "Use parameterised queries / bound parameters; never concatenate input into SQL.",
+         impact="Attacker-controlled input can read, modify, or delete arbitrary database "
+                "rows, or escalate to full database/host compromise depending on the "
+                "engine and privileges in use.",
+         nist="SI-10", mitre="T1190"),
     Rule("command-injection", "OS command injection", "CWE-78",
          "A03:2021-Injection", "critical", ("command-execution",),
          "User-controlled data reaches a shell/command execution API.",
-         "Avoid the shell; pass an argument vector; validate against an allowlist; use shlex.quote."),
+         "Avoid the shell; pass an argument vector; validate against an allowlist; use shlex.quote.",
+         impact="Attacker-controlled input executes arbitrary OS commands with the "
+                "service's privileges — typically full host compromise.",
+         nist="SI-10", mitre="T1190"),
     Rule("code-injection", "Code injection / eval", "CWE-94",
          "A03:2021-Injection", "critical", ("code-eval",),
          "User-controlled data reaches a dynamic code evaluation primitive.",
-         "Remove eval/exec/new Function on untrusted input; use a safe parser."),
+         "Remove eval/exec/new Function on untrusted input; use a safe parser.",
+         impact="Attacker-controlled input executes as code inside the application's own "
+                "process — equivalent to full application compromise.",
+         nist="SI-10", mitre="T1190"),
     Rule("path-traversal", "Path traversal", "CWE-22",
          "A01:2021-Broken Access Control", "high", ("path-traversal", "file-write"),
          "User-controlled data reaches a filesystem path without normalisation.",
-         "Resolve against a fixed base dir and verify the result stays inside it; use secure_filename."),
+         "Resolve against a fixed base dir and verify the result stays inside it; use secure_filename.",
+         impact="Attacker-controlled input reads or writes files outside the intended "
+                "directory — exposing secrets/config or overwriting application files.",
+         nist="SI-10", mitre="T1190"),
     Rule("ssrf", "Server-side request forgery", "CWE-918",
          "A10:2021-SSRF", "high", ("ssrf",),
          "User-controlled data reaches an outbound HTTP client.",
-         "Allowlist destination hosts/schemes; block internal ranges; disable redirects."),
+         "Allowlist destination hosts/schemes; block internal ranges; disable redirects.",
+         impact="Attacker-controlled input makes the server issue requests to internal-only "
+                "hosts (cloud metadata endpoints, internal APIs) it should never reach.",
+         nist="SI-10", mitre="T1190"),
     Rule("open-redirect", "Open redirect", "CWE-601",
          "A01:2021-Broken Access Control", "medium", ("open-redirect",),
          "User-controlled data reaches an HTTP redirect target.",
-         "Redirect only to a fixed allowlist of relative paths."),
+         "Redirect only to a fixed allowlist of relative paths.",
+         impact="An attacker crafts a link that appears to originate from this application "
+                "but redirects victims to an attacker-controlled site — used to support "
+                "phishing and credential theft.",
+         nist="SI-10"
+         # No MITRE ATT&CK technique mapped deliberately: ATT&CK models an
+         # adversary's intrusion-stage behaviour, and open redirect is a
+         # weakness that *supports* a separate phishing technique rather than
+         # being an intrusion technique itself.
+         ),
     Rule("xss", "Cross-site scripting", "CWE-79",
          "A03:2021-Injection", "high", ("xss",),
          "User-controlled data reaches an HTML/DOM output sink.",
-         "Contextually output-encode; avoid innerHTML / |safe / Html.Raw on untrusted data."),
+         "Contextually output-encode; avoid innerHTML / |safe / Html.Raw on untrusted data.",
+         impact="Attacker-controlled input executes as script in another user's browser "
+                "session — session/token theft or actions performed as that user.",
+         nist="SI-10", mitre="T1190"),
     Rule("template-injection", "Server-side template injection", "CWE-1336",
          "A03:2021-Injection", "high", ("template-injection",),
          "User-controlled data reaches a template compiled from a string.",
-         "Never build templates from input; pass data as template variables."),
+         "Never build templates from input; pass data as template variables.",
+         impact="Attacker-controlled input compiles as template logic on the server — "
+                "typically equivalent to remote code execution.",
+         nist="SI-10", mitre="T1190"),
     Rule("insecure-deserialization", "Insecure deserialization", "CWE-502",
          "A08:2021-Software and Data Integrity Failures", "high",
          ("insecure-deserialization",),
          "User-controlled data reaches an unsafe deserialisation API.",
-         "Use a safe format (JSON) and schema validation; never unpickle/readObject untrusted bytes."),
+         "Use a safe format (JSON) and schema validation; never unpickle/readObject untrusted bytes.",
+         impact="Attacker-controlled bytes deserialize into live objects — a common path "
+                "to remote code execution.",
+         nist="SI-10", mitre="T1190"),
     Rule("weak-crypto", "Weak cryptography", "CWE-327",
          "A02:2021-Cryptographic Failures", "medium", ("weak-crypto",),
          "A broken or weak cryptographic primitive is used (MD5/SHA-1/DES/ECB).",
-         "Use SHA-256+/bcrypt/argon2 for hashing; AES-GCM for encryption.", source_required=False),
+         "Use SHA-256+/bcrypt/argon2 for hashing; AES-GCM for encryption.", source_required=False,
+         impact="Hashes or ciphertexts produced with this primitive can be feasibly cracked "
+                "or forged, undermining the confidentiality/integrity they exist to provide.",
+         nist="SC-13"
+         # No MITRE ATT&CK technique mapped: this is a design weakness found
+         # by static analysis, not an adversary behaviour observed during an
+         # intrusion.
+         ),
     Rule("llm-excessive-agency", "LLM agent tool missing identity check", "CWE-862",
          "LLM08:2025-Excessive Agency", "high", (),
          "An LLM-agent tool accepts a resource/user identifier as a tool-call argument with "
@@ -92,7 +140,16 @@ RULES: list[Rule] = [
          "Resolve the identifier from the authenticated session server-side; never let the "
          "LLM/tool-call arguments decide *whose* data a tool operates on. If an identifier "
          "argument is unavoidable, validate it equals the caller's own id before use.",
-         source_required=False),
+         source_required=False,
+         impact="An attacker who influences the agent's reasoning can make the tool act on "
+                "an arbitrary identifier, reading or modifying another user's data without "
+                "ever touching an HTTP endpoint.",
+         nist="AC-3"
+         # No MITRE ATT&CK Enterprise technique mapped: MITRE's ML-specific
+         # framework (ATLAS) is the better fit for LLM/agent attack classes,
+         # but that's a distinct framework from ATT&CK Enterprise — not
+         # conflated here rather than forced into an ATT&CK technique id.
+         ),
     # No CWE mapped deliberately: MITRE has no crisp, widely-agreed CWE id for
     # "LLM prompt injection" as such (CWE-1039 is about ML classifier evasion,
     # not agent control-flow hijacking) — OWASP's LLM Top 10 is the framework
@@ -111,7 +168,43 @@ RULES: list[Rule] = [
          "supplies as fully untrusted input, exactly like an HTTP parameter. Prefer structured/"
          "function-calling APIs with server-side argument validation, and monitor tool-call "
          "arguments for anomalies.",
-         source_required=False),
+         source_required=False,
+         impact="Any content the model reasons over — a direct message, or data a tool later "
+                "retrieves and re-feeds to it — can redirect which tool is invoked and with "
+                "what arguments, turning a data-read into an attacker-directed action.",
+         nist="SI-10"
+         # No MITRE ATT&CK Enterprise technique mapped, for the same reason
+         # as llm-excessive-agency above (ATLAS, not ATT&CK, is the matching
+         # framework).
+         ),
+    # Structural correlation, not a taint rule — see its dedicated block in
+    # `evaluate()` below. sink_categories left empty like the two LLM rules
+    # above; this fires once per existing `sqli` finding, not via `_BY_SINK`.
+    Rule("sqli-credential-exposure", "SQL injection reaching a credential-bearing schema",
+         "CWE-200", "A02:2021-Cryptographic Failures", "critical", (),
+         "An unparameterised SQL injection sink exists in a codebase whose schema also "
+         "declares a credential-shaped column (password/token/secret/...) in another "
+         "table — most SQL engines permit a UNION SELECT (or similar) from the same "
+         "connection to read that column with no additional privilege check, even "
+         "though the vulnerable query never references it.",
+         "Parameterise the underlying query (see the paired sqli finding). "
+         "Independently, apply least-privilege database credentials or a restricted "
+         "view so the application's own DB user cannot read columns it has no "
+         "legitimate need for — this contains the class of exposure even if another "
+         "injection point appears elsewhere.",
+         source_required=False,
+         impact="An attacker can extend this injection point (e.g. a UNION SELECT) to "
+                "read credential-shaped columns from unrelated tables in the same "
+                "database, even though the vulnerable query itself never references "
+                "them.",
+         nist="IA-5"
+         # No MITRE ATT&CK technique mapped: the entry vector is already captured
+         # by the paired `sqli` finding's own T1190 mapping, and no single ATT&CK
+         # Enterprise technique cleanly names "injection sink structurally
+         # correlated with an unrelated schema's credential column" without
+         # forcing a poor fit (T1552 concerns credentials in files/registries,
+         # not exfiltration via an injected query).
+         ),
 ]
 
 _BY_SINK: dict[str, Rule] = {}
@@ -135,6 +228,7 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
         tests_cover.update(t.get("covers", []))
 
     # -- flow-based rules ------------------------------------------
+    flow_findings: list[Finding] = []
     for p in ctx.get("data_flow_paths", []):
         rule = _BY_SINK.get(p["sink_category"])
         if rule is None:
@@ -175,6 +269,7 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
             line=sink_step["line"], language=_lang_of(ctx, sink_step["file"]),
             message=f"{rule.name}: {rule.description}",
             reasoning=reasoning, remediation=rule.remediation,
+            impact=rule.impact, nist=rule.nist, mitre=rule.mitre,
             endpoint=_ep_key(endpoints.get(enclosing) or _ep_for_symbol(ctx, enclosing)),
             source=p["source_category"], sink=p["sink_category"],
             flow_id=p["id"],
@@ -184,7 +279,8 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
                            if enclosing in t.get("covers", [])],
             status=status,
         ).finalize()
-        findings.append(f)
+        flow_findings.append(f)
+    findings.extend(_merge_same_sink(flow_findings))
 
     # -- structural rule: weak crypto (no taint needed) -----------
     for loc in ctx.get("security_locations", []):
@@ -197,6 +293,8 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
                 message="Weak or broken cryptographic primitive in use.",
                 reasoning="Static match on a known-weak algorithm identifier.",
                 remediation=_BY_SINK["weak-crypto"].remediation,
+                impact=_BY_SINK["weak-crypto"].impact, nist=_BY_SINK["weak-crypto"].nist,
+                mitre=_BY_SINK["weak-crypto"].mitre,
                 sink="weak-crypto",
                 evidence=[f"{loc['file']}:{loc['line']} — {loc['evidence']}"],
             ).finalize())
@@ -211,6 +309,10 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
             message=f"Possible hardcoded {s['kind']} committed to the repository.",
             reasoning="Regex + entropy match on a credential-shaped literal.",
             remediation="Move the secret to a secrets manager / env var; rotate the exposed value.",
+            impact="Anyone with repository read access — including through git history — can "
+                   "extract and reuse this credential to access the associated system as if "
+                   "they were the application.",
+            nist="IA-5", mitre="T1552",
             evidence=[f"{s['file']}:{s['line']} — {s['evidence']}"],
         ).finalize())
 
@@ -244,6 +346,11 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
                       "on the handler.",
             remediation="Verify the caller is authenticated and owns / may access the "
                         "referenced resource before returning it.",
+            impact="Any caller can view or modify another user's or tenant's resource by "
+                   "supplying its identifier — a classic IDOR.",
+            # No MITRE ATT&CK technique mapped: ATT&CK models intrusion-stage
+            # adversary behaviour, not the missing server-side check itself.
+            nist="AC-3",
             endpoint=_ep_key(e), source="http-parameter", sink="broken-access-control",
             evidence=[f"{e['file']}:{e['line']} — {e['method']} {e['path']} -> {handler}",
                       "no auth_point associated with this handler/endpoint"],
@@ -275,6 +382,7 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
                       "cannot see the natural-language prompt-injection delivery mechanism; "
                       "this flags the missing server-side check that would stop it.",
             remediation=llm_rule.remediation,
+            impact=llm_rule.impact, nist=llm_rule.nist, mitre=llm_rule.mitre,
             endpoint=_ep_key(e), source="llm-tool-parameter",
             sink="broken-access-control",
             evidence=[f"{e['file']}:{e['line']} — tool `{e['path']}` -> {handler}({id_param})",
@@ -306,16 +414,85 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
                      f"with no protection against injected Thought/Action/Observation content."),
             reasoning=pi_rule.description,
             remediation=pi_rule.remediation,
+            impact=pi_rule.impact, nist=pi_rule.nist, mitre=pi_rule.mitre,
             evidence=[f"{ex['file']}:{ex['line']} — {ex['expr']}"] + [
                 f"{e['file']}:{e['line']} — tool `{e['path']}` -> {e['handler']}"
                 for e in tool_eps],
         ).finalize())
+
+    # -- structural rule: SQLi sink correlated with a credential-bearing schema --
+    # Not a taint rule: fires once per already-reported `sqli` finding when the
+    # codebase separately declares a credential-shaped schema column anywhere —
+    # the injection can plausibly reach it (e.g. UNION SELECT) even though the
+    # vulnerable query itself never references that table.
+    cred_cols = ctx.get("schema_credential_columns", [])
+    if cred_cols:
+        cred_rule = next(r for r in RULES if r.id == "sqli-credential-exposure")
+        cols_desc = ", ".join(sorted({f"{c['table']}.{c['column']}" for c in cred_cols})[:5])
+        for f in [f for f in findings if f.rule_id == "sqli" and f.status == "reported"]:
+            findings.append(Finding(
+                rule_id=cred_rule.id, title=cred_rule.name, severity=cred_rule.severity,
+                confidence=round(f.confidence * 0.85, 3),
+                cwe=cred_rule.cwe, owasp=cred_rule.owasp,
+                file=f.file, line=f.line, language=f.language,
+                message=(f"This SQL injection point can plausibly be extended (e.g. a "
+                         f"UNION SELECT) to read credential-shaped column(s) declared "
+                         f"elsewhere in the schema: {cols_desc}."),
+                reasoning="Structural correlation: an unparameterised SQL sink exists in a "
+                          "codebase that also declares a credential-shaped schema column — "
+                          "most SQL engines permit cross-table UNION SELECT from the same "
+                          "connection with no additional privilege check.",
+                remediation=cred_rule.remediation, impact=cred_rule.impact,
+                nist=cred_rule.nist, mitre=cred_rule.mitre,
+                endpoint=f.endpoint, source=f.source, sink=f.sink, flow_id=f.flow_id,
+                evidence=[f"{f.file}:{f.line} — unparameterised SQL sink (see finding {f.id})"]
+                         + [f"{c['file']}:{c['line']} — table `{c['table']}` declares "
+                            f"column `{c['column']}`" for c in cred_cols[:5]],
+            ).finalize())
 
     findings.sort(key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))
     return findings
 
 
 # -- helpers ------------------------------------------------------------
+
+def _merge_same_sink(flow_findings: list[Finding]) -> list[Finding]:
+    """Multiple data-flow paths can converge on the exact same sink call
+    (same rule, same file:line) — that's one dangerous call reachable via
+    several attacker-controlled entry points, not several distinct
+    vulnerabilities, and reporting one near-identical row per path is noise,
+    not evidence. Collapse each such group to its highest-confidence,
+    least-suppressed finding, noting the other paths' source categories in
+    its evidence rather than repeating the row.
+
+    Deliberately scoped to flow-based findings only: a structural finding
+    (e.g. `missing-authorization`) sharing a line with another is usually a
+    *different* entity that happens to share a source line — two HTTP
+    methods declared on one Flask route decorator, for instance — and
+    merging those would hide that both are independently exposed."""
+    groups: dict[tuple[str, str, int], list[Finding]] = {}
+    order: list[tuple[str, str, int]] = []
+    for f in flow_findings:
+        key = (f.rule_id, f.file, f.line)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(f)
+    out: list[Finding] = []
+    for key in order:
+        group = groups[key]
+        if len(group) == 1:
+            out.append(group[0])
+            continue
+        group.sort(key=lambda f: (f.status == "suppressed", -f.confidence))
+        primary, others = group[0], group[1:]
+        other_sources = sorted({o.source for o in others if o.source} - {primary.source})
+        primary.evidence.append(
+            f"{len(others)} additional incoming path(s) reach this same sink"
+            + (f" (also from: {', '.join(other_sources)})" if other_sources else "") + ".")
+        out.append(primary)
+    return out
+
 
 def _lang_of(ctx, file: str) -> str:
     return ctx.get("_lang_by_file", {}).get(file, "")

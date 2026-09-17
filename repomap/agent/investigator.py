@@ -3,12 +3,24 @@
     Observe → Plan → Retrieve → Hypothesize → Investigate → Collect evidence
             → Validate → Update confidence → Continue / stop
 
-Deterministic. An optional :class:`~repomap.agent.llm.LLM` only re-ranks
-candidate lists within a step and writes the closing summary - it can neither
-add facts nor change a validation result.
+Deterministic by default. An optional :class:`~repomap.agent.llm.LLM` re-ranks
+candidate lists and writes the closing summary — for every hypothesis
+generated from a deterministic rule, it can neither add a fact nor change a
+validation result.
+
+When a real LLM *is* configured, one additional step (`_hypothesise_ai_lead`)
+lets it propose leads the deterministic rules missed. Every such lead is:
+(a) labelled `kind="ai-lead"` in its own statement text, so it is never
+mistaken for a deterministic finding wherever it's rendered; (b) required to
+cite a real `file:line`, re-verified on disk by the same
+`validator.check_location` every other kind uses; and (c) capped at status
+`open` — an AI lead is *never* `confirmed`. The LLM may propose that
+something is worth a human look; it can never assert that something is true.
 """
 from __future__ import annotations
 
+import json
+import re
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -26,12 +38,16 @@ from .tools import dispatch
 
 class Investigation:
     def __init__(self, repo: Path, cache_dir: Path, objective: str,
-                 *, budget: int = 40, llm: str | None = None):
+                 *, budget: int = 40, llm: str | None = None,
+                 token_budget: int | None = None):
         self.repo = Path(repo).resolve()
         self.cache_dir = Path(cache_dir)
         self.objective = objective
         self.budget = budget
-        self.llm: LLM = get_llm(llm)
+        self._llm_spec_raw = llm
+        self._token_budget = token_budget
+        self.llm: LLM = NullLLM()   # real provider wired up in run(), once a
+                                     # Store exists for the response cache
         self.llm_spec = llm or "null"
         self.id = make_id("inv", str(self.repo), objective, str(time.time()))
         self.actions: list[dict] = []
@@ -54,6 +70,10 @@ class Investigation:
     def run(self) -> dict:
         start = time.time()
         self._q = Query(self.cache_dir, self.repo)
+        store, rid = self._q.store, self._q.rid
+        self.llm = get_llm(
+            self._llm_spec_raw, token_budget=self._token_budget,
+            cache=(store.get_llm_cache, lambda k, v: store.put_llm_cache(rid, k, v)))
         steps = planner.plan(self.objective)
         family = steps[0]["family"]
         try:
@@ -69,6 +89,8 @@ class Investigation:
                     getattr(self, action)(ctx)
                 else:
                     ctx[action] = self._call(action, **_default_args(action, family))
+            if self._budget_left > 0 and getattr(self.llm, "name", "null") != "null":
+                self._hypothesise_ai_lead(ctx)
             summary = self.llm.summarise(
                 self.objective,
                 [e for h in self.hypotheses for e in h.evidence][:50])
@@ -79,7 +101,8 @@ class Investigation:
         record = {
             "id": self.id, "repo": str(self.repo), "objective": self.objective,
             "family": family, "budget": self.budget, "budget_used": self.budget - self._budget_left,
-            "llm": self.llm_spec, "duration_sec": dur,
+            "llm": self.llm_spec, "token_usage": getattr(self.llm, "total_tokens", 0),
+            "duration_sec": dur,
             "plan": steps,
             "actions": self.actions,
             "hypotheses": [h.to_dict() for h in self.hypotheses],
@@ -90,6 +113,7 @@ class Investigation:
                 "confirmed": sum(h.status == "confirmed" for h in self.hypotheses),
                 "rejected": sum(h.status == "rejected" for h in self.hypotheses),
                 "insufficient": sum(h.status == "insufficient" for h in self.hypotheses),
+                "open": sum(h.status == "open" for h in self.hypotheses),
             },
             "versions": {"taint": TAINT_VERSION, "rules": RULES_VERSION},
         }
@@ -191,6 +215,90 @@ class Investigation:
                 target=f"{f['file']}:{f['line']}", kind=f["rule_id"],
                 finding_id=f["id"]).finalize())
 
+    def _hypothesise_business_logic(self, ctx):
+        """Assemble the Auth -> Endpoint -> Function -> DB/External flow per
+        endpoint as a structured lead for review. There is no deterministic
+        ground truth for "is this business logic correct" — RepoMap has no
+        model of what your rules should be — so `_validate` caps these at
+        `open`, never `confirmed`/`rejected`: they name the flow shape and
+        the concrete gap a reviewer should check, nothing stronger."""
+        for e in ctx.get("get_endpoints") or self._call("get_endpoints"):
+            handler = e["handler"]
+            key = f"{e['method']} {e['path']}"
+            no_authz, authz_why = validator.check_no_authz(self._q, key, handler)
+            reaches_db, db_why = validator.check_reaches_resource(self._q, handler)
+            reaches_ext, ext_why = validator.check_reaches_external(self._q, handler)
+            if not (reaches_db or reaches_ext):
+                continue    # no state-changing/external effect -> nothing to flag here
+            gaps = ["no authorization/ownership check detected before this effect"] if no_authz \
+                else ["state-transition ordering, idempotency/replay, and whether this effect "
+                     "can be triggered out of the intended sequence"]
+            statement = (f"{key} -> {handler}"
+                        + (f" -> {db_why}" if reaches_db else "")
+                        + (f" -> {ext_why}" if reaches_ext else "")
+                        + ". Review for: " + "; ".join(gaps) + ".")
+            evidence = [f"{e['file']}:{e['line']} — {key} -> {handler}", f"authz: {authz_why}"]
+            if reaches_db:
+                evidence.append(f"db: {db_why}")
+            if reaches_ext:
+                evidence.append(f"external: {ext_why}")
+            self.hypotheses.append(Hypothesis(
+                statement=statement, target=key, kind="business-flow",
+                evidence=evidence).finalize())
+
+    def _hypothesise_ai_lead(self, ctx):
+        """Ask the configured LLM to propose leads the deterministic rules
+        might have missed, from the evidence already gathered this run. Each
+        proposed lead must cite a real `file:line`; `_validate` re-verifies
+        it on disk exactly like every other kind and caps status at `open`
+        — never `confirmed`. No-op (and no LLM call) when nothing has been
+        gathered yet, so an empty/early-budget-exhausted run costs nothing."""
+        findings = ctx.get("get_findings") or []
+        endpoints = ctx.get("get_endpoints") or []
+        if not (findings or endpoints):
+            return
+        evidence = {
+            "deterministic_findings": [
+                {"rule_id": f["rule_id"], "file": f["file"], "line": f["line"],
+                 "message": f["message"]} for f in findings[:30]],
+            "endpoints": [
+                {"method": e["method"], "path": e["path"], "handler": e["handler"],
+                 "file": e["file"], "line": e["line"]} for e in endpoints[:30]],
+        }
+        user = (f"Objective: {self.objective}\n\nEvidence already gathered by the "
+               f"deterministic engine:\n{json.dumps(evidence, default=str)[:4000]}\n\n"
+               f"Propose additional leads (or an empty array if nothing stands out).")
+        out = self.llm.converse(_AI_LEAD_SYSTEM, user)
+        for lead in _parse_json_array(out)[:5]:
+            if not isinstance(lead, dict):
+                continue
+            file, line = lead.get("file"), lead.get("line")
+            if not (isinstance(file, str) and isinstance(line, int)):
+                continue
+            h = Hypothesis(
+                statement=f"[AI lead, unverified — proposed by {self.llm_spec}, not a "
+                         f"deterministic rule] {str(lead.get('statement', ''))[:500]}",
+                target=f"{file}:{line}", kind="ai-lead").finalize()
+            # this step runs after the plan's own `_validate` step already
+            # completed, so this hypothesis would never otherwise be
+            # validated — check it in place, right now, rather than trust
+            # the dataclass's default `open` status.
+            self._finalize_ai_lead(h)
+            self.hypotheses.append(h)
+
+    def _finalize_ai_lead(self, h: Hypothesis) -> None:
+        """The only check that matters for an `ai-lead`: does the location it
+        cited actually exist on disk? If not, it hallucinated a file/line and
+        the lead is rejected outright, not just downgraded. If it does exist,
+        the lead reaches `open` — never `confirmed`, there is no rule that
+        proves an AI-proposed claim true."""
+        path, _, ln = h.target.rpartition(":")
+        if not (ln.isdigit() and validator.check_location(self._q, path, int(ln))):
+            h.status, h.rejected_reason = "rejected", "cited location not found on disk"
+            return
+        h.status = "open"
+        h.confidence = 0.2
+
     # -- evidence + validation -------------------------------
     def _gather_evidence(self, ctx):
         findings = {(_norm(f["file"]), f["line"]): f
@@ -258,6 +366,22 @@ class Investigation:
                 else:
                     h.status = "insufficient"
                     h.rejected_reason = f"only {oks}/{len(checks)} constituent findings re-verified"
+            elif h.kind == "business-flow":
+                # a lead, never confirmed/rejected — there is no deterministic
+                # ground truth for "is this business rule violated," only
+                # whether the flow shape it describes still exists on disk.
+                ep = next((e for e in self._call("get_endpoints")
+                           if f"{e['method']} {e['path']}" == h.target), None)
+                if not ep or not validator.check_location(self._q, ep["file"], ep["line"]):
+                    h.status, h.rejected_reason = "insufficient", "endpoint location not found"
+                    continue
+                h.status = "open"
+                h.confidence = 0.3
+            elif h.kind == "ai-lead":
+                # normally already finalised in _hypothesise_ai_lead (that
+                # step runs after this one); kept here too so _validate
+                # stays correct standalone if the call order ever changes.
+                self._finalize_ai_lead(h)
             else:  # flow-based
                 fid = next((e.split(":", 1)[1] for e in h.evidence
                             if e.startswith("flow:")), None)
@@ -287,12 +411,11 @@ class Investigation:
     def _persist(self, record: dict):
         st = Store(self.cache_dir / "repomap.db")
         rid = st.repo_id(str(self.repo))
-        import json
         st.conn.execute(
-            "INSERT OR REPLACE INTO investigations VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO investigations VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (record["id"], rid, record["objective"], json.dumps(record["plan"]),
              time.time() - record["duration_sec"], time.time(), record["duration_sec"],
-             record["budget"], record["llm"], record["summary"]))
+             record["budget"], record["llm"], record["summary"], record["token_usage"]))
         st.conn.execute("DELETE FROM hypotheses WHERE investigation_id=?", (record["id"],))
         for h in record["hypotheses"]:
             st.conn.execute("INSERT INTO hypotheses VALUES(?,?,?,?,?,?,?)",
@@ -300,13 +423,41 @@ class Investigation:
                              h["status"], h["confidence"], json.dumps(h["evidence"])))
         st.conn.execute("DELETE FROM agent_actions WHERE investigation_id=?", (record["id"],))
         for a in record["actions"]:
-            st.conn.execute("INSERT INTO agent_actions VALUES(?,?,?,?,?,?)",
-                            (record["id"], a["ord"], a["tool"], json.dumps(a["args"]),
-                             a["result_summary"], a["ts"]))
+            st.conn.execute(
+                "INSERT INTO agent_actions"
+                "(investigation_id,ord,tool,args_json,result_summary,ts,thought,observation_full) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (record["id"], a["ord"], a["tool"], json.dumps(a["args"]),
+                 a["result_summary"], a["ts"], a.get("thought"), a.get("observation_full")))
         st.close()
 
 
 # -- module helpers --------------------------------------------------
+
+_AI_LEAD_SYSTEM = (
+    "You are a security analyst reviewing evidence a deterministic static-analysis tool has "
+    "already gathered. Propose ADDITIONAL leads the deterministic rules might have missed — "
+    "each one MUST cite a real file:line taken from the evidence below; never invent one. "
+    "Reply with ONLY a JSON array, no prose, no markdown fences: "
+    '[{"statement": "...", "file": "...", "line": N, "kind": "short-label"}]. '
+    "If nothing additional stands out, reply with an empty array []. These are leads for "
+    "human review, not proven vulnerabilities — do not claim certainty.")
+
+_JSON_ARRAY = re.compile(r"\[.*\]", re.S)
+
+
+def _parse_json_array(text: str | None) -> list:
+    if not text:
+        return []
+    m = _JSON_ARRAY.search(text)
+    if not m:
+        return []
+    try:
+        arr = json.loads(m.group(0))
+    except ValueError:
+        return []
+    return arr if isinstance(arr, list) else []
+
 
 def _default_args(action: str, family: str) -> dict:
     if action == "find_source_sink_paths":

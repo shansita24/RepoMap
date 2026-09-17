@@ -44,8 +44,10 @@ def test_get_llm_default_and_off_switches_are_null():
 
 
 def test_get_llm_ollama():
+    # get_llm always wraps a real provider in BudgetedLLM (for usage
+    # accounting, even uncapped) — the underlying provider is `.inner`.
     llm = get_llm("ollama:llama3.1")
-    assert isinstance(llm, OllamaLLM) and llm.name == "ollama:llama3.1"
+    assert isinstance(llm.inner, OllamaLLM) and llm.name == "ollama:llama3.1"
 
 
 def test_get_llm_api_without_env_is_null(monkeypatch):
@@ -57,9 +59,9 @@ def test_get_llm_api_with_env(monkeypatch):
     monkeypatch.setenv("REPOMAP_LLM_BASE_URL", "https://api.groq.com/openai/v1")
     monkeypatch.setenv("REPOMAP_LLM_API_KEY", "sk-test")
     llm = get_llm("api:llama-3.3-70b-versatile")
-    assert isinstance(llm, OpenAICompatLLM)
-    assert llm.base_url == "https://api.groq.com/openai/v1"
-    assert llm.api_key == "sk-test"
+    assert isinstance(llm.inner, OpenAICompatLLM)
+    assert llm.inner.base_url == "https://api.groq.com/openai/v1"
+    assert llm.inner.api_key == "sk-test"
 
 
 def test_get_llm_unknown_provider_is_null():
@@ -159,4 +161,31 @@ def test_null_llm_never_touches_network(monkeypatch):
     n = NullLLM()
     assert n.rank("x", [{"a": 1}], 1) == [0]
     assert "Deterministic" in n.summarise("x", ["e"])
+    assert n.converse("system", "user") is None
     assert not called
+
+
+# -- converse() — the dynamic (ReAct) loop's free-form chat primitive ----
+
+def test_converse_returns_raw_text_on_success(monkeypatch):
+    _mock_urlopen(monkeypatch, payload={"message": {"content": '{"action": "stop"}'}})
+    llm = OllamaLLM("llama3.1")
+    assert llm.converse("sys", "user") == '{"action": "stop"}'
+
+
+def test_converse_returns_none_on_network_failure(monkeypatch):
+    _mock_urlopen(monkeypatch, raises=urllib.error.URLError("no network"))
+    llm = OllamaLLM("llama3.1")
+    assert llm.converse("sys", "user") is None
+
+
+def test_converse_returns_none_on_empty_response(monkeypatch):
+    _mock_urlopen(monkeypatch, payload={"message": {"content": "   "}})
+    llm = OllamaLLM("llama3.1")
+    assert llm.converse("sys", "user") is None
+
+
+def test_openai_compat_converse(monkeypatch):
+    _mock_urlopen(monkeypatch, payload={"choices": [{"message": {"content": "hi"}}]})
+    llm = OpenAICompatLLM("gpt-4o-mini", "https://api.example.com/v1", "sk-test")
+    assert llm.converse("sys", "user") == "hi"

@@ -69,7 +69,7 @@ def analyze_repo(
     all_paths = [p.as_posix() for p in rel_paths]
     keep = set(all_paths)
 
-    changed: set[str] | None = _changed_since(repo, since) if since else None
+    changed: set[str] | None = changed_since(repo, since) if since else None
 
     an_versions = analyzer_versions()
 
@@ -322,7 +322,10 @@ def _git(repo: Path, *args: str) -> str | None:
     return out.stdout.strip() or None if out.returncode == 0 else None
 
 
-def _changed_since(repo: Path, ref: str) -> set[str]:
+def changed_since(repo: Path, ref: str) -> set[str]:
+    """Files changed relative to ``ref``: the merge-base diff, uncommitted
+    working-tree changes (staged or not), and untracked files. Public — also
+    used by :mod:`repomap.ci` to scope PR-facing findings to the diff."""
     changed: set[str] = set()
     for args in (["diff", "--name-only", f"{ref}...HEAD"],
                  ["diff", "--name-only"],

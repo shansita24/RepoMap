@@ -164,7 +164,7 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
     if not reported:
         w("_No findings._")
     for f in reported:
-        _finding_block(w, f, sec)
+        finding_block(w, f, sec)
     supp = [f for f in sec.get("findings", []) if f["status"] == "suppressed"]
     if supp:
         w("### Suppressed (sanitiser detected on the flow)")
@@ -216,13 +216,19 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
-def _finding_block(w, f, sec):
+def finding_block(w, f, sec):
     w(f"### {_SEV_ICON.get(f['severity'],'')} [{f['severity'].upper()}] {f['title']} "
       f"— {f['rule_id']}")
     w("")
     engines = f.get("engines") or ["repomap"]
     w(f"- **Confidence:** {f['confidence']:.0%} ({f.get('band', '')}) · "
       f"**{f['cwe']}** · {f['owasp']}")
+    frameworks = " · ".join(x for x in (
+        f"NIST {f['nist']}" if f.get("nist") else None,
+        f"MITRE {f['mitre']}" if f.get("mitre") else None,
+    ) if x)
+    if frameworks:
+        w(f"- **Framework mapping:** {frameworks}")
     if engines != ["repomap"]:
         w(f"- **Engines:** {', '.join(engines)}"
           + (" (corroborated)" if len(engines) > 1 else ""))
@@ -250,6 +256,9 @@ def _finding_block(w, f, sec):
     if f.get("related_tests"):
         w(f"- related tests: {', '.join(f['related_tests'])}")
     w("")
+    if f.get("impact"):
+        w(f"**Impact:** {f['impact']}")
+        w("")
     w(f"**Remediation:** {f['remediation']}")
     w("")
     w("---")

@@ -15,7 +15,15 @@ terminal command:
     GET  /api/memory/status             semantic-memory index stats (or {available:false})
     GET  /api/recall?q=&kind=&k=        semantic search over the memory index
     POST /api/ask   {question, llm}     grounded Q&A (auto-runs security first if needed)
-    POST /api/investigate {objective, budget, llm}   run an agentic investigation
+    POST /api/investigate {objective, budget, llm, dynamic}   run an agentic investigation.
+                                         `dynamic: true` uses the ReAct tool-selection loop
+                                         (requires `llm`) instead of the fixed-plan default.
+    POST /api/audit {external, osv, scip, memory, embed, llm, jobs, max_file_kb,
+                      include_vendored}
+                                         "Full Audit": max-coverage security scan, then every
+                                         correlation-producing investigate family run against
+                                         the fresh results in turn — deterministic + everything
+                                         in one call.
     GET  /api/investigations            history (this repo, most recent first)
     GET  /api/investigation?id=         one stored investigation, replayed in full
     GET  /api/environment               which optional coverage tools are installed
@@ -160,11 +168,56 @@ class _State:
         return answer(self.cache_dir, self.repo, question, llm=llm)
 
     def investigate(self, objective: str, budget: int = 40,
-                    llm: str | None = None) -> dict[str, Any]:
-        from .agent.investigator import Investigation
+                    llm: str | None = None, dynamic: bool = False) -> dict[str, Any]:
         self._ensure_security()
+        if dynamic:
+            from .agent.react import ReActInvestigation
+            return ReActInvestigation(self.repo, self.cache_dir, objective,
+                                      llm=llm, budget=budget).run()
+        from .agent.investigator import Investigation
         return Investigation(self.repo, self.cache_dir, objective,
                              budget=budget, llm=llm).run()
+
+    #: one objective per correlation-producing planner family (`general-audit`
+    #: is skipped — it just wraps every flat finding as a hypothesis, which
+    #: the Findings tab already shows; Full Audit's value-add is the
+    #: *correlated* families).
+    _AUDIT_OBJECTIVES = [
+        "prompt injection attack chain",
+        "broken access control idor",
+        "injection vulnerabilities",
+        "hardcoded secrets",
+        "server side request forgery",
+    ]
+
+    def full_audit(self, *, external: str | None, external_timeout: int = 120,
+                   semgrep_config: str | None = None, osv: bool = False,
+                   scip: bool = False, memory: bool = False, embed_spec: str | None = None,
+                   llm: str | None = None, jobs: int = 1, max_file_kb: int = 1500,
+                   include_vendored: bool = False) -> dict[str, Any]:
+        """Deterministic max-coverage security scan, then every correlation-
+        producing `investigate` family run in turn against the fresh results —
+        "deterministic + everything" in one call. Families with no matching
+        findings return no hypotheses and are omitted from the result."""
+        from .agent.investigator import Investigation
+        model = self.run_scan(
+            True, jobs, max_file_kb, include_vendored,
+            external=external, external_timeout=external_timeout,
+            semgrep_config=semgrep_config, osv=osv, scip=scip, memory=memory,
+            embed_spec=embed_spec)
+        investigations = []
+        for objective in self._AUDIT_OBJECTIVES:
+            rec = Investigation(self.repo, self.cache_dir, objective,
+                                budget=40, llm=llm).run()
+            # only surface a family that actually produced a *confirmed*
+            # correlation — an "insufficient"/"rejected" hypothesis here is
+            # usually the same flat finding re-wrapped by an unrelated
+            # family's generic flow-hypothesis step (e.g. `ssrf`'s plan
+            # reusing `find_source_sink_paths` also picks up a plain sqli
+            # flow), not a real chain worth a "Full Audit" card.
+            if rec["counts"]["confirmed"] > 0:
+                investigations.append(rec)
+        return {"report": model, "investigations": investigations}
 
     def list_investigations(self) -> list[dict[str, Any]]:
         db = self.cache_dir / "repomap.db"
@@ -282,9 +335,29 @@ def _handler(state: _State):
                 try:
                     return self._json(state.investigate(
                         obj, budget=int(body.get("budget", 40)),
-                        llm=body.get("llm") or None))
+                        llm=body.get("llm") or None, dynamic=bool(body.get("dynamic"))))
                 except Exception as exc:
                     return self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+
+            if u.path == "/api/audit":
+                if state.busy:
+                    return self._json({"error": "a scan is already running"}, 409)
+                try:
+                    result = state.full_audit(
+                        external=(body.get("external") or None),
+                        external_timeout=int(body.get("external_timeout", 120)),
+                        semgrep_config=(body.get("semgrep_config") or None),
+                        osv=bool(body.get("osv")),
+                        scip=bool(body.get("scip")), memory=bool(body.get("memory")),
+                        embed_spec=(body.get("embed") or None),
+                        llm=body.get("llm") or None,
+                        jobs=int(body.get("jobs", 1)),
+                        max_file_kb=int(body.get("max_file_kb", 1500)),
+                        include_vendored=bool(body.get("include_vendored", False)))
+                except Exception as exc:
+                    return self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+                result["report"] = _report_view(result["report"])
+                return self._json(result)
 
             return self._json({"error": "not found"}, 404)
 

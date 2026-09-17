@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -63,6 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     repo_arg(s)
     s.add_argument("-o", "--output", type=Path, default=None)
     s.add_argument("--format", default="md,json")
+    s.add_argument("--since", metavar="GIT_REF",
+                   help="only re-parse files changed since this git ref (cache "
+                        "fast-path); the security graph is still built over the "
+                        "whole repo so cross-file taint paths aren't missed")
+    s.add_argument("--no-cache", action="store_true")
     s.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES",
                    help="also run local scanners and fold their findings in "
                         "(deduplicated, engine-attributed): bare flag = all of "
@@ -122,6 +128,9 @@ def main(argv: list[str] | None = None) -> int:
                           "'api:<model>' (any OpenAI-compatible API — needs env "
                           "REPOMAP_LLM_BASE_URL + REPOMAP_LLM_API_KEY). Omit for "
                           "fully deterministic (default).")
+    ask.add_argument("--token-budget", type=int, default=None, metavar="N",
+                     help="cap LLM token usage for this call; falls back to the "
+                          "deterministic templated answer once crossed")
     ask.add_argument("--json", action="store_true")
 
     rc = sub.add_parser("recall", help="semantic search over the memory index "
@@ -137,13 +146,43 @@ def main(argv: list[str] | None = None) -> int:
     repo_arg(inv)
     inv.add_argument("objective")
     inv.add_argument("--budget", type=int, default=40)
+    inv.add_argument("--token-budget", type=int, default=None, metavar="N",
+                     help="cap cumulative LLM token usage for this run; once "
+                          "crossed, remaining steps fall back to deterministic "
+                          "output instead of spending more. Distinct from "
+                          "--budget (a tool-call step count, not tokens). Usage "
+                          "is always reported (--json 'token_usage') even without a cap.")
     inv.add_argument("--llm", default=None, metavar="SPEC",
                      help="'ollama:<model>' (local) or 'api:<model>' (OpenAI-"
                           "compatible API, e.g. Groq/Together for an open-source "
                           "model). Omit for fully deterministic (default). Try "
                           "objective \"prompt injection attack chain\" to see the "
                           "correlated llm-excessive-agency + injection hypothesis.")
+    inv.add_argument("--dynamic", action="store_true",
+                     help="dynamic (ReAct) mode: the LLM freely chooses which tool to "
+                          "call next instead of following a fixed plan for the "
+                          "objective's family. Requires --llm — there is nothing to "
+                          "choose without one. A hypothesis is still never 'confirmed' "
+                          "on the LLM's say-so: every one is re-verified the same way "
+                          "as the fixed-plan path before being marked confirmed/open.")
     inv.add_argument("--json", action="store_true")
+
+    ci = sub.add_parser("ci", help="advisory PR security review, scoped to changed files "
+                                   "(GitHub Actions friendly)")
+    repo_arg(ci)
+    ci.add_argument("--base", required=True, metavar="GIT_REF",
+                    help="diff base, e.g. 'origin/main' or "
+                         "'origin/${{ github.base_ref }}' in a GitHub Actions PR job")
+    ci.add_argument("--fail-on", default=None, choices=["low", "medium", "high", "critical"],
+                    help="exit non-zero if a changed-file finding meets/exceeds this "
+                         "severity. Omit to stay advisory (exit 0) regardless of findings — "
+                         "the recommended default until the tool has proven itself on this repo.")
+    ci.add_argument("--step-summary", type=Path, default=None,
+                    help="write the Markdown summary here instead of $GITHUB_STEP_SUMMARY")
+    ci.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES")
+    ci.add_argument("--external-timeout", type=int, default=120, metavar="SEC")
+    ci.add_argument("--semgrep-config", default=None, metavar="PATH")
+    scan_knobs(ci)
 
     ir = sub.add_parser("investigation", help="show a stored investigation record")
     ir.add_argument("id")
@@ -199,6 +238,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_recall(args, repo, cache_dir)
     if args.cmd == "investigate":
         return _cmd_investigate(args, repo, cache_dir)
+    if args.cmd == "ci":
+        return _cmd_ci(args, repo, cache_dir)
     return _readonly(args, repo, cache_dir)
 
 
@@ -312,6 +353,71 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
             print(f"  memory: unavailable — {mm.get('reason', '')}", file=sys.stderr)
     for _f, path in targets:
         print(f"wrote {path}")
+    return 0
+
+
+_FAIL_SEV_ORDER = ["low", "medium", "high", "critical"]
+
+
+def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
+    if not repo.is_dir():
+        print(f"error: {repo} is not a directory", file=sys.stderr)
+        return 2
+    from .ci import filter_findings_to_changed, format_annotations, render_step_summary, \
+        write_step_summary
+
+    def progress(kind: str, path: str) -> None:
+        if not args.quiet:
+            print(f"  {'cache' if kind == 'cache' else 'parse'}  {path}", file=sys.stderr)
+
+    model = analyze_repo(
+        repo, cache_dir,
+        rebuild=args.rebuild,
+        since=args.base,
+        extra_ignores=tuple(args.ignore),
+        security=True,
+        external=args.external,
+        external_timeout=args.external_timeout,
+        semgrep_config=args.semgrep_config,
+        jobs=args.jobs,
+        max_file_kb=args.max_file_kb,
+        include_vendored=args.include_vendored,
+        progress=progress,
+    )
+
+    security_model = model["security"]
+    changed = set(model["analysis"].get("changed_files") or [])
+    changed_findings = filter_findings_to_changed(security_model, changed)
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    write_json(model, cache_dir / "ci.json")
+
+    summary_md = render_step_summary(security_model, changed_findings, args.base,
+                                     sorted(changed))
+    summary_path = args.step_summary or (Path(os.environ["GITHUB_STEP_SUMMARY"])
+                                         if os.environ.get("GITHUB_STEP_SUMMARY") else None)
+    if summary_path:
+        write_step_summary(summary_md, summary_path)
+
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for line in format_annotations(changed_findings):
+            print(line)
+
+    sv = " ".join(f"{k}:{v}" for k, v in security_model["summary"]["by_severity"].items()) \
+        or "none"
+    print(f"\n{repo.name}: {len(changed)} file(s) changed since {args.base} | "
+          f"{security_model['summary']['findings_reported']} finding(s) total ({sv}) | "
+          f"{len(changed_findings)} in changed files")
+    print(f"wrote {cache_dir / 'ci.json'}")
+
+    if args.fail_on:
+        threshold = _FAIL_SEV_ORDER.index(args.fail_on)
+        if any(f["severity"] in _FAIL_SEV_ORDER
+               and _FAIL_SEV_ORDER.index(f["severity"]) >= threshold
+               for f in changed_findings):
+            print(f"failing: a changed-file finding meets --fail-on {args.fail_on}",
+                  file=sys.stderr)
+            return 1
     return 0
 
 
@@ -452,11 +558,13 @@ def _cmd_trace(args, repo, cache_dir) -> int:
 def _cmd_ask(args, repo, cache_dir) -> int:
     _need_security(repo, cache_dir)
     from .ask import answer
-    res = answer(cache_dir, repo, args.question, llm=args.llm)
+    res = answer(cache_dir, repo, args.question, llm=args.llm, token_budget=args.token_budget)
     if args.json:
         print(json.dumps(res, indent=2))
         return 0
     print(res["answer"])
+    if res.get("token_usage"):
+        print(f"\n[{res['token_usage']} tokens]")
     if res.get("evidence"):
         print("\nevidence:")
         for e in res["evidence"]:
@@ -493,14 +601,28 @@ def _cmd_recall(args, repo, cache_dir) -> int:
 
 def _cmd_investigate(args, repo, cache_dir) -> int:
     _need_security(repo, cache_dir)
-    from .agent.investigator import Investigation
-    rec = Investigation(repo, cache_dir, args.objective,
-                        budget=args.budget, llm=args.llm).run()
+    if args.dynamic:
+        if not args.llm:
+            print("error: --dynamic requires --llm (e.g. 'ollama:<model>' or 'api:<model>') "
+                  "— there is nothing to choose without one", file=sys.stderr)
+            return 2
+        from .agent.react import ReActInvestigation
+        try:
+            rec = ReActInvestigation(repo, cache_dir, args.objective, llm=args.llm,
+                                     budget=args.budget, token_budget=args.token_budget).run()
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    else:
+        from .agent.investigator import Investigation
+        rec = Investigation(repo, cache_dir, args.objective, budget=args.budget,
+                            llm=args.llm, token_budget=args.token_budget).run()
     if args.json:
         print(json.dumps(rec, indent=2))
         return 0
     print(f"investigation {rec['id']}  ({rec['family']}, {rec['duration_sec']}s, "
-          f"{rec['counts']['hypotheses']} hypotheses, budget {rec['budget_used']}/{rec['budget']})")
+          f"{rec['counts']['hypotheses']} hypotheses, budget {rec['budget_used']}/{rec['budget']})"
+          + (f"  [{rec['token_usage']} tokens]" if rec['token_usage'] else ""))
     print(f"\n{rec['summary']}\n")
     for h in rec["hypotheses"]:
         icon = {"confirmed": "[+]", "rejected": "[-]",
@@ -520,7 +642,8 @@ def _cmd_investigation(args) -> int:
     if not r:
         print("not found")
         return 1
-    print(f"objective: {r['objective']}\nllm: {r['llm']}  duration: {r['duration_sec']}s")
+    print(f"objective: {r['objective']}\nllm: {r['llm']}  duration: {r['duration_sec']}s"
+          + (f"  tokens: {r['token_usage']}" if r['token_usage'] else ""))
     print(f"\nsummary: {r['summary']}\n")
     print("actions:")
     for a in st.conn.execute(

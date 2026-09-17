@@ -1,0 +1,129 @@
+# CI integration (`repomap ci`)
+
+`repomap ci` is an advisory, PR-scoped security review meant to run inside
+GitHub Actions on every pull request. It runs the same deterministic taint +
+rule engine as `repomap security`, but:
+
+- only re-parses files changed since the diff base (cache fast-path — see
+  `--since` on `repomap security`, which `repomap ci` uses internally),
+- filters the findings it surfaces down to files the PR actually touched
+  (the repo's pre-existing backlog doesn't show up as PR noise),
+- emits GitHub workflow annotations (inline `::warning`/`::error` on the
+  diff) and a Markdown job summary, and
+- **exits 0 by default regardless of findings** — advisory, not blocking,
+  until you opt in with `--fail-on <severity>`.
+
+That last point matches this project's brief directly: an agentic reviewer
+should earn the right to block merges only after it's shown low false
+positives, acceptable latency, and engineer trust on the repo it's watching —
+not assume that trust on day one.
+
+## No network call of its own
+
+RepoMap's only network call anywhere is the opt-in dependency lookup
+(`security --osv`, off by default). `repomap ci` makes **no** network call —
+it writes an artifact (`ci.json`), a step summary, and console annotations,
+and stops there. Posting an actual PR comment needs a `GITHUB_TOKEN`, which
+`repomap` itself never holds; that step belongs to the workflow YAML, which
+already has one. This keeps the trust boundary the same as every other
+RepoMap feature: the tool never sends your code or findings anywhere unless
+you explicitly wire that up yourself.
+
+## Minimal workflow
+
+```yaml
+# .github/workflows/security.yml
+name: RepoMap security review
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repomap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # repomap ci needs the diff base's history
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install repomap   # or: pip install -e . if vendoring RepoMap
+
+      - name: repomap ci
+        run: >
+          repomap ci . --base origin/${{ github.base_ref }}
+          --external semgrep,bandit
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repomap-ci-report
+          path: .repomap/ci.json
+```
+
+`$GITHUB_STEP_SUMMARY` and `$GITHUB_ACTIONS` are set automatically by
+Actions — `repomap ci` detects both with no extra flags. Locally, pass
+`--step-summary <path>` to get the same Markdown without the environment
+variable.
+
+## Optional: posting a PR comment
+
+`ci.json` (`model["security"]["findings"]`, plus `model["analysis"]
+["changed_files"]`) has everything needed to post a single PR comment instead
+of relying on annotations alone. A `github-script` step, reading the artifact
+this same job just wrote, keeps the token in the workflow's hands:
+
+```yaml
+      - uses: actions/github-script@v7
+        if: always()
+        with:
+          script: |
+            const fs = require('fs');
+            const model = JSON.parse(fs.readFileSync('.repomap/ci.json', 'utf8'));
+            const changed = new Set(model.analysis.changed_files || []);
+            const findings = (model.security.findings || [])
+              .filter(f => changed.has(f.file));
+            if (findings.length === 0) return;
+            const body = `**RepoMap: ${findings.length} finding(s) in this PR's changed files.** ` +
+              `See the job summary for detail.`;
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo, issue_number: context.issue.number });
+            const mine = comments.find(c => c.user.type === 'Bot' && c.body.startsWith('**RepoMap:'));
+            if (mine) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
+```
+
+This is deliberately not built into `repomap ci` itself — see "No network
+call of its own" above.
+
+## `--fail-on`: moving from advisory to blocking
+
+Once the team trusts the signal on a given repo:
+
+```bash
+repomap ci . --base origin/main --fail-on high
+```
+
+Exits 1 if any changed-file finding is `high` or `critical`. Recommended
+progression: run advisory-only for a few weeks, review what fires against
+what a reviewer would actually flag, then turn on `--fail-on` at the severity
+where the false-positive rate is low enough not to block real work — per the
+project brief's own maturity model (`README.md` doesn't repeat it; see the
+brief's "Bronze/Silver/Gold Age" table if you have it).
+
+## Ad-hoc reviews outside CI
+
+`repomap ci` is for the automated, every-PR path — and is deliberately
+deterministic only (no LLM), matching the "70% deterministic, AI for the
+harder 30%" cost split: the automated path stays cheap, and
+`repomap investigate <repo> "<objective>" --llm ...` is where you reach for
+an LLM, ad hoc, against a specific repo/service/attack-surface, when the
+deterministic pass alone isn't enough. See `docs/agent-architecture.md`.

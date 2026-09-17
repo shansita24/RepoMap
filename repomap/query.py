@@ -212,7 +212,8 @@ class Query:
     def get_findings(self, severity: str | None = None, rule: str | None = None,
                      min_confidence: float = 0.0, include_suppressed: bool = False) -> list[dict]:
         q = ("SELECT id,rule_id,title,severity,confidence,cwe,owasp,file,line,"
-             "message,endpoint,source,sink,flow_id,validation,status,category,engines "
+             "message,endpoint,source,sink,flow_id,impact,nist,mitre,validation,status,"
+             "category,engines "
              "FROM findings WHERE repo_id=? AND confidence>=?")
         p: list = [self.rid, min_confidence]
         if severity:

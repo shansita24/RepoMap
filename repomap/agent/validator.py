@@ -56,6 +56,19 @@ def check_reaches_resource(q: Query, handler: str) -> tuple[bool, str]:
     return False, "no resource lookup found in or below this handler"
 
 
+def check_reaches_external(q: Query, handler: str) -> tuple[bool, str]:
+    for x in q.get_external_services():
+        if x.get("symbol") == handler:
+            return True, f"external service call at {x['file']}:{x['line']}"
+    for c in q.get_callees(handler):
+        if c.get("callee_symbol"):
+            for x in q.get_external_services():
+                if x.get("symbol") == c["callee_symbol"]:
+                    return True, (f"reaches external service via {c['callee_symbol']} "
+                                  f"({x['file']}:{x['line']})")
+    return False, "no outbound external-service call found in or below this handler"
+
+
 def check_finding_exists(q: Query, finding_id: str) -> tuple[bool, str]:
     d = q.explain_finding(finding_id)
     if not d:
