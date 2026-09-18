@@ -163,6 +163,34 @@ backed, but evidence-backed is not the same as proven.
   here is a *lead* pointing at where a human (or an LLM in dynamic mode)
   should look for a race condition, replay, or step-skipping bug, not a
   detector for one.
+- The three sharper checks (ownership-check, mutation-without-idempotency-
+  guard, recovery-without-verification-guard — `docs/agent-architecture.md`)
+  are **text-pattern matches against a single handler's own source, nothing
+  more**:
+  - No cross-endpoint sequencing is verified. Whether a password-reset step
+    can actually only run after an email-verification step completed is
+    never checked — only whether the reset handler's *own* body contains a
+    verification-shaped term. A verified-looking handler that is reachable
+    without the earlier step (a routing misconfiguration, a missing state
+    check elsewhere) is invisible to this check.
+  - No proof a matched "guard" term is load-bearing. A guard keyword sitting
+    in a comment, a dead branch, or an unrelated `if` still counts as
+    "present" — the same class of imprecision as every other regex-based
+    scanner in this codebase (`secrets.py`, `schema.py`), applied here to
+    business-logic hints instead of literal secrets.
+  - `AuthPoint(kind="ownership-check")` only recognises a call whose own
+    name looks ownership-shaped (`is_owner`, `ensure_owner`, ...); an
+    ownership check expressed as inline comparison code
+    (`if resource.owner_id != current_user.id:`) or as a keyword argument to
+    an ORM call (`.filter(owner=request.user)`) is invisible to it —
+    `callee_expr` is the call's target only, never its arguments, so a
+    check that never appears as a *named call* isn't seen.
+  - The keyword lists (mutation terms, idempotency terms, recovery-path
+    shapes, verification terms) are deliberately short, English- and
+    common-naming-convention-biased, and tuned for a small number of
+    high-signal leads over recall — a differently-named codebase can go
+    entirely unflagged by these three checks even when the underlying
+    pattern is present.
 
 ## CI mode (`repomap ci`, `docs/ci-integration.md`)
 

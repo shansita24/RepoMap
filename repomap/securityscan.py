@@ -30,9 +30,18 @@ _AUTH_DECORATORS = re.compile(
     r"PreAuthorize|Secured|RolesAllowed|Authorize|jwt_required|"
     r"IsAuthenticated|has_permission|require_role|auth\.required", re.I)
 _AUTHZ_CALLS = re.compile(
-    r"\b(check_permission|has_perm|has_role|can_access|authorize|is_owner|"
-    r"ensure_owner|current_user|request\.user|get_current_user|verify_owner|"
+    r"\b(check_permission|has_perm|has_role|can_access|authorize|"
+    r"current_user|request\.user|get_current_user|"
     r"abort\(403|PermissionDenied|AccessDenied|hasAuthority|hasRole)\b", re.I)
+# A more specific signal than _AUTHZ_CALLS: a call whose OWN name says it
+# checks the resource against the caller's identity, not just that *some*
+# authz-shaped name is present. `callee_expr` is the call target only (no
+# arguments — see the SINKS comment in catalog.py), so a co-occurrence check
+# against e.g. `.filter(owner=request.user)` would never see the keyword
+# argument text; matching the helper's own name is what's actually visible.
+_OWNERSHIP_CALLS = re.compile(
+    r"\b(is_owner|ensure_owner|verify_owner|assert_owner|check_owner(?:ship)?|"
+    r"owns|belongs_to|owner_of)\b", re.I)
 _AUTHN_CALLS = re.compile(
     r"\b(authenticate|login|sign_in|verify_password|check_password|jwt\.decode|"
     r"jwt\.verify|verify_token|decode_token|session\[|passport\.|OAuth)\b", re.I)
@@ -107,7 +116,12 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         enc = c.caller
         ep = ep_by_handler.get(enc or "") if enc else None
         ep_key = f"{ep.method} {ep.path}" if ep else None
-        if _AUTHZ_CALLS.search(expr):
+        if _OWNERSHIP_CALLS.search(expr):
+            auth_points.append(AuthPoint(
+                kind="ownership-check", mechanism="call", file=c.file, line=c.line,
+                language=c.language, symbol=enc, endpoint=ep_key,
+                evidence=expr[:100]).finalize())
+        elif _AUTHZ_CALLS.search(expr):
             auth_points.append(AuthPoint(
                 kind="authorization", mechanism="call", file=c.file, line=c.line,
                 language=c.language, symbol=enc, endpoint=ep_key,

@@ -6,6 +6,8 @@ A hypothesis that fails a structural check is marked ``rejected`` or
 """
 from __future__ import annotations
 
+import re
+
 from ..query import Query
 
 
@@ -37,6 +39,35 @@ def check_no_authz(q: Query, endpoint_key: str, handler: str) -> tuple[bool, str
                 or (handler and a.get("symbol") and handler.endswith(a["symbol"].split(".")[-1])):
             return False, f"authorization check present at {a['file']}:{a['line']}"
     return True, "no authorization / ownership check associated with this handler"
+
+
+def check_ownership_verified(q: Query, handler: str) -> tuple[bool, str]:
+    for a in q.get_authorization_points():
+        if a.get("kind") != "ownership-check":
+            continue
+        if a.get("symbol") == handler \
+                or (handler and a.get("symbol") and handler.endswith(a["symbol"].split(".")[-1])):
+            return True, f"ownership check present at {a['file']}:{a['line']}"
+    return False, "no ownership-check (resource id vs. caller identity) found for this handler"
+
+
+def check_guard_nearby(q: Query, file: str, line: int, end_line: int,
+                        guard_pattern: re.Pattern) -> tuple[bool, str]:
+    """Does a guard-shaped term appear anywhere in this handler's own source?
+
+    A heuristic text-pattern check, same trust tier as the secret/schema
+    scanners: a guard keyword in a comment or an unrelated branch still
+    counts as "present" here. It answers "is there a plausible guard
+    nearby," not "is the guard actually load-bearing."
+    """
+    span = max(1, end_line - line)
+    snip = q.snippet(file, line, context=span)
+    if "error" in snip or not snip.get("lines"):
+        return False, "handler source not found on disk"
+    body = "\n".join(l["text"] for l in snip["lines"] if l["n"] >= line)
+    if guard_pattern.search(body):
+        return True, "guard-shaped term found in handler body"
+    return False, "no guard-shaped term found in handler body"
 
 
 def check_reaches_resource(q: Query, handler: str) -> tuple[bool, str]:

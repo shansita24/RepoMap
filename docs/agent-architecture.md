@@ -74,9 +74,39 @@ flow-shaped statement per state-changing/external-effect endpoint. There is
 no deterministic ground truth for "is this business rule correct" — RepoMap
 has no model of what your rules *should* be — so `_validate` caps this
 family's hypotheses at `open` (a lead worth a human look), never
-`confirmed`/`rejected`. It names the flow and the concrete gap to check
-(missing authorization, or — when authorization *is* present — state-
-transition ordering, idempotency/replay), and stops there.
+`confirmed`/`rejected`. It names the flow and the concrete gap to check, and
+stops there.
+
+When authorization is entirely absent, that's the gap (unchanged from
+before). When *some* authorization already exists — so `missing-authorization`
+doesn't fire — three sharper, additive checks run (`_business_logic_guard_gaps`)
+instead of a single generic "review ordering/idempotency" line:
+
+- **Ownership-check** (`AuthPoint(kind="ownership-check")`, `securityscan.py`'s
+  `_OWNERSHIP_CALLS`): an endpoint with an id-shaped path parameter that
+  reaches a resource, has *some* authorization, but no call matching an
+  ownership-check-shaped name (`is_owner`, `ensure_owner`, `verify_owner`,
+  `check_ownership`, `owns`, `belongs_to`) — the IDOR-via-parameter-
+  substitution shape. `AuthPoint.kind` already declared `"ownership-check"`
+  as a valid value; nothing previously produced one.
+- **Mutation without an idempotency guard**: the handler's own source
+  matches a narrow sensitive-value term list (`price`, `discount`, `coupon`,
+  `balance`, `quantity`, `credit`, `refund`, `redeem`, ...) with no
+  idempotency-shaped term nearby (`already_applied`, `is_used`,
+  `select_for_update`, `atomic`, `lock`, ...) — the coupon/discount
+  double-apply shape.
+- **Account-recovery endpoint without a verification-state guard**: the
+  endpoint's own path/handler name looks like a recovery step (`reset-
+  password`, `verify-email`, `recover-account`, ...) with no verification-
+  state term nearby in the handler body (`verified`, `confirmed`, `otp`,
+  `mfa`, ...) — the skipped-workflow-step shape (e.g. resetting a password
+  without re-checking the email was verified first).
+
+All three are **text-pattern checks against the handler's own source**
+(`validator.check_guard_nearby`, sized to the handler's real span via
+`Symbol.end_line`) — the same trust tier as the secret/schema scanners. None
+of them prove a cross-endpoint ordering constraint; see
+`docs/limitations.md` for what's deliberately out of reach.
 
 ### AI-proposed leads (`kind="ai-lead"`) — the one place the LLM originates a claim
 

@@ -35,6 +35,22 @@ from .hypotheses import Hypothesis
 from .llm import LLM, NullLLM, get_llm
 from .tools import dispatch
 
+# -- business-logic guard-pattern heuristics ---------------------------
+# Deliberately narrow, specific keyword lists — the goal is a small number
+# of high-signal leads, not maximum recall. See docs/limitations.md.
+_ID_PARAM_IN_PATH = re.compile(r"[:{<](?:[a-zA-Z_]*_)?(?:id|pk)\b", re.I)
+_MUTATION_TERMS = re.compile(
+    r"\b(price|amount|balance|discount|coupon|quantity|credit|refund|redeem)\b", re.I)
+_IDEMPOTENCY_GUARD = re.compile(
+    r"already_(applied|used|redeemed)|is_used|is_redeemed|processing|idempotenc|"
+    r"select_for_update|\batomic\b|\block\b|redeemed_at|used_at", re.I)
+_RECOVERY_SHAPE = re.compile(
+    r"reset.?password|change.?password|verify.?email|confirm.?email|"
+    r"recover.?account|change.?email", re.I)
+_VERIFICATION_GUARD = re.compile(
+    r"verified|confirmed|\botp\b|\bmfa\b|two.?factor|email_confirmed|"
+    r"is_verified|token.{0,20}valid", re.I)
+
 
 class Investigation:
     def __init__(self, repo: Path, cache_dir: Path, objective: str,
@@ -221,7 +237,17 @@ class Investigation:
         ground truth for "is this business logic correct" — RepoMap has no
         model of what your rules should be — so `_validate` caps these at
         `open`, never `confirmed`/`rejected`: they name the flow shape and
-        the concrete gap a reviewer should check, nothing stronger."""
+        the concrete gap a reviewer should check, nothing stronger.
+
+        Beyond the "no authz at all" case, three sharper heuristics run when
+        *some* authorization is already present (so `missing-authorization`
+        doesn't fire): a resource-id path parameter with no ownership-check
+        specifically (IDOR via parameter substitution), a sensitive-value
+        mutation with no idempotency-shaped guard nearby (replay/double-
+        apply), and a password/email-recovery-shaped endpoint with no
+        verification-state guard nearby (a skipped workflow-step check).
+        Each is a text-pattern lead, not a proof — see docs/limitations.md.
+        """
         for e in ctx.get("get_endpoints") or self._call("get_endpoints"):
             handler = e["handler"]
             key = f"{e['method']} {e['path']}"
@@ -230,9 +256,14 @@ class Investigation:
             reaches_ext, ext_why = validator.check_reaches_external(self._q, handler)
             if not (reaches_db or reaches_ext):
                 continue    # no state-changing/external effect -> nothing to flag here
-            gaps = ["no authorization/ownership check detected before this effect"] if no_authz \
-                else ["state-transition ordering, idempotency/replay, and whether this effect "
-                     "can be triggered out of the intended sequence"]
+
+            if no_authz:
+                gaps = ["no authorization/ownership check detected before this effect"]
+            else:
+                gaps = self._business_logic_guard_gaps(e, handler, key, reaches_db)
+                if not gaps:
+                    gaps = ["state-transition ordering, idempotency/replay, and whether "
+                            "this effect can be triggered out of the intended sequence"]
             statement = (f"{key} -> {handler}"
                         + (f" -> {db_why}" if reaches_db else "")
                         + (f" -> {ext_why}" if reaches_ext else "")
@@ -245,6 +276,48 @@ class Investigation:
             self.hypotheses.append(Hypothesis(
                 statement=statement, target=key, kind="business-flow",
                 evidence=evidence).finalize())
+
+    def _business_logic_guard_gaps(self, e, handler, key, reaches_db) -> list[str]:
+        """The three sharper checks, only reachable when some authorization
+        already exists (see `_hypothesise_business_logic`). Trigger and guard
+        are both text-pattern matches against the handler's own source (a
+        `DbOperation`'s `evidence` is just its call expression, e.g.
+        `cur.execute` — never the query text — so a sensitive-value mutation
+        can't be recognised from that field; the handler body is the only
+        place a term like "discount" or "coupon" is actually visible)."""
+        gaps = []
+        if reaches_db and _ID_PARAM_IN_PATH.search(e["path"]):
+            owned, _ = validator.check_ownership_verified(self._q, handler)
+            if not owned:
+                gaps.append(
+                    "authorization present, but no evidence the resource id is checked "
+                    "against the caller's own identity — possible IDOR via parameter "
+                    "substitution")
+
+        sym = self._q.get_symbol(handler)
+        if not sym or not sym.get("end_line"):
+            return gaps
+
+        if reaches_db:
+            mutates, _ = validator.check_guard_nearby(
+                self._q, sym["file"], sym["line"], sym["end_line"], _MUTATION_TERMS)
+            if mutates:
+                guarded, _ = validator.check_guard_nearby(
+                    self._q, sym["file"], sym["line"], sym["end_line"], _IDEMPOTENCY_GUARD)
+                if not guarded:
+                    gaps.append(
+                        "mutates a sensitive value (price/discount/coupon-shaped) with no "
+                        "visible replay/idempotency guard nearby")
+
+        if _RECOVERY_SHAPE.search(key):
+            guarded, _ = validator.check_guard_nearby(
+                self._q, sym["file"], sym["line"], sym["end_line"], _VERIFICATION_GUARD)
+            if not guarded:
+                gaps.append(
+                    "account-recovery-shaped endpoint with no visible verification-state "
+                    "check — review whether an earlier step's precondition is actually "
+                    "re-checked here")
+        return gaps
 
     def _hypothesise_ai_lead(self, ctx):
         """Ask the configured LLM to propose leads the deterministic rules
