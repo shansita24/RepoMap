@@ -17,6 +17,11 @@ class Hypothesis:
     evidence: list[str] = field(default_factory=list)
     rejected_reason: str | None = None
     finding_id: str | None = None
+    #: narrative only — what the investigator (LLM or otherwise) believes
+    #: is still unknown about this lead. Never read by validator.py and
+    #: never affects status; purely lets an investigation state track its
+    #: own open questions instead of only in free-text reasoning.
+    missing_evidence: list[str] = field(default_factory=list)
     id: str = ""
 
     def finalize(self) -> "Hypothesis":
@@ -28,5 +33,5 @@ class Hypothesis:
             "id": self.id, "statement": self.statement, "target": self.target,
             "kind": self.kind, "status": self.status, "confidence": self.confidence,
             "evidence": self.evidence, "rejected_reason": self.rejected_reason,
-            "finding_id": self.finding_id,
+            "finding_id": self.finding_id, "missing_evidence": self.missing_evidence,
         }

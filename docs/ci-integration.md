@@ -20,10 +20,14 @@ not assume that trust on day one.
 
 ## No network call of its own
 
-RepoMap's only network call anywhere is the opt-in dependency lookup
-(`security --osv`, off by default). `repomap ci` makes **no** network call —
-it writes an artifact (`ci.json`), a step summary, and console annotations,
-and stops there. Posting an actual PR comment needs a `GITHUB_TOKEN`, which
+`repomap ci` itself makes no network call beyond what you asked for by how
+you invoke it: the opt-in dependency lookup (`--osv`, off by default), and
+cloning/fetching `path` if you passed a git URL there instead of the local
+checkout checked out by the CI runner (`docs/git-sources.md`) — in a
+GitHub Actions job you'll normally already be on a checked-out local path,
+so neither applies. Beyond that, `repomap ci` writes an artifact
+(`ci.json`), a step summary, and console annotations, and stops there.
+Posting an actual PR comment needs a `GITHUB_TOKEN`, which
 `repomap` itself never holds; that step belongs to the workflow YAML, which
 already has one. This keeps the trust boundary the same as every other
 RepoMap feature: the tool never sends your code or findings anywhere unless

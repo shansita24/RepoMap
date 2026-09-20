@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import analyze_repo
+from .gitsource import GitSourceError, resolve as resolve_repo_source
 from .report_json import write_json
 from .report_md import write_markdown
 from .report_security import write_security_markdown
@@ -28,7 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def repo_arg(sp):
-        sp.add_argument("path", type=Path)
+        sp.add_argument("path", help="a local directory, or a git remote URL "
+                        "(https://, git://, ssh://, or user@host:path) to clone/update "
+                        "automatically — see docs/git-sources.md")
         sp.add_argument("--cache-dir", type=Path, default=None)
 
     def scan_knobs(sp):
@@ -82,9 +85,9 @@ def main(argv: list[str] | None = None) -> int:
                         "offline pack (never a registry ref — kept local by design)")
     s.add_argument("--osv", action="store_true",
                    help="look up declared dependencies against osv.dev for known "
-                        "CVE/GHSA/PYSEC advisories. THE ONLY NETWORK CALL IN REPOMAP: "
-                        "sends {ecosystem, name, version} per dependency, nothing else "
-                        "(no source, no file contents, no findings). Off by default.")
+                        "CVE/GHSA/PYSEC advisories. Sends {ecosystem, name, version} "
+                        "per dependency, nothing else (no source, no file contents, "
+                        "no findings). Off by default.")
     scan_knobs(s)
 
     pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
@@ -187,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     ir = sub.add_parser("investigation", help="show a stored investigation record")
     ir.add_argument("id")
     ir.add_argument("--cache-dir", type=Path, default=None)
-    ir.add_argument("--repo", type=Path, default=Path("."))
+    ir.add_argument("--repo", default=".", help="local directory or git remote URL, "
+                    "same as the main `path` argument")
 
     for name, helptext in (("status", "cache / last-run info"),
                            ("languages", "language + analyzer coverage"),
@@ -205,7 +209,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "investigation":
         return _cmd_investigation(args)
 
-    repo = args.path.resolve()
+    try:
+        repo = resolve_repo_source(args.path)
+    except GitSourceError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     cache_dir = (args.cache_dir or (repo / ".repomap")).resolve()
 
     if args.cmd == "clean":
@@ -636,7 +644,12 @@ def _cmd_investigate(args, repo, cache_dir) -> int:
 
 
 def _cmd_investigation(args) -> int:
-    cache_dir = (args.cache_dir or (args.repo.resolve() / ".repomap")).resolve()
+    try:
+        repo = resolve_repo_source(args.repo)
+    except GitSourceError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    cache_dir = (args.cache_dir or (repo / ".repomap")).resolve()
     st = Store(cache_dir / "repomap.db")
     r = st.conn.execute("SELECT * FROM investigations WHERE id=?", (args.id,)).fetchone()
     if not r:

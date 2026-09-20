@@ -209,6 +209,51 @@ Thought (LLM) -> one of three actions:
      regardless of the requested --budget ...
 ```
 
+### Investigation state: memory, updates, and where to start
+
+Three additions make the loop behave like it remembers the investigation
+instead of only accumulating a transcript:
+
+- **Dedup memory.** `ReActInvestigation._investigated` is a set of exact
+  `tool:canonicalized-arguments` keys, populated after every real tool
+  dispatch. Calling the same tool with the same arguments again is
+  short-circuited with an "already checked this" Observation instead of
+  silently re-executed — still consumes a budget step (a model that loops
+  anyway just burns its ceiling, the existing safety net), but doesn't waste
+  a real query. **Exact match only** — a semantically identical call with
+  differently-ordered or reworded arguments isn't recognised as a repeat.
+- **Hypothesis updates.** `hypothesize` accepts an optional `update_id`
+  citing a hypothesis id the loop already returned. When present,
+  `_merge_hypothesis` folds the new `finding_ids`/`locations` into the
+  *existing* `Hypothesis` (old evidence kept, stale validation-check lines
+  dropped, statement/`missing_evidence` replaced) and re-runs the same
+  `_validate_one` every hypothesis goes through — "H1, now with the
+  evidence that answers its missing_evidence" instead of a second,
+  overlapping hypothesis for the same lead. An unrecognised `update_id`
+  (stale, hallucinated) falls back to recording a new hypothesis rather
+  than silently dropping the lead.
+- **`missing_evidence`.** A hypothesis can carry a `missing_evidence: list[str]`
+  field — the investigator's own note on what it still doesn't know.
+  Purely narrative: `validator.py` never reads it and it never affects
+  status, it just gives the loop (and a human reading the record) an
+  explicit "what would confirm or rule this out" instead of only free-text
+  `thought` reasoning.
+
+**Where to start.** `get_investigation_priorities` (`agent/priority.py`,
+`agent/tools.py`) is a read-only tool like any other — it re-runs signals
+already trusted elsewhere (`validator.ID_PARAM_IN_PATH`,
+`check_reaches_resource`/`check_reaches_external`, `check_no_authz`,
+`check_ownership_verified`, and whether the file already has a
+deterministic finding) and returns endpoints ranked by how many of them
+fired, each with a `signals` list explaining why. It is explicitly an
+**investigation-order hint, never a vulnerability score** — a low score
+means fewer of these signals fired, not "safe," and it can never mark
+anything confirmed or rejected. The system prompt suggests calling it
+first for an open-ended objective, but nothing enforces that the model
+does — dynamic mode's whole design trades guaranteed coverage for the
+model's own judgment, and this is one more input to that judgment, not a
+constraint on it.
+
 A hypothesis's own validation logic is identical regardless of which of the
 two paths produced it (`_build_hypothesis` + `_validate_one`, both called
 immediately at creation — there's no separate end-of-run validation pass

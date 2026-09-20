@@ -38,7 +38,7 @@ from .tools import dispatch
 # -- business-logic guard-pattern heuristics ---------------------------
 # Deliberately narrow, specific keyword lists — the goal is a small number
 # of high-signal leads, not maximum recall. See docs/limitations.md.
-_ID_PARAM_IN_PATH = re.compile(r"[:{<](?:[a-zA-Z_]*_)?(?:id|pk)\b", re.I)
+_ID_PARAM_IN_PATH = validator.ID_PARAM_IN_PATH
 _MUTATION_TERMS = re.compile(
     r"\b(price|amount|balance|discount|coupon|quantity|credit|refund|redeem)\b", re.I)
 _IDEMPOTENCY_GUARD = re.compile(

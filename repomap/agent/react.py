@@ -33,6 +33,11 @@ What stays exactly as strict as the fixed-plan path, despite that dynamism:
     ``confirmed``: there is no ground-truth check for "is this business
     rule violated." One with neither is rejected outright as an unanchored
     claim.
+  * The loop remembers what it already checked (`_investigated`, an exact
+    tool+arguments match) so a repeated call is short-circuited instead of
+    silently re-run, and `hypothesize` can update an existing hypothesis
+    (`update_id`) instead of only ever creating a new one — investigation
+    state that survives across turns, not just a growing transcript.
   * With no real LLM configured (`NullLLM`), there is nothing to choose —
     this mode refuses to run (raises :class:`ValueError`) rather than
     silently falling back to a different algorithm, unlike every other
@@ -69,11 +74,24 @@ write, execute code, or reach the network — only call these tools:
 
 Objective: {objective}
 
+Before your first tool call on an open-ended objective (one that doesn't already name a specific
+endpoint or file), consider calling get_investigation_priorities first — it ranks endpoints by
+how many suspicious signals they carry (id-shaped parameter, reaches a resource, missing authz,
+an existing finding in the file). It's a starting-point hint, not a verdict — a low-scoring
+endpoint can still be worth checking, a high-scoring one can still turn out fine.
+
+Each turn, before you act: identify your strongest open hypothesis, if you have one, and its
+single biggest unanswered question — then pick the tool that answers exactly that question.
+"What's the one thing I don't know that would confirm or rule this out?" is a better question
+than "what tool haven't I called yet."
+
 Each turn, reply with EXACTLY one JSON object and nothing else (no prose, no markdown fences).
 Three kinds of turn:
 
 1. Call a tool to gather evidence:
      {{"thought": "<your reasoning>", "action": "<tool name>", "arguments": {{...}}}}
+   Calling the exact same tool with the exact same arguments twice does nothing new — you'll be
+   told you already checked it. Change the arguments, call a different tool, or move on instead.
 
 2. Record a hypothesis as soon as you think you have one — don't wait until the end. You'll be
    told its outcome immediately (confirmed / open / insufficient / rejected), so you can decide
@@ -82,10 +100,17 @@ Three kinds of turn:
        "statement": "<concrete claim>", "target": "<file:line or a natural key>",
        "kind": "<short label, e.g. sqli / business-flow / missing-authorization>",
        "finding_ids": ["<id from a get_findings/explain_finding result, if any>"],
-       "locations": [{{"file": "...", "line": ...}}]}}
+       "locations": [{{"file": "...", "line": ...}}],
+       "missing_evidence": ["<what you still don't know about this lead, if anything>"]}}
    You may do this more than once per investigation — once per lead worth recording. A weak
    outcome doesn't end the investigation: gather more evidence for that lead and hypothesize
    again, or move on to the next one.
+
+   If a hypothesis came back "insufficient" or "open" and you then gather the evidence that
+   answers its missing_evidence, don't record a brand new one — update the original by adding
+   "update_id": "<the id you were told earlier>" to the hypothesize call. Same fields as above;
+   whatever finding_ids/locations you add this time are folded into the existing hypothesis and
+   it's re-validated, so you end up with one refined lead instead of two overlapping ones.
 
 3. Stop once the objective is covered:
      {{"thought": "<your reasoning>", "action": "stop", "hypotheses": [ <only if you have any
@@ -98,6 +123,10 @@ Rules:
   - Prefer finding_ids when a matching deterministic finding exists; use locations only for a
     lead that has no matching rule (e.g. a business-logic concern) — such leads are reported as
     "worth reviewing", never as a confirmed vulnerability.
+  - If get_findings surfaces more than one finding in the same file or handler, consider whether
+    they interact (e.g. one feeds the other) and use another tool call to check the actual link
+    before hypothesizing a chain — finding two things in the same place is a reason to look
+    closer, never proof by itself that they connect.
   - Stop as soon as the objective is covered; do not call tools you don't need.
 
 Example strategy for an IDOR-shaped objective — adapt this, don't follow it blindly, the actual
@@ -130,6 +159,10 @@ class ReActInvestigation:
         self.transcript: list[dict] = []
         self.hypotheses: list[Hypothesis] = []
         self._q: Query | None = None
+        #: canonical `tool:args` keys already dispatched this run — lets the
+        #: loop recognise "I already checked this" instead of re-executing
+        #: an identical call. Exact match only (see docs/limitations.md).
+        self._investigated: set[str] = set()
 
     def run(self) -> dict:
         start = time.time()
@@ -231,12 +264,19 @@ class ReActInvestigation:
         if name not in TOOLS:
             obs: Any = f"error: unknown tool '{name}' — available: {', '.join(sorted(TOOLS))}"
         else:
-            try:
-                obs = dispatch(self._q, name, **args)
-            except TypeError as e:
-                obs = f"error: bad arguments for {name}: {e}"
-            except Exception as e:
-                obs = f"error: {type(e).__name__}: {e}"
+            key = f"{name}:{json.dumps(args, sort_keys=True, default=str)}"
+            if key in self._investigated:
+                obs = ("already checked this exact call earlier in this investigation — "
+                       "the result hasn't changed. Try a different tool, different "
+                       "arguments, or hypothesize/stop instead.")
+            else:
+                try:
+                    obs = dispatch(self._q, name, **args)
+                    self._investigated.add(key)
+                except TypeError as e:
+                    obs = f"error: bad arguments for {name}: {e}"
+                except Exception as e:
+                    obs = f"error: {type(e).__name__}: {e}"
         self._log(action.get("thought"), name, args, _render_observation(obs))
 
     def _log(self, thought, tool, arguments, observation_full) -> None:
@@ -248,17 +288,56 @@ class ReActInvestigation:
 
     # -- hypotheses + validation ------------------------------------
     def _handle_hypothesize(self, action: dict) -> None:
-        """The mid-loop `hypothesize` action: build, validate, and record the
-        hypothesis immediately — then log the *outcome* as this turn's
-        Observation, so the next turn's rendered transcript tells the LLM
-        whether its lead held up before it decides what to do next."""
-        h = self._build_hypothesis(action)
+        """The mid-loop `hypothesize` action: build (or update), validate,
+        and record the hypothesis immediately — then log the *outcome* as
+        this turn's Observation, so the next turn's rendered transcript
+        tells the LLM whether its lead held up before it decides what to
+        do next. `update_id` folds new evidence into an already-recorded
+        hypothesis instead of spawning a near-duplicate."""
+        update_id = action.get("update_id")
+        existing = next((h for h in self.hypotheses if h.id == update_id), None) \
+            if update_id else None
+        args_summary = {"statement": str(action.get("statement", ""))[:100]}
+        if existing is not None:
+            h = self._merge_hypothesis(existing, action)
+            verb = "updated"
+            args_summary["update_id"] = update_id
+        else:
+            h = self._build_hypothesis(action)
+            self.hypotheses.append(h)
+            verb = "recorded"
         self._validate_one(h)
-        self.hypotheses.append(h)
         detail = f"status={h.status}"
         detail += f" ({h.rejected_reason})" if h.rejected_reason else f", confidence={h.confidence}"
-        self._log(action.get("thought"), "hypothesize",
-                 {"statement": h.statement[:100]}, f"hypothesis recorded: {detail}")
+        self._log(action.get("thought"), "hypothesize", args_summary,
+                 f"hypothesis {verb} (id={h.id}): {detail}")
+
+    def _merge_hypothesis(self, existing: Hypothesis, action: dict) -> Hypothesis:
+        """Fold new evidence into an already-recorded hypothesis — the "H1,
+        now with the evidence that answers its missing_evidence" pattern —
+        instead of creating a separate, near-duplicate hypothesis every time
+        the model digs further on the same lead."""
+        new_fids = [x for x in _as_list(action.get("finding_ids")) if isinstance(x, str)]
+        new_locs = [l for l in _as_list(action.get("locations"))
+                   if isinstance(l, dict) and l.get("file") and isinstance(l.get("line"), int)]
+        new_evidence = [f"finding:{fid}" for fid in new_fids] + \
+                      [f"location:{json.dumps({'file': l['file'], 'line': l['line']})}"
+                       for l in new_locs]
+        # drop this hypothesis's own prior validation-check lines before
+        # re-adding raw claims and re-validating, so evidence doesn't
+        # accumulate stale checks across repeated updates
+        existing.evidence = [e for e in existing.evidence
+                             if e.startswith("finding:") or e.startswith("location:")]
+        for e in new_evidence:
+            if e not in existing.evidence:
+                existing.evidence.append(e)
+        if action.get("statement"):
+            existing.statement = str(action["statement"])[:600]
+        if action.get("missing_evidence") is not None:
+            existing.missing_evidence = [str(x) for x in _as_list(action["missing_evidence"])
+                                         if isinstance(x, str)]
+        existing.status, existing.rejected_reason = "open", None
+        return existing
 
     def _materialise(self, raw_hypotheses: list[dict]) -> None:
         """The legacy bulk path: hypotheses attached to the final `stop`
@@ -274,17 +353,18 @@ class ReActInvestigation:
             self.hypotheses.append(h)
 
     def _build_hypothesis(self, rh: dict) -> Hypothesis:
-        fids = [x for x in (rh.get("finding_ids") or []) if isinstance(x, str)]
-        locs = [l for l in (rh.get("locations") or [])
+        fids = [x for x in _as_list(rh.get("finding_ids")) if isinstance(x, str)]
+        locs = [l for l in _as_list(rh.get("locations"))
                 if isinstance(l, dict) and l.get("file") and isinstance(l.get("line"), int)]
         evidence = [f"finding:{fid}" for fid in fids] + \
                   [f"location:{json.dumps({'file': l['file'], 'line': l['line']})}"
                    for l in locs]
+        missing = [str(x) for x in _as_list(rh.get("missing_evidence")) if isinstance(x, str)]
         return Hypothesis(
             statement=str(rh.get("statement", ""))[:600],
             target=str(rh.get("target") or "unknown"),
             kind=str(rh.get("kind") or "dynamic-claim"),
-            evidence=evidence).finalize()
+            evidence=evidence, missing_evidence=missing).finalize()
 
     def _validate_one(self, h: Hypothesis) -> None:
         fids = [e.split(":", 1)[1] for e in h.evidence if e.startswith("finding:")]
@@ -344,6 +424,15 @@ class ReActInvestigation:
                 (record["id"], a["ord"], a["tool"], json.dumps(a["arguments"]),
                  a["result_summary"], a["ts"], a["thought"], a["observation_full"]))
         st.close()
+
+
+def _as_list(v: Any) -> list:
+    """A weak model sometimes returns a bare string where a JSON array was
+    asked for (e.g. `"missing_evidence": "not an array"`). A string is
+    iterable, so `for x in v` would silently walk it character by
+    character and each character would itself pass an `isinstance(x, str)`
+    filter — this guards every such field against that trap."""
+    return v if isinstance(v, list) else []
 
 
 def _render_observation(result: Any, max_items: int = 20, max_chars: int = 3000) -> str:

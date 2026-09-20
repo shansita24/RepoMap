@@ -238,7 +238,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .external.dedup import merge as merge_external
     all_findings = merge_external(native, ext_findings)
 
-    # -- OSV/CVE dependency lookup (opt-in, the only network call in RepoMap) --
+    # -- OSV/CVE dependency lookup (opt-in network call; see gitsource.py for
+    #    the only other one — cloning a `path` that's itself a git URL) --
     osv_diag: dict[str, Any] = {"requested": False}
     if osv:
         from .osv import check as osv_check

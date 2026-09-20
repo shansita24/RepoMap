@@ -10,6 +10,12 @@ import re
 
 from ..query import Query
 
+#: an id/pk-shaped path parameter (`<order_id>`, `:id`, `{pk}`) — shared
+#: between the business-logic ownership-check heuristic (investigator.py)
+#: and the investigation-priority scorer (agent/priority.py) so both use
+#: the exact same definition of "this endpoint takes a resource id."
+ID_PARAM_IN_PATH = re.compile(r"[:{<](?:[a-zA-Z_]*_)?(?:id|pk)\b", re.I)
+
 
 def check_location(q: Query, path: str, line: int) -> bool:
     snip = q.snippet(path, line, 0)

@@ -54,10 +54,16 @@ def _action(tool, **arguments):
     return json.dumps({"thought": f"call {tool}", "action": tool, "arguments": arguments})
 
 
-def _hypothesize(statement="a lead", target="x", kind="y", finding_ids=None, locations=None):
-    return json.dumps({"thought": "recording a lead", "action": "hypothesize",
-                       "statement": statement, "target": target, "kind": kind,
-                       "finding_ids": finding_ids or [], "locations": locations or []})
+def _hypothesize(statement="a lead", target="x", kind="y", finding_ids=None, locations=None,
+                 update_id=None, missing_evidence=None):
+    d = {"thought": "recording a lead", "action": "hypothesize",
+        "statement": statement, "target": target, "kind": kind,
+        "finding_ids": finding_ids or [], "locations": locations or []}
+    if update_id is not None:
+        d["update_id"] = update_id
+    if missing_evidence is not None:
+        d["missing_evidence"] = missing_evidence
+    return json.dumps(d)
 
 
 def _run(tmp_path, script, budget=10):
@@ -276,3 +282,92 @@ def test_multiple_hypotheses_across_a_longer_investigation(tmp_path):
     assert {h["status"] for h in rec["hypotheses"]} == {"confirmed", "rejected"}
     assert fake.calls == 5
     assert rec["budget_used"] == 5   # every turn counted, including both hypothesize turns
+
+
+# -- investigation-state memory: dedup, hypothesis updates, missing_evidence --
+
+def test_repeated_identical_tool_call_is_short_circuited(tmp_path):
+    script = [_action("get_findings"), _action("get_findings"), _stop([])]
+    rec, fake = _run(tmp_path, script)
+    assert fake.calls == 3
+    assert rec["budget_used"] == 3          # still counts as a turn, just not re-dispatched
+    assert "already checked" in rec["transcript"][1]["observation_full"]
+    # the first call's real result is untouched
+    assert "already checked" not in rec["transcript"][0]["observation_full"]
+
+
+def test_different_arguments_are_not_deduped(tmp_path):
+    script = [_action("get_endpoints", method="GET"), _action("get_endpoints", method="POST"),
+             _stop([])]
+    rec, fake = _run(tmp_path, script)
+    assert "already checked" not in rec["transcript"][0]["observation_full"]
+    assert "already checked" not in rec["transcript"][1]["observation_full"]
+
+
+def test_hypothesize_update_id_merges_into_existing_hypothesis(tmp_path):
+    fid, ffile, fline = _real_finding_id(tmp_path)
+    from repomap.model import make_id
+    kind, target, statement = "sqli", "orig target", "still investigating"
+    hyp_id = make_id("hyp", kind, target, statement)
+    script = [
+        _hypothesize(statement=statement, target=target, kind=kind,
+                    locations=[{"file": ffile, "line": fline}]),      # -> open
+        _hypothesize(statement=statement, target=target, kind=kind,
+                    finding_ids=[fid], update_id=hyp_id),             # -> merged, confirmed
+        _stop([]),
+    ]
+    rec, fake = _run(tmp_path, script)
+
+    assert len(rec["hypotheses"]) == 1          # merged, not a second hypothesis
+    h = rec["hypotheses"][0]
+    assert h["id"] == hyp_id
+    assert h["status"] == "confirmed"
+    assert any(e.startswith("finding:") for e in h["evidence"])
+    assert any(e.startswith("location:") for e in h["evidence"])   # old evidence kept too
+
+    update_step = rec["transcript"][1]
+    assert "updated" in update_step["observation_full"]
+    assert "status=confirmed" in update_step["observation_full"]
+
+
+def test_hypothesize_update_id_with_unknown_id_creates_new_instead(tmp_path):
+    # a stale/bogus update_id shouldn't crash or silently drop the lead —
+    # falls back to recording a new hypothesis
+    script = [
+        _hypothesize(statement="a lead", target="x", kind="y", update_id="not-a-real-id"),
+        _stop([]),
+    ]
+    rec, _ = _run(tmp_path, script)
+    assert len(rec["hypotheses"]) == 1
+    assert rec["hypotheses"][0]["status"] == "rejected"   # unanchored, as normal
+
+
+def test_weak_model_sending_a_bare_string_for_a_list_field_does_not_explode_into_chars(tmp_path):
+    # verified live against qwen2.5:0.5b: it sent "missing_evidence": "a plain
+    # sentence" instead of an array. A naive `for x in v` walks the string
+    # character by character and each char passes an isinstance(x, str)
+    # filter, silently producing a list of one-letter "evidence" items.
+    bad = json.dumps({
+        "thought": "t", "action": "hypothesize", "statement": "s", "target": "x", "kind": "y",
+        "finding_ids": "not-an-array", "missing_evidence": "also not an array",
+    })
+    rec, _ = _run(tmp_path, [bad, _stop([])])
+    h = rec["hypotheses"][0]
+    assert h["missing_evidence"] == []
+    assert not any(e.startswith("finding:") for e in h["evidence"])
+    assert h["status"] == "rejected"   # unanchored — the bogus string is not a real finding id
+
+
+def test_missing_evidence_round_trips_into_the_record(tmp_path):
+    _, ffile, fline = _real_finding_id(tmp_path)
+    script = [
+        _hypothesize(statement="worth a look", target="business flow", kind="business-flow",
+                    locations=[{"file": ffile, "line": fline}],
+                    missing_evidence=["does authorization actually check resource ownership?"]),
+        _stop([]),
+    ]
+    rec, _ = _run(tmp_path, script)
+    h = rec["hypotheses"][0]
+    assert h["status"] == "open"
+    assert h["missing_evidence"] == [
+        "does authorization actually check resource ownership?"]

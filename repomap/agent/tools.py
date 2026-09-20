@@ -9,6 +9,7 @@ import inspect
 from typing import Any, Callable
 
 from ..query import Query
+from . import priority
 
 # name -> (callable(query, **kwargs), one-line description)
 TOOLS: dict[str, tuple[Callable, str]] = {}
@@ -117,6 +118,13 @@ def explain_finding(q: Query, finding_id: str):
 @tool("Read a few source lines around a location (explicit range only).")
 def snippet(q: Query, path: str, line: int, context: int = 3):
     return q.snippet(path, line, context)
+
+
+@tool("Endpoints ranked by investigation-order signals (id param, reaches a "
+      "resource, missing authz/ownership, existing finding) — a starting-point "
+      "hint, not a vulnerability score.")
+def get_investigation_priorities(q: Query):
+    return priority.score_endpoints(q)
 
 
 def dispatch(q: Query, name: str, **kwargs) -> Any:

@@ -54,10 +54,23 @@ backed, but evidence-backed is not the same as proven.
   keep the engine's own rule id (`engine:rule`) and are merged with RepoMap's
   native findings only on file + category + nearby line; a confidence bump from
   corroboration is capped and never implies proof.
-- `--osv` is the **only** network call anywhere in RepoMap: it sends
-  `{ecosystem, name, version}` per declared dependency to osv.dev, off by
-  default. It answers "is this exact version affected by a known advisory,"
-  not "is this dependency used in a vulnerable way here."
+- `--osv` sends `{ecosystem, name, version}` per declared dependency to
+  osv.dev, off by default. It answers "is this exact version affected by a
+  known advisory," not "is this dependency used in a vulnerable way here."
+
+## Git remote URLs as a repo source (`docs/git-sources.md`)
+
+- RepoMap performs exactly two kinds of network access, both visible, both
+  opt-in by how you invoke it: `--osv` (above), and cloning/fetching a
+  `path` argument that is itself a git URL instead of a local directory.
+  Neither happens unless you ask for it by the way you invoke the command —
+  a local-directory `path` triggers no network access at all, ever.
+- The clone/fetch traffic is standard `git` talking to the host you named —
+  nothing RepoMap-specific is sent, and RepoMap never touches credentials
+  (see `docs/git-sources.md`).
+- Dedup on the local clone cache is by exact URL string — `https://` and
+  `git@` forms of the same repo are cached (and re-fetched) as two separate
+  checkouts, not recognised as "the same repo."
 
 ## Semantic memory (`--memory`, `docs/memory.md`)
 
@@ -134,15 +147,42 @@ backed, but evidence-backed is not the same as proven.
   means its cited `file:line`s exist on disk — it does **not** mean the LLM's
   reasoning about them is correct. `open` is "worth a human look," never a
   verified claim.
-- **The system prompt got longer** when `hypothesize` (mid-loop, immediate
-  feedback) and a worked example were added — it now documents three turn
-  shapes and an illustrative IDOR-style strategy instead of two turn shapes
-  and no example. That's sent on **every** turn, so this raises the
-  per-turn prompt-token cost of the whole mode. The trade is real: better
-  instruction-following (verified live — the guidance visibly helped a
-  0.5B model use `hypothesize` correctly and react to its own "insufficient"
-  feedback) at the cost of more tokens spent per step, on every step,
-  whether or not the extra guidance was needed for that particular turn.
+- **The system prompt got longer** each time this mode gained a capability
+  (`hypothesize` with immediate feedback, then investigation-order hints,
+  hypothesis updates, and next-evidence-reasoning guidance) — it now
+  documents three turn shapes, an `update_id`/`missing_evidence` example,
+  and cross-finding guidance instead of the original bare tool-call/stop
+  loop. That's sent on **every** turn, so this raises the per-turn
+  prompt-token cost of the whole mode, and a weak model's failure mode gets
+  *more* room to occur in (more instructions to partially follow), not
+  less. The trade is real: better instruction-following (verified live —
+  the guidance visibly helped a 0.5B model use `hypothesize` correctly and
+  react to its own "insufficient" feedback) at the cost of more tokens
+  spent per step, on every step, whether or not the extra guidance was
+  needed for that particular turn.
+- **Investigation-state memory is exact-match only.** `_investigated`
+  dedups on the literal `tool:canonicalized-arguments` string — a model
+  that rephrases an equivalent call (different key order the JSON parser
+  normalizes away is fine; different argument *values* that mean the same
+  thing, e.g. `path_like="orders"` vs `path_like="/orders"`, are not) isn't
+  recognised as a repeat and gets dispatched again.
+- **`get_investigation_priorities` is a signal count, not a risk score.**
+  It sums a handful of binary/half-point signals already used elsewhere
+  (id-shaped path parameter, reaches a resource, missing authorization or
+  ownership-check, an existing finding in the file) — it has no model of
+  actual exploitability, doesn't weight signals by severity, and a
+  low-scoring endpoint is "fewer of these particular signals fired," never
+  "safe." Nothing enforces that the model actually starts from the top of
+  this list; it's advisory, read from the system prompt's suggestion alone.
+- **Hypothesis updates require the model to remember and cite the exact id**
+  it was told earlier (`update_id`). A weak model that forgets or garbles
+  the id just gets a new hypothesis recorded instead (handled gracefully,
+  not an error) — the benefit of "one refined lead instead of two
+  overlapping ones" only materialises when the model actually uses the
+  field correctly, which is model-dependent like everything else in this
+  mode. Verified live against `qwen2.5:0.5b`: it did not use `update_id`
+  or `get_investigation_priorities` in a short session, consistent with the
+  point above about small models and structured fields in general.
 
 ## Business-logic flow analysis (`investigate "business logic..."`, `agent/planner.py`)
 
