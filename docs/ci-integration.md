@@ -18,20 +18,41 @@ should earn the right to block merges only after it's shown low false
 positives, acceptable latency, and engineer trust on the repo it's watching —
 not assume that trust on day one.
 
-## No network call of its own
+## No network call beyond what you explicitly ask for
 
-`repomap ci` itself makes no network call beyond what you asked for by how
-you invoke it: the opt-in dependency lookup (`--osv`, off by default), and
+`repomap ci` itself makes no network call unless you invoke it in a way
+that asks for one: the opt-in dependency lookup (`--osv`, off by default),
 cloning/fetching `path` if you passed a git URL there instead of the local
-checkout checked out by the CI runner (`docs/git-sources.md`) — in a
-GitHub Actions job you'll normally already be on a checked-out local path,
-so neither applies. Beyond that, `repomap ci` writes an artifact
-(`ci.json`), a step summary, and console annotations, and stops there.
-Posting an actual PR comment needs a `GITHUB_TOKEN`, which
-`repomap` itself never holds; that step belongs to the workflow YAML, which
-already has one. This keeps the trust boundary the same as every other
-RepoMap feature: the tool never sends your code or findings anywhere unless
-you explicitly wire that up yourself.
+checkout the CI runner already has (`docs/git-sources.md` — in a GitHub
+Actions job you'll normally already be on a checked-out local path, so this
+doesn't apply), and now `--post-comment` (also off by default — see below).
+Without any of those three flags, `repomap ci` writes an artifact
+(`ci.json`), a step summary, and console annotations, and stops there —
+same trust boundary as every other RepoMap feature: nothing leaves the
+machine unless you explicitly asked for that.
+
+## Posting the PR comment yourself, or letting `repomap ci` do it
+
+By default, posting an actual PR comment is left to the calling workflow,
+which already has a `GITHUB_TOKEN` (e.g. via `gh pr comment` or the
+`actions/github-script` action reading `$GITHUB_STEP_SUMMARY`).
+
+`--post-comment` (`repomap/github.py`) is an opt-in alternative: RepoMap
+posts the same Markdown it already writes to the step summary, directly,
+via the GitHub REST API (stdlib `urllib` only, no new dependency). It
+needs three things, none of which RepoMap ever stores or logs:
+- `GITHUB_TOKEN` in the environment (GitHub Actions sets this
+  automatically for the default `GITHUB_TOKEN` secret; `permissions:
+  pull-requests: write` must be set on the job for it to have comment
+  permission)
+- the repo slug — `GITHUB_REPOSITORY`, or `--repo-slug owner/name`
+- the PR number — parsed from `GITHUB_REF` (`refs/pull/<N>/merge`, the
+  standard shape for a PR-triggered job), or `--pr-number`
+
+Missing any of these is **advisory, not fatal** — `repomap ci` prints why
+it skipped posting and continues; the rest of its output (`ci.json`, the
+step summary file, annotations, `--fail-on`) is completely unaffected
+either way.
 
 ## Minimal workflow
 

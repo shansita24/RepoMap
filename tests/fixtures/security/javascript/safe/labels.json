@@ -1,0 +1,5 @@
+{
+  "class": "safe",
+  "expect_present": [],
+  "expect_absent_rules": ["sqli", "command-injection"]
+}

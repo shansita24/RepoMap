@@ -214,7 +214,7 @@ const S = {report:null, view:"overview", busy:false,
            memStatus:null, askHistory:[], invHistory:null, audit:null};
 
 const DEFAULT_OPTS = {mode:"security", jobs:1, maxKb:1500, vendored:false,
-  extSemgrep:true, extBandit:true, extGitleaks:true, semgrepConfig:"", scip:false,
+  extSemgrep:true, extBandit:true, extGitleaks:true, extCheckov:true, semgrepConfig:"", scip:false,
   memory:false, embed:"fastembed", osv:false, llmSpec:""};
 function loadOpts(){
   try{ return {...DEFAULT_OPTS, ...JSON.parse(localStorage.rmOpts||"{}")}; }
@@ -249,7 +249,7 @@ function scanBar(){
   const b = S.busy, o = S.opts;
   const label = o.mode==="security" ? "Security scan" : "Analyze";
   const extras = [o.mode==="security"&&o.scip?"scip":null, o.mode==="security"?
-      ["semgrep","bandit","gitleaks"].filter(e=>o["ext"+e[0].toUpperCase()+e.slice(1)]).length+" ext" : null,
+      ["semgrep","bandit","gitleaks","checkov"].filter(e=>o["ext"+e[0].toUpperCase()+e.slice(1)]).length+" ext" : null,
       o.mode==="security"&&o.memory?"memory":null].filter(Boolean);
   $("#scanbar").innerHTML = `
     <button class="ghost" id="optsBtn">⚙ options${extras.length?` (${extras.join(", ")})`:""}</button>
@@ -284,6 +284,7 @@ function renderOptsPanel(){
     <div class="row"><input type="checkbox" id="oSemgrep" ${o.extSemgrep?"checked":""}><label for="oSemgrep">Semgrep</label></div>
     <div class="row"><input type="checkbox" id="oBandit" ${o.extBandit?"checked":""}><label for="oBandit">Bandit</label></div>
     <div class="row"><input type="checkbox" id="oGitleaks" ${o.extGitleaks?"checked":""}><label for="oGitleaks">Gitleaks</label></div>
+    <div class="row"><input type="checkbox" id="oCheckov" ${o.extCheckov?"checked":""}><label for="oCheckov">Checkov (infra-as-code)</label></div>
     <div class="row sub" style="margin-top:2px">
       <input type="text" id="oSemgrepCfg" placeholder="custom Semgrep rule pack path (optional)"
              value="${esc(o.semgrepConfig)}" style="width:100%">
@@ -314,7 +315,8 @@ function renderOptsPanel(){
   const bind=(id,key,cast=v=>v.checked)=>{ $(id).addEventListener("change",e=>{S.opts[key]=cast(e.target);saveOpts();scanBar();}); };
   $$('input[name=mode]').forEach(r=>r.addEventListener("change",e=>{if(e.target.checked){S.opts.mode=e.target.value;saveOpts();scanBar();}}));
   bind("#oScip","scip"); bind("#oSemgrep","extSemgrep"); bind("#oBandit","extBandit");
-  bind("#oGitleaks","extGitleaks"); bind("#oMemory","memory"); bind("#oVend","vendored");
+  bind("#oGitleaks","extGitleaks"); bind("#oCheckov","extCheckov");
+  bind("#oMemory","memory"); bind("#oVend","vendored");
   bind("#oOsv","osv");
   bind("#oSemgrepCfg","semgrepConfig",e=>e.value);
   bind("#oEmbed","embed",e=>e.value);
@@ -322,7 +324,7 @@ function renderOptsPanel(){
 }
 function runFromOpts(){
   const o=S.opts, security = o.mode==="security";
-  const engines=["extSemgrep:semgrep","extBandit:bandit","extGitleaks:gitleaks"]
+  const engines=["extSemgrep:semgrep","extBandit:bandit","extGitleaks:gitleaks","extCheckov:checkov"]
     .filter(x=>o[x.split(":")[0]]).map(x=>x.split(":")[1]);
   scan(security, {
     jobs:o.jobs, max_file_kb:o.maxKb, include_vendored:o.vendored,
@@ -516,16 +518,28 @@ function findings(host,r){
   if(!sec){host.innerHTML=`<div class="empty"><b>No security scan</b>Run <em>Security scan</em> to see findings.</div>`;return;}
   let fs=sec.findings.slice().sort((a,b)=>SEV.indexOf(a.severity)-SEV.indexOf(b.severity)||b.confidence-a.confidence);
   $("#viewSub").textContent=`${sec.summary.findings_reported} reported · ${fs.length-sec.summary.findings_reported} suppressed · taint v${sec.versions.taint} rules v${sec.versions.rules}`;
+  // "source" = which engine(s) produced this finding. A native (RepoMap
+  // taint/rule-engine) finding carries engines:["repomap"]; a corroborated
+  // one lists every engine that agreed on it too (e.g. ["repomap","bandit"])
+  // -- filtering by one engine shows everything it touched, corroborated
+  // or standalone.
+  const engineSet=new Set();
+  fs.forEach(f=>(f.engines||[]).forEach(e=>engineSet.add(e)));
+  const engines=[...engineSet].sort();
+  const srcLabel=e=>e==="repomap"?"repomap (native)":e;
   host.innerHTML=`
     <div class="filters">
       <select id="fSev"><option value="">severity: all</option>${SEV.map(s=>`<option>${s}</option>`).join("")}</select>
       <select id="fRule"><option value="">rule: all</option>${[...new Set(fs.map(f=>f.rule_id))].sort().map(s=>`<option>${esc(s)}</option>`).join("")}</select>
+      <select id="fSrc"><option value="">source: all</option>
+        ${engines.map(e=>`<option value="${esc(e)}">${esc(srcLabel(e))}</option>`).join("")}</select>
       <label style="color:var(--fg-mute);font-size:12px"><input type="checkbox" id="fSup"> show suppressed</label>
     </div>
     <div class="panel flush"><div class="body" style="padding:0" id="fList"></div></div>`;
   const render=()=>{
-    const sv=$("#fSev").value, ru=$("#fRule").value, sup=$("#fSup").checked;
-    const list=fs.filter(f=>(sup||f.status==="reported")&&(!sv||f.severity===sv)&&(!ru||f.rule_id===ru));
+    const sv=$("#fSev").value, ru=$("#fRule").value, sup=$("#fSup").checked, src=$("#fSrc").value;
+    const list=fs.filter(f=>(sup||f.status==="reported")&&(!sv||f.severity===sv)&&(!ru||f.rule_id===ru)
+      &&(!src||(f.engines||[]).includes(src)));
     $("#fList").innerHTML = list.map((f,i)=>`
       <div class="find">
         <h3><span class="sev ${f.severity}">${f.severity}</span>
@@ -538,7 +552,7 @@ function findings(host,r){
       </div>`).join("") || `<div class="empty">no findings match</div>`;
     $("#fList").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>expandFinding(list[+b.dataset.i],$("#fd"+b.dataset.i),b));
   };
-  ["#fSev","#fRule","#fSup"].forEach(s=>$(s).onchange=render);
+  ["#fSev","#fRule","#fSrc","#fSup"].forEach(s=>$(s).onchange=render);
   render();
 }
 async function expandFinding(f,box,btn){
@@ -853,7 +867,7 @@ function audit(host,_r){
     toast(`<span class=spin></span> running full audit — scan + up to 5 correlation passes…`,0);
     try{
       S.audit = await api.post("/api/audit",{
-        external:"semgrep,bandit,gitleaks", osv:S.opts.osv, scip:S.opts.scip,
+        external:"semgrep,bandit,gitleaks,checkov", osv:S.opts.osv, scip:S.opts.scip,
         memory:S.opts.memory, embed:S.opts.embed, llm:llmParam(),
         jobs:S.opts.jobs, max_file_kb:S.opts.maxKb, include_vendored:S.opts.vendored});
       S.report = S.audit.report;

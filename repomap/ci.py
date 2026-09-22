@@ -9,10 +9,14 @@ repo's entire pre-existing backlog. That filtering is itself the cheap,
 deterministic "70%" triage: no LLM is needed to cut review noise down to
 the diff.
 
-This module makes **no network call of its own** — RepoMap's only network
-call anywhere is the opt-in `security --osv` dependency lookup (see
-README.md). Posting an actual PR comment is left to the calling workflow,
-which already holds a `GITHUB_TOKEN`; see docs/ci-integration.md.
+This module itself makes no network call by default — the only opt-in one
+that lives here is `--post-comment` (`repomap/github.py`), off unless you
+ask for it, using a `GITHUB_TOKEN` RepoMap never stores or logs. Otherwise
+posting an actual PR comment is left to the calling workflow, which already
+holds a `GITHUB_TOKEN` of its own; see docs/ci-integration.md. (RepoMap's
+other network calls, both also opt-in: `security --osv`, and cloning a
+`path` that's itself a git URL — see docs/limitations.md for the complete
+list.)
 """
 from __future__ import annotations
 

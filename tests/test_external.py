@@ -16,6 +16,8 @@ from repomap.external import dedup
 from repomap.external.bandit import BanditScanner, _python_files
 from repomap.external.bandit import _to_finding as bandit_finding
 from repomap.external.base import ExternalScanner, ScanDiagnostic, rel
+from repomap.external.checkov import CheckovScanner
+from repomap.external.checkov import _to_finding as checkov_finding
 from repomap.external.gitleaks import _default_allowlist_config
 from repomap.external.gitleaks import _to_finding as gitleaks_finding
 from repomap.external.normalize import confidence_of, make_finding, severity_of
@@ -260,8 +262,9 @@ def test_rel_normalizes_absolute_and_backslash_paths(tmp_path):
 # -- runner.py --------------------------------------------------------
 
 def test_resolve_engines():
-    assert set(resolve_engines(None)[0]) == {"semgrep", "bandit", "gitleaks"}
-    assert resolve_engines("all") == (["semgrep", "bandit", "gitleaks"], [])
+    assert set(resolve_engines(None)[0]) == {"semgrep", "bandit", "gitleaks", "checkov"}
+    assert set(resolve_engines("all")[0]) == {"semgrep", "bandit", "gitleaks", "checkov"}
+    assert resolve_engines("all")[1] == []
     known, unknown = resolve_engines("bandit,nope")
     assert known == ["bandit"] and unknown == ["nope"]
 
@@ -271,7 +274,7 @@ def test_run_external_all_missing_binaries_returns_diagnostics_only(monkeypatch,
         monkeypatch.setattr(scanner, "binary", "definitely-not-a-real-binary-xyz")
     findings, diags = run_external(tmp_path, "all")
     assert findings == []
-    assert len(diags) == 3 and all(not d.ran for d in diags)
+    assert len(diags) == 4 and all(not d.ran for d in diags)
 
 
 # -- end-to-end (skipped unless the real binary is installed) -----------
@@ -282,6 +285,103 @@ def test_bandit_end_to_end(tmp_path):
                                      "subprocess.call('x', shell=True)\n")
     findings, diags = run_external(tmp_path, "bandit")
     assert any(f.rule_id == "bandit:B602" for f in findings)
+
+
+# -- checkov (canned data, no subprocess) --------------------------------
+
+def test_checkov_mapping_infra_check():
+    f = checkov_finding(REPO, "dockerfile", {
+        "check_id": "CKV_DOCKER_8", "check_name": "Ensure the last USER is not root",
+        "file_abs_path": str(REPO / "Dockerfile"), "file_line_range": [2, 2],
+        "severity": None, "resource": "/Dockerfile.USER",
+        "guideline": "https://docs.prismacloud.io/x",
+    })
+    assert f.rule_id == "checkov:CKV_DOCKER_8"
+    assert f.category == "infra-misconfig"          # not secrets -> new category
+    assert f.severity == "medium"                    # no self-reported severity -> fallback
+    assert f.file == "Dockerfile" and f.line == 2
+    assert f.remediation == "https://docs.prismacloud.io/x"
+    assert f.engines == ["checkov"]
+
+
+def test_checkov_mapping_secrets_check_type_correlates_with_native():
+    f = checkov_finding(REPO, "secrets", {
+        "check_id": "CKV_SECRET_6", "check_name": "Base64 High Entropy String",
+        "file_abs_path": str(REPO / "config.yml"), "file_line_range": [5, 6],
+        "severity": None, "resource": "abc123", "guideline": "",
+    })
+    assert f.category == "hardcoded-secret"          # correlates via existing dedup
+    assert f.severity == "high"                       # secrets get the higher fallback
+
+
+def test_checkov_uses_its_own_severity_when_present():
+    f = checkov_finding(REPO, "terraform", {
+        "check_id": "CKV_AWS_1", "check_name": "x", "file_abs_path": str(REPO / "main.tf"),
+        "file_line_range": [1, 1], "severity": "CRITICAL", "resource": "", "guideline": "",
+    })
+    assert f.severity == "critical"
+
+
+def test_checkov_invoke_handles_both_dict_and_list_json_shapes(monkeypatch, tmp_path):
+    import json as _json
+    import subprocess as _subprocess
+    from types import SimpleNamespace
+    real_run = _subprocess.run
+
+    def make_fake(payload):
+        def fake_run(cmd, **kw):
+            if "checkov" not in cmd[0].lower():   # cmd[0] is the resolved full path
+                return real_run(cmd, **kw)
+            return SimpleNamespace(stdout=_json.dumps(payload), stderr="", returncode=1)
+        return fake_run
+
+    one_check = {"check_id": "CKV_DOCKER_8", "check_name": "x",
+                "file_abs_path": str(tmp_path / "Dockerfile"), "file_line_range": [1, 1],
+                "severity": None, "resource": "", "guideline": ""}
+    single_block = {"check_type": "dockerfile", "results": {"failed_checks": [one_check]}}
+
+    # single dict (one framework matched)
+    monkeypatch.setattr("repomap.external.checkov.subprocess.run", make_fake(single_block))
+    findings, diag = CheckovScanner().run(tmp_path)
+    assert len(findings) == 1 and diag.ran and diag.error is None
+
+    # list of dicts (several frameworks matched)
+    monkeypatch.setattr("repomap.external.checkov.subprocess.run",
+                        make_fake([single_block, single_block]))
+    findings, diag = CheckovScanner().run(tmp_path)
+    assert len(findings) == 2 and diag.ran
+
+
+def test_checkov_passes_relative_dot_not_absolute_repo_path(monkeypatch, tmp_path):
+    # regression: `-d <absolute path>` together with `cwd=<that same path>`
+    # makes checkov silently return a zero-resource summary -- exit 0, no
+    # error, just nothing scanned. Confirmed live against a real repo with
+    # real Kubernetes/Dockerfile misconfigurations checkov otherwise finds
+    # correctly. `-d "."` with a matching `cwd` is the fix -- pin it down
+    # so it can't quietly regress back to the absolute path.
+    captured = {}
+
+    def fake_run(cmd, **kw):
+        captured["cmd"] = cmd
+        captured["cwd"] = kw.get("cwd")
+        from types import SimpleNamespace
+        return SimpleNamespace(stdout='{"check_type":"dockerfile","results":'
+                                      '{"failed_checks":[]}}', stderr="", returncode=0)
+
+    monkeypatch.setattr("repomap.external.checkov.subprocess.run", fake_run)
+    CheckovScanner().run(tmp_path)
+
+    assert captured["cwd"] == str(tmp_path)
+    d_index = captured["cmd"].index("-d")
+    assert captured["cmd"][d_index + 1] == "."
+
+
+@pytest.mark.skipif(not shutil.which("checkov"), reason="checkov not installed")
+def test_checkov_end_to_end(tmp_path):
+    (tmp_path / "Dockerfile").write_text("FROM ubuntu:18.04\nUSER root\n")
+    findings, diags = run_external(tmp_path, "checkov")
+    assert any(f.rule_id.startswith("checkov:CKV_DOCKER_") for f in findings)
+    assert any(d.engine == "checkov" and d.ran for d in diags)
     assert diags[0].ran and diags[0].error is None
 
 

@@ -1,5 +1,6 @@
 """The `repomap serve` dashboard API (stdlib http server, no browser)."""
 import json
+import sqlite3
 import threading
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -65,6 +66,32 @@ def test_report_404_then_scan_then_report(srv):
 
     code, m2 = _get(srv, "/api/report")
     assert code == 200 and m2["statistics"] == m["statistics"]
+
+
+def test_investigations_survive_a_concurrent_db_write_lock(srv, tmp_path):
+    # regression: /api/investigations used to construct a fresh Store per
+    # request, which used to unconditionally write a schema-version UPSERT
+    # even when nothing needed migrating -- colliding with a concurrent
+    # scan's real write transaction on the same repomap.db and surfacing as
+    # an uncaught sqlite3.OperationalError ("database is locked") crashing
+    # the request. Reproduce the collision directly against the live server.
+    code, _ = _post(srv, "/api/scan", {"security": True, "jobs": 1})
+    assert code == 200
+
+    db = next((tmp_path / "cache").glob("**/repomap.db"))
+    blocker = sqlite3.connect(db, timeout=1)
+    blocker.execute("BEGIN IMMEDIATE")
+    try:
+        code, history = _get(srv, "/api/investigations")
+        assert code == 200
+        assert history == []   # degrades gracefully rather than 500ing
+    finally:
+        blocker.rollback()
+        blocker.close()
+
+    # once the lock is released, the endpoint works normally again
+    code, history = _get(srv, "/api/investigations")
+    assert code == 200
 
 
 def test_snippet_range(srv):

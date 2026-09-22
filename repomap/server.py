@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import sqlite3
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -223,7 +224,13 @@ class _State:
         db = self.cache_dir / "repomap.db"
         if not db.exists():
             return []
-        st = Store(db)
+        try:
+            st = Store(db)
+        except sqlite3.OperationalError:
+            # the db is mid-write from a concurrent scan (ThreadingHTTPServer
+            # runs each request on its own thread) -- transient, not an
+            # error worth a 500: just report no history for this refresh.
+            return []
         rid = st.repo_id(str(self.repo))
         rows = st.conn.execute(
             "SELECT id,objective,started_at,duration_sec,budget,llm,summary "
@@ -236,7 +243,10 @@ class _State:
         db = self.cache_dir / "repomap.db"
         if not db.exists():
             return None
-        st = Store(db)
+        try:
+            st = Store(db)
+        except sqlite3.OperationalError:
+            return None   # transient lock from a concurrent scan -- see above
         r = st.conn.execute("SELECT * FROM investigations WHERE id=?", (inv_id,)).fetchone()
         if not r:
             st.close()
@@ -445,6 +455,7 @@ def _capabilities() -> dict[str, Any]:
             {"engine": name, "binary": s.binary, "available": s.available(),
              "hint": "pip install semgrep" if name == "semgrep"
                      else "pip install bandit" if name == "bandit"
+                     else "pip install checkov" if name == "checkov"
                      else "https://github.com/gitleaks/gitleaks releases "
                           "(not a Python package)"}
             for name, s in ENGINES.items()

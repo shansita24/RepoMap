@@ -1,0 +1,9 @@
+{
+  "class": "vulnerable",
+  "expect_present": [
+    {"file": "db.py", "line": 19, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "db.py", "line": 19, "rule_id": "sqli-credential-exposure", "cwe": "CWE-200"},
+    {"file": "app.py", "line": 9, "rule_id": "missing-authorization", "cwe": "CWE-862"}
+  ],
+  "expect_absent_rules": []
+}

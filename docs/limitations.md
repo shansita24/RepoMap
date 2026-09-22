@@ -46,6 +46,36 @@ backed, but evidence-backed is not the same as proven.
   file is invisible to it, so a real "SQLi can reach a credentials table" risk
   can go unflagged in ORM-heavy codebases even though the underlying `sqli`
   finding itself still fires.
+- A SQLi finding built from string interpolation whose interpolated value is
+  itself a method call, not a request parameter (e.g. a config-derived table
+  name), still fires — the taint engine sees "dynamic SQL construction," not
+  whether that specific value is ever attacker-reachable (no inter-procedural
+  resolution that deep). Confirmed live scanning a real public repo
+  (`server/utils/vectorDbProviders/pgvector/index.js` in
+  github.com/Mintplex-Labs/anything-llm): a query built from
+  `` `SELECT COUNT(id) FROM "${PGVector.tableName()}"` `` fires as `sqli`,
+  and `tableName()` is almost certainly an admin-configured value, not
+  per-request user input. A real finding to review, not a proven exploit.
+
+## Hardcoded-secret scanning (`repomap/secrets.py`)
+
+- Regex + Shannon-entropy over raw file bytes, with two filename/path skips
+  added this session after real false positives were found scanning
+  github.com/Mintplex-Labs/anything-llm: an `.env.example`-shaped filename,
+  and a file under a `locales/`/`i18n/`/`lang/`/`translations/` directory
+  (a translated UI field label containing "password" was matching the
+  `password-assignment` pattern). **Both skips are filename/path-based, not
+  content-aware** — a real secret genuinely committed under either shape
+  (an actual leaked key sitting in `.env.example`, or hardcoded inside a
+  file that happens to live in a `locales/` directory) is still missed.
+  This is the same class of tradeoff as every other heuristic in this
+  module, just newly named.
+- No suppression for test directories, deliberately — a secret leaking into
+  a test fixture is still a real leak, so unlike the two skips above,
+  `secrets.py` does not special-case `__tests__`/`tests/` paths even though
+  they're a common source of intentionally-fake-but-secret-shaped values
+  (confirmed as real false-positive noise in the same anything-llm scan —
+  left unfixed on purpose, reviewed by a human instead).
 
 ## External scanners (`--external`) and OSV (`--osv`)
 
@@ -57,20 +87,38 @@ backed, but evidence-backed is not the same as proven.
 - `--osv` sends `{ecosystem, name, version}` per declared dependency to
   osv.dev, off by default. It answers "is this exact version affected by a
   known advisory," not "is this dependency used in a vulnerable way here."
+- **Checkov's open-source ruleset reports no `severity` of its own**
+  (confirmed live — every check comes back `"severity": null`), so
+  `external/checkov.py` falls back to a small, coarse table (`secrets` →
+  high, everything else → medium) rather than the engine's own judgment —
+  less signal than Bandit/Semgrep's native severity, which they do report.
+- **Checkov's vendor-directory exclusion is name-based, not gitignore-aware**
+  (`--skip-path` per directory name, e.g. `node_modules`, `vendor` — see
+  `docs/external-scanners.md` for why it isn't one `|`-joined regex) — a
+  repo with an unusually-named build/vendor directory can still get scanned
+  inside it, unlike RepoMap's own `discover_files`, which is genuinely
+  `.gitignore`-aware.
 
-## Git remote URLs as a repo source (`docs/git-sources.md`)
+## Network access — the complete list
 
-- RepoMap performs exactly two kinds of network access, both visible, both
-  opt-in by how you invoke it: `--osv` (above), and cloning/fetching a
-  `path` argument that is itself a git URL instead of a local directory.
-  Neither happens unless you ask for it by the way you invoke the command —
-  a local-directory `path` triggers no network access at all, ever.
-- The clone/fetch traffic is standard `git` talking to the host you named —
-  nothing RepoMap-specific is sent, and RepoMap never touches credentials
-  (see `docs/git-sources.md`).
-- Dedup on the local clone cache is by exact URL string — `https://` and
-  `git@` forms of the same repo are cached (and re-fetched) as two separate
-  checkouts, not recognised as "the same repo."
+RepoMap performs exactly three kinds of network access, all visible in
+their own console output, all opt-in by how you invoke the command — a
+plain `repomap security`/`investigate`/`ci` against a local directory
+triggers none of them, ever:
+
+1. **`--osv`** (`security --osv`) — sends `{ecosystem, name, version}` per
+   declared dependency to osv.dev.
+2. **Git remote URLs as a repo source** (`docs/git-sources.md`) —
+   cloning/fetching a `path` argument that is itself a git URL instead of
+   a local directory. Standard `git` traffic to the host you named, nothing
+   RepoMap-specific sent, RepoMap never touches credentials. Dedup on the
+   local clone cache is by exact URL string — `https://` and `git@` forms
+   of the same repo are cached (and re-fetched) as two separate checkouts,
+   not recognised as "the same repo."
+3. **`ci --post-comment`** (`docs/ci-integration.md`) — one `POST` per run
+   to the GitHub REST API, needs `GITHUB_TOKEN` from the environment
+   (never stored, never logged). Missing credentials degrade to an
+   advisory skip message, never a failure of the rest of `ci`'s output.
 
 ## Semantic memory (`--memory`, `docs/memory.md`)
 
@@ -242,6 +290,30 @@ backed, but evidence-backed is not the same as proven.
   team opts into `--fail-on`. This is deliberate — see the project brief's own
   maturity model: blocking is earned after the tool proves low false positives,
   acceptable latency, and engineer trust on a given repo, not assumed upfront.
+- `--post-comment` posts once per `repomap ci` run — no edit-in-place, no
+  dedup against a comment from a previous run on the same PR. Re-running
+  `ci` on an updated push adds a new comment rather than replacing the old
+  one.
+
+## Evaluation harness (`evaluation/`, `docs/evaluation.md`)
+
+- Precision/recall/FP-rate/FN-rate are implemented; source/sink/call-
+  resolution/endpoint-detection/taint-path accuracy and "agent success" are
+  still just table rows in `docs/evaluation.md`, not measured.
+- Measured against **8 small, hand-labelled fixtures this project wrote
+  itself** — precision=1.0/recall=1.0 describes "still behaves the way it
+  did when labelled," not "generalizes to arbitrary real-world code." No
+  held-out set of real, independently-labelled CVEs exists yet.
+- A finding that doesn't match a `labels.json` entry and isn't in
+  `expect_absent_rules` counts against precision as an unlabelled false
+  positive (the conservative reading of "confirmed-true / all reported") —
+  so growing the fixture corpus without updating its labels will make
+  precision look artificially worse, not better.
+- The pytest gate (`tests/test_evaluation_gate.py`) checks a 0.9 floor, not
+  the current 1.0 — intentionally loose, so the fixture corpus can grow
+  without every new edge case needing to be perfectly labelled on day one.
+  A real regression and "the corpus grew" look identical until someone
+  reads the per-fixture breakdown the failing assertion prints.
 
 ## What's not attempted at all
 

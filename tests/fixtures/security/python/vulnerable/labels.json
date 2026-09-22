@@ -1,0 +1,14 @@
+{
+  "class": "vulnerable",
+  "expect_present": [
+    {"file": "app.py", "line": 12, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "app.py", "line": 20, "rule_id": "command-injection", "cwe": "CWE-78"},
+    {"file": "app.py", "line": 26, "rule_id": "open-redirect", "cwe": "CWE-601"},
+    {"file": "app.py", "line": 29, "rule_id": "hardcoded-secret", "cwe": "CWE-798"},
+    {"file": "app.py", "line": 9, "rule_id": "missing-authorization", "cwe": "CWE-862"}
+  ],
+  "expect_absent_rules": [],
+  "expect_secrets": [
+    {"file": "app.py", "line": 29, "kind": "stripe-key"}
+  ]
+}

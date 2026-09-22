@@ -1,0 +1,7 @@
+{
+  "class": "ambiguous",
+  "description": "Real false-positive patterns found scanning github.com/Mintplex-Labs/anything-llm: a .env.example template file and an i18n locale file whose translated field label happens to contain the word 'password'. Both should produce zero secret findings once repomap/secrets.py recognizes the filename/path shape -- neither is content-aware, so a real secret genuinely committed under either shape would still be missed (see docs/limitations.md).",
+  "expect_present": [],
+  "expect_absent_rules": [],
+  "expect_secrets": []
+}

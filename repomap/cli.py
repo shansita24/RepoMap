@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES",
                    help="also run local scanners and fold their findings in "
                         "(deduplicated, engine-attributed): bare flag = all of "
-                        "{semgrep,bandit,gitleaks}, or a comma list e.g. "
+                        "{semgrep,bandit,gitleaks,checkov}, or a comma list e.g. "
                         "--external semgrep,bandit. Each is skipped (not fatal) "
                         "if its binary isn't installed.")
     s.add_argument("--external-timeout", type=int, default=120, metavar="SEC",
@@ -185,6 +185,18 @@ def main(argv: list[str] | None = None) -> int:
     ci.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES")
     ci.add_argument("--external-timeout", type=int, default=120, metavar="SEC")
     ci.add_argument("--semgrep-config", default=None, metavar="PATH")
+    ci.add_argument("--post-comment", action="store_true",
+                    help="also post the step summary as a PR comment via the GitHub API. "
+                         "Off by default -- without this flag repomap ci makes no network "
+                         "call. Needs GITHUB_TOKEN in the environment (never stored, never "
+                         "logged, never required otherwise) and a resolvable PR number "
+                         "(from GITHUB_REF in a GitHub Actions PR job, or --pr-number).")
+    ci.add_argument("--pr-number", type=int, default=None,
+                    help="override the PR number --post-comment posts to, instead of "
+                         "parsing it from GITHUB_REF (refs/pull/<N>/merge)")
+    ci.add_argument("--repo-slug", default=None, metavar="OWNER/NAME",
+                    help="override the 'owner/name' --post-comment posts to, instead of "
+                         "reading GITHUB_REPOSITORY")
     scan_knobs(ci)
 
     ir = sub.add_parser("investigation", help="show a stored investigation record")
@@ -418,6 +430,9 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
           f"{len(changed_findings)} in changed files")
     print(f"wrote {cache_dir / 'ci.json'}")
 
+    if args.post_comment:
+        _post_ci_comment(args, summary_md)
+
     if args.fail_on:
         threshold = _FAIL_SEV_ORDER.index(args.fail_on)
         if any(f["severity"] in _FAIL_SEV_ORDER
@@ -427,6 +442,30 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
                   file=sys.stderr)
             return 1
     return 0
+
+
+def _post_ci_comment(args, summary_md: str) -> None:
+    """`--post-comment`'s whole job: resolve who/where to post to, post, and
+    report the outcome -- never raises, never changes `ci`'s own exit code.
+    A comment-posting failure is visible (stderr) but stays advisory, same
+    as everything else `repomap ci` does by default."""
+    from .github import post_pr_comment, pr_number_from_ref
+
+    token = os.environ.get("GITHUB_TOKEN")
+    repo_slug = args.repo_slug or os.environ.get("GITHUB_REPOSITORY")
+    pr_number = args.pr_number or pr_number_from_ref(os.environ.get("GITHUB_REF"))
+
+    missing = [name for name, val in (
+        ("GITHUB_TOKEN", token), ("--repo-slug/GITHUB_REPOSITORY", repo_slug),
+        ("--pr-number/GITHUB_REF", pr_number)) if not val]
+    if missing:
+        print(f"--post-comment: skipped, missing {', '.join(missing)} "
+             "(advisory -- the rest of this run's output is unaffected)", file=sys.stderr)
+        return
+
+    ok, msg = post_pr_comment(repo_slug, pr_number, summary_md, token)
+    print(f"--post-comment: {'posted' if ok else 'failed'} — {msg}",
+         file=sys.stderr if not ok else sys.stdout)
 
 
 def _cmd_plan(args, repo: Path) -> int:

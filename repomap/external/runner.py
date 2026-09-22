@@ -8,6 +8,7 @@ from pathlib import Path
 from ..model import Finding
 from .bandit import BanditScanner
 from .base import ExternalScanner, ScanDiagnostic
+from .checkov import CheckovScanner
 from .gitleaks import GitleaksScanner
 from .semgrep import SemgrepScanner
 
@@ -15,6 +16,7 @@ ENGINES: dict[str, ExternalScanner] = {
     "semgrep": SemgrepScanner(),
     "bandit": BanditScanner(),
     "gitleaks": GitleaksScanner(),
+    "checkov": CheckovScanner(),
 }
 
 DEFAULT_TIMEOUT = 120

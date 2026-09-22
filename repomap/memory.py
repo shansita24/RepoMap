@@ -139,7 +139,9 @@ class Memory:
             return None
         db = Path(cache_dir) / "repomap.db"
         db.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(db)
+        # same shared repomap.db a concurrent scan may be mid-write on --
+        # see store.py's Store.__init__ for the full explanation.
+        conn = sqlite3.connect(db, timeout=30)
         conn.row_factory = sqlite3.Row
         emb = embedder
         if emb is None:
@@ -172,7 +174,7 @@ class Memory:
         if not db.exists():
             return False
         try:
-            conn = sqlite3.connect(db)
+            conn = sqlite3.connect(db, timeout=30)
             row = conn.execute(
                 "SELECT 1 FROM memory_items WHERE repo_key=? LIMIT 1",
                 (str(Path(repo).resolve()),)).fetchone()

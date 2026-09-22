@@ -232,7 +232,12 @@ _SECURITY_TABLES = ("data_flow_paths", "findings", "finding_evidence",
 class Store:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(db_path)
+        # a generous busy-timeout: the dashboard opens a fresh Store per
+        # read-only API call (server.py::list_investigations etc.) while a
+        # long scan may be mid-write-transaction against the same file on
+        # another thread — wait for it rather than failing immediately on
+        # the sqlite3 default (5s), which a large repo's scan can exceed.
+        self.conn = sqlite3.connect(db_path, timeout=30)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
@@ -242,8 +247,15 @@ class Store:
         cur = self.conn.execute(
             "SELECT value FROM meta WHERE key='schema_version'"
         ).fetchone() if self._has_table("meta") else None
-        if cur is not None and int(cur["value"]) != SCHEMA_VERSION:
-            # simplest safe migration: drop derived + cache tables, keep nothing
+        if cur is not None and int(cur["value"]) == SCHEMA_VERSION:
+            return   # already current -- no write needed. Without this,
+                     # every Store() construction (including the read-only
+                     # ones above) unconditionally re-runs a schema-version
+                     # UPSERT, taking a write lock it doesn't need and
+                     # colliding with a concurrent scan's real write.
+        if cur is not None:
+            # a real version mismatch (we already returned above on a match)
+            # -- simplest safe migration: drop derived + cache tables, keep nothing
             for t in ("files", *_INDEX_TABLES, *_SECURITY_TABLES, *_SCIP_TABLES,
                       "analysis_runs"):
                 self.conn.execute(f"DROP TABLE IF EXISTS {t}")

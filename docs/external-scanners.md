@@ -47,6 +47,7 @@ repo files
 | **Semgrep** | `semgrep` | `pip install semgrep` | multi-language patterns; bundled offline rule pack (`external/rules/local.yml`), or point `--semgrep-config` at your own local pack | none (`--metrics=off`, local config) |
 | **Bandit** | `bandit` | `pip install bandit` | Python-specific | none |
 | **Gitleaks** | `gitleaks` | not a Python package — [releases](https://github.com/gitleaks/gitleaks) / `brew install gitleaks` / `choco install gitleaks` | secret patterns, working tree only (`--no-git`) | none |
+| **Checkov** | `checkov` | `pip install checkov` | infrastructure-as-code misconfigurations (Dockerfile, Terraform, Kubernetes, CloudFormation, Helm, ...) + its own embedded-secret scan | none |
 
 Each is auto-detected (`shutil.which`); an engine you haven't installed is
 reported as `skipped` in diagnostics, not an error.
@@ -54,7 +55,7 @@ reported as `skipped` in diagnostics, not an error.
 ## Usage
 
 ```bash
-repomap security ./repo --external                       # all three (skips what's missing)
+repomap security ./repo --external                       # all four (skips what's missing)
 repomap security ./repo --external semgrep,bandit         # just these
 repomap security ./repo --external --external-timeout 60  # per-engine subprocess timeout
 repomap security ./repo --external semgrep --semgrep-config ./my-rules/   # your own local pack
@@ -76,6 +77,45 @@ finding, but never dropped either). Severity/confidence come straight from
 Bandit's own `issue_severity` / `issue_confidence` — a scanner-only confidence
 (0.35 / 0.55 / 0.75), deliberately capped below what a *proven* RepoMap taint
 path can reach.
+
+## Checkov (`external/checkov.py`)
+
+`check_type == "secrets"` maps to `category="hardcoded-secret"` (so it
+correlates/dedupes with native + Gitleaks secret findings through the
+same pipeline below); every other `check_type` (dockerfile, terraform,
+kubernetes, cloudformation, helm, ...) maps to a new `category=
+"infra-misconfig"` — a class of issue nothing else in RepoMap detects.
+The open-source ruleset reports no `severity` of its own (confirmed live —
+every check comes back `"severity": null`), so a small fallback table
+stands in (`secrets` → high, everything else → medium); checkov's own
+value is used when a future ruleset does provide one. Its `guideline` URL
+becomes the finding's `remediation` directly.
+
+Two Windows-specific fixes were needed and are worth knowing about if this
+adapter ever needs touching again: `pip install checkov` puts a `.CMD`
+shim on PATH rather than a `.exe`, which `subprocess.run([...])` can't
+execute without resolving the full path first (`shutil.which`); and
+checkov internally computes a path relative to the *process* working
+directory on some code paths, which raises on Windows when that cwd and
+the scanned repo are on different drive letters — fixed by running with
+`cwd=repo`. Vendor-directory exclusion (`--skip-path`) is passed as one
+flag per directory name rather than a single `|`-joined regex, because a
+`.cmd` invocation is always re-parsed by `cmd.exe`'s own batch
+interpreter regardless of how the argv list was quoted, and it treats an
+unescaped `|` in that re-parsed line as a real pipe.
+
+**A third bug, found comparing RepoMap's output against a standalone
+full-ruleset Semgrep scan of the same repo**: passing checkov `-d
+<absolute path>` while *also* setting `cwd=` to that same absolute path
+(the fix above) makes checkov silently return a **zero-resource summary**
+— exit 0, no error, no exception, just `{"resource_count": 0, "failed":
+0, ...}` — instead of scanning anything. Confirmed reproducible: the exact
+same command with `-d "."` instead of the absolute path, `cwd` unchanged,
+scans correctly. Root cause not traced inside checkov itself; the fix is
+`-d "."` always, never the absolute repo path, whenever `cwd=repo` is
+also set. This one is worth remembering — it fails *silently*, so a
+correctness regression here would look like "checkov ran fine, found
+nothing" rather than an error anyone would notice.
 
 ## Deduplication (`external/dedup.py`)
 
@@ -111,7 +151,8 @@ external disagreement.
 
 - Not a replacement for RepoMap's own taint engine — that stays the
   proof-required, always-on core.
-- Not OSV-Scanner / Trivy (dependency-vulnerability / container / IaC
-  scanning) — a distinct, still-open follow-up (`docs/roadmap.md`).
+- Not OSV-Scanner / Trivy (dependency-vulnerability / container scanning) —
+  a distinct, still-open follow-up (`docs/roadmap.md`). IaC misconfiguration
+  scanning specifically is now covered by Checkov, above.
 - Not an LLM triage layer — `repomap/agent/llm.py` is a separate, still-unwired
   seam; this layer produces more *deterministic* evidence, nothing speculative.

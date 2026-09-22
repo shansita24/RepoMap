@@ -1,0 +1,7 @@
+{
+  "class": "safe",
+  "expect_present": [
+    {"file": "app.py", "line": 13, "rule_id": "missing-authorization", "cwe": "CWE-862"}
+  ],
+  "expect_absent_rules": ["sqli", "command-injection"]
+}

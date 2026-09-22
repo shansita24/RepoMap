@@ -129,3 +129,40 @@ def test_ci_fail_on_gates_exit_code(tmp_path: Path):
     rc_blocking = main(["ci", str(repo), "--cache-dir", str(cache), "--base", base,
                         "--fail-on", "low", "-q"])
     assert rc_blocking == 1
+
+
+def test_ci_post_comment_skips_advisory_without_credentials(tmp_path, monkeypatch, capsys):
+    # no GITHUB_TOKEN / GITHUB_REPOSITORY / GITHUB_REF / --pr-number anywhere
+    # -- --post-comment must not crash `ci`, just skip with a clear message
+    for var in ("GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_REF"):
+        monkeypatch.delenv(var, raising=False)
+    repo = tmp_path / "repo"
+    base = _init_git_repo(repo)
+    _w(repo, "app.py", "x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "init")
+
+    rc = main(["ci", str(repo), "--cache-dir", str(tmp_path / "cache"), "--base", base,
+              "--post-comment", "-q"])
+    assert rc == 0   # still advisory -- the missing credentials don't fail the run
+    assert "skipped" in capsys.readouterr().err
+
+
+def test_ci_post_comment_posts_when_credentials_resolve(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok_abc")
+    calls = []
+    monkeypatch.setattr("repomap.github.post_pr_comment",
+                        lambda *a, **kw: (calls.append((a, kw)), (True, "posted (HTTP 201)"))[1])
+
+    repo = tmp_path / "repo"
+    base = _init_git_repo(repo)
+    _w(repo, "app.py", "x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "init")
+
+    rc = main(["ci", str(repo), "--cache-dir", str(tmp_path / "cache"), "--base", base,
+              "--post-comment", "--pr-number", "7", "--repo-slug", "acme/widgets", "-q"])
+    assert rc == 0
+    assert len(calls) == 1
+    args, _ = calls[0]
+    assert args[0] == "acme/widgets" and args[1] == 7 and args[3] == "tok_abc"

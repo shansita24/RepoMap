@@ -1,0 +1,10 @@
+{
+  "class": "vulnerable",
+  "expect_present": [
+    {"file": "main.go", "line": 12, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "main.go", "line": 14, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "main.go", "line": 18, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "main.go", "line": 20, "rule_id": "command-injection", "cwe": "CWE-78"}
+  ],
+  "expect_absent_rules": []
+}

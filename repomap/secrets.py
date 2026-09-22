@@ -33,6 +33,19 @@ _PLACEHOLDER = re.compile(
 
 _SKIP_EXT = {".min.js", ".map", ".lock", ".svg", ".pyc"}
 
+#: a template/example file names the env vars it needs, not real values --
+#: matching on the filename shape, not content (see docs/limitations.md:
+#: a real secret genuinely committed under one of these names is still
+#: missed, same tradeoff as every other heuristic in this module).
+_SKIP_FILENAME = re.compile(
+    r"(?i)(^|[/\\])\.?env\.(example|sample|template)$|\.sample\.[^/\\]+$")
+
+#: a translated UI label containing a security-shaped word (e.g. the
+#: field label for "password" in a non-English locale) is not a secret --
+#: same class of false positive as the filename check above, scoped by
+#: path instead of name. Not content-aware: this skips the whole file.
+_SKIP_PATH = re.compile(r"(?i)(^|[/\\])(locales?|i18n|lang|translations)([/\\]|$)")
+
 
 def _entropy(s: str) -> float:
     if not s:
@@ -50,6 +63,8 @@ def _redact(value: str, kind: str) -> str:
 
 def scan_file(rel_path: str, data: bytes) -> list[SecretLocation]:
     if any(rel_path.endswith(e) for e in _SKIP_EXT):
+        return []
+    if _SKIP_FILENAME.search(rel_path) or _SKIP_PATH.search(rel_path):
         return []
     try:
         text = data.decode("utf-8", "replace")

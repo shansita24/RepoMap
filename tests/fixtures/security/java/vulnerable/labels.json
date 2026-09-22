@@ -1,0 +1,8 @@
+{
+  "class": "vulnerable",
+  "expect_present": [
+    {"file": "UserController.java", "line": 14, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "UserController.java", "line": 20, "rule_id": "command-injection", "cwe": "CWE-78"}
+  ],
+  "expect_absent_rules": []
+}

@@ -1,0 +1,8 @@
+{
+  "class": "vulnerable",
+  "expect_present": [
+    {"file": "server.js", "line": 8, "rule_id": "sqli", "cwe": "CWE-89"},
+    {"file": "server.js", "line": 13, "rule_id": "command-injection", "cwe": "CWE-78"}
+  ],
+  "expect_absent_rules": []
+}
