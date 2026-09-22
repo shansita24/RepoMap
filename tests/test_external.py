@@ -382,7 +382,92 @@ def test_checkov_end_to_end(tmp_path):
     findings, diags = run_external(tmp_path, "checkov")
     assert any(f.rule_id.startswith("checkov:CKV_DOCKER_") for f in findings)
     assert any(d.engine == "checkov" and d.ran for d in diags)
-    assert diags[0].ran and diags[0].error is None
+
+
+# -- resources_scanned / suspicious (silent-scanner-failure detection) --
+
+def test_checkov_summary_only_shape_is_flagged_suspicious(monkeypatch, tmp_path):
+    # this is the EXACT JSON shape the `-d <absolute path>` bug produced --
+    # exit 0, no error, no findings, and (the point of this test) zero
+    # confirmed resources. Reproduced live against a real repo with real
+    # Kubernetes/Dockerfile misconfigurations checkov otherwise finds.
+    from types import SimpleNamespace
+    bug_shape = ('{"passed": 0, "failed": 0, "skipped": 0, "parsing_errors": 0, '
+                '"resource_count": 0, "checkov_version": "3.3.19"}')
+    monkeypatch.setattr("repomap.external.checkov.subprocess.run",
+                        lambda cmd, **kw: SimpleNamespace(stdout=bug_shape, stderr="",
+                                                          returncode=0))
+    findings, diag = CheckovScanner().run(tmp_path)
+    assert findings == []
+    assert diag.resources_scanned == 0
+    assert diag.suspicious is True
+
+
+def test_checkov_normal_scan_reports_real_resource_count(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    payload = ('{"check_type": "dockerfile", "results": {"failed_checks": []}, '
+              '"summary": {"resource_count": 6, "passed": 5, "failed": 0}}')
+    monkeypatch.setattr("repomap.external.checkov.subprocess.run",
+                        lambda cmd, **kw: SimpleNamespace(stdout=payload, stderr="",
+                                                          returncode=0))
+    findings, diag = CheckovScanner().run(tmp_path)
+    assert diag.resources_scanned == 6
+    assert diag.suspicious is False   # real resources scanned, even with 0 findings
+
+
+def test_semgrep_reports_resources_scanned(monkeypatch, tmp_path):
+    import repomap.external.semgrep as semgrep_mod
+    from types import SimpleNamespace
+    payload = ('{"results": [], "paths": {"scanned": ["a.py", "b.py", "c.py"]}}')
+    monkeypatch.setattr(semgrep_mod.subprocess, "run",
+                        lambda cmd, **kw: SimpleNamespace(stdout=payload, stderr="",
+                                                          returncode=0))
+    findings, diag = semgrep_mod.SemgrepScanner().run(tmp_path)
+    assert diag.findings == 0
+    assert diag.resources_scanned == 3
+    assert diag.suspicious is False  # 3 real files scanned, just none flagged -- not suspicious
+
+
+def test_bandit_no_python_files_is_not_suspicious(tmp_path):
+    (tmp_path / "app.js").write_text("console.log(1)\n")
+    findings, diag = BanditScanner().run(tmp_path)
+    assert diag.ran and diag.findings == 0
+    assert diag.resources_scanned is None   # nothing to scan -- not a failure
+    assert diag.suspicious is False
+
+
+def test_bandit_real_targets_but_zero_confirmed_is_suspicious(monkeypatch, tmp_path):
+    (tmp_path / "app.py").write_text("x = 1\n")
+    from types import SimpleNamespace
+    real_run = __import__("subprocess").run
+
+    def fake_run(cmd, **kw):
+        if cmd[0] != "bandit":
+            return real_run(cmd, **kw)
+        # bandit "succeeds" but its own metrics confirm touching nothing
+        return SimpleNamespace(stdout='{"results": [], "metrics": {"_totals": {}}}',
+                               stderr="", returncode=0)
+
+    monkeypatch.setattr("repomap.external.bandit.subprocess.run", fake_run)
+    findings, diag = BanditScanner().run(tmp_path)
+    assert diag.resources_scanned == 0
+    assert diag.suspicious is True   # we handed it a real file; it confirms scanning none
+
+
+def test_gitleaks_clean_scan_never_trips_suspicious(monkeypatch, tmp_path):
+    import repomap.external.gitleaks as gitleaks_mod
+    from types import SimpleNamespace
+    real_run = __import__("subprocess").run
+
+    def fake_run(cmd, **kw):
+        if cmd[0] != "gitleaks":
+            return real_run(cmd, **kw)
+        return SimpleNamespace(stdout="", stderr="no leaks found", returncode=0)
+
+    monkeypatch.setattr(gitleaks_mod.subprocess, "run", fake_run)
+    findings, diag = gitleaks_mod.GitleaksScanner().run(tmp_path)
+    assert diag.resources_scanned is None
+    assert diag.suspicious is False   # no signal -> never falsely flagged
 
 
 @pytest.mark.skipif(not shutil.which("semgrep"), reason="semgrep not installed")

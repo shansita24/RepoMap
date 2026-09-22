@@ -50,7 +50,13 @@ class GitleaksScanner(ExternalScanner):
     binary = "gitleaks"
 
     def _invoke(self, repo: Path, *, timeout: int,
-               config: str | None) -> tuple[list[Finding], int | None]:
+               config: str | None) -> tuple[list[Finding], int | None, int | None]:
+        # gitleaks' JSON report is a bare findings array -- confirmed live,
+        # no structured "files/resources scanned" count anywhere in its
+        # output (only a human-readable byte count on stderr, e.g. "scanned
+        # ~50 bytes (50 bytes) in 175ms"). Always None here rather than
+        # parsing that log text, which would be fragile across versions --
+        # an honest gap, not a guessed-at number. See docs/external-scanners.md.
         with tempfile.TemporaryDirectory(prefix="repomap-gitleaks-") as td:
             report = Path(td) / "report.json"
             cfg = config
@@ -64,12 +70,12 @@ class GitleaksScanner(ExternalScanner):
             if not report.exists():
                 if proc.returncode != 0:
                     raise RuntimeError((proc.stderr or proc.stdout or "no output")[:300])
-                return [], proc.returncode          # no leaks -> gitleaks writes nothing
+                return [], proc.returncode, None    # no leaks -> gitleaks writes nothing
             try:
                 data = json.loads(report.read_text("utf-8", "replace") or "[]")
             except ValueError:
                 raise RuntimeError("gitleaks produced a non-JSON report")
-        return [_to_finding(repo, r) for r in data], proc.returncode
+        return [_to_finding(repo, r) for r in data], proc.returncode, None
 
 
 def _to_finding(repo: Path, r: dict) -> Finding:

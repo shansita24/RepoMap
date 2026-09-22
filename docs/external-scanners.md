@@ -117,6 +117,46 @@ also set. This one is worth remembering — it fails *silently*, so a
 correctness regression here would look like "checkov ran fine, found
 nothing" rather than an error anyone would notice.
 
+## Silent-failure detection (`ScanDiagnostic.suspicious`)
+
+The Checkov bug documented above — an engine reporting `ran=True, findings=0`
+while having actually scanned nothing — was only caught by chance, cross-
+checking RepoMap's output against a separate tool's scan of the same repo.
+Nothing in RepoMap itself flagged it, because "ran successfully, found
+nothing" and "silently scanned nothing" produce identical output otherwise.
+
+Every `ScanDiagnostic` now also carries:
+
+```python
+resources_scanned: int | None   # a tool-confirmed count, or None when the engine reports none
+suspicious: bool                # ran, found nothing, AND confirmed it touched nothing
+```
+
+`resources_scanned` always comes from a field the underlying tool itself
+reports as having actually processed — never an echo of the file list
+RepoMap handed it, and never a guess:
+
+| Engine | Source of `resources_scanned` |
+|---|---|
+| Semgrep | `len(data["paths"]["scanned"])` — semgrep's own confirmed file list |
+| Bandit | count of per-file keys in `data["metrics"]` (excluding `_totals`) |
+| Checkov | `summary.resource_count` (or the top-level fallback shape) — the exact field the original bug's output was missing a check for |
+| Gitleaks | **always `None`** — gitleaks' JSON report is a bare findings array with no structured scanned-count anywhere; only a human-readable byte count on stderr, which is deliberately not parsed (fragile across versions). An honest gap, not a guessed-at number. |
+
+`suspicious` is computed once, centrally, in `ExternalScanner.run()`:
+`resources_scanned == 0 and findings == 0`. Since `None == 0` is `False` in
+Python, an engine with no signal (gitleaks) is never falsely flagged.
+
+Surfaced in three places: a `⚠` warning line on stderr from the CLI summary,
+a `suspicious` status pill (plus a `resources scanned` column) in the
+dashboard's Engine diagnostics table, and the raw fields in
+`security.json`'s `external.diagnostics[]` for anything else querying it
+directly. This is a visibility feature, not a self-healing one — nothing
+retries or auto-fixes a suspicious run; a human or a CI gate decides what to
+do with the warning. It also doesn't catch every silent-failure shape (e.g.
+an engine that touches one file out of a thousand and calls it done) — see
+`docs/limitations.md`.
+
 ## Deduplication (`external/dedup.py`)
 
 Two findings are the *same* location iff: same `file`, same `category`
@@ -136,8 +176,12 @@ external disagreement.
 ## Adding a new adapter
 
 1. Subclass `ExternalScanner` (`external/base.py`): set `name`, `binary`,
-   implement `_invoke(repo, timeout, config) -> (findings, exit_code)` — may
-   raise, the base class's `run()` wraps it into a `ScanDiagnostic`.
+   implement `_invoke(repo, timeout, config) -> (findings, exit_code,
+   resources_scanned)` — may raise, the base class's `run()` wraps it into a
+   `ScanDiagnostic` and computes `suspicious` from the third value. Return
+   `None` for `resources_scanned` when the engine's own output gives no way
+   to confirm a count — never estimate one from RepoMap's own input file
+   list (see "Silent-failure detection" above).
 2. Build each `Finding` via `external/normalize.py::make_finding(engine=...,
    rule_id=..., category=..., ...)` so namespacing/attribution stay consistent.
 3. Map the engine's own severity/confidence vocabulary through

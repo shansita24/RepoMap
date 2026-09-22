@@ -23,7 +23,7 @@ class SemgrepScanner(ExternalScanner):
     binary = "semgrep"
 
     def _invoke(self, repo: Path, *, timeout: int,
-               config: str | None) -> tuple[list[Finding], int | None]:
+               config: str | None) -> tuple[list[Finding], int | None, int | None]:
         cfg = config or str(DEFAULT_RULES)
         cmd = [self.binary, "--config", cfg, "--json", "--metrics=off",
                "--quiet", "--timeout", str(max(1, timeout - 5)), str(repo)]
@@ -33,8 +33,12 @@ class SemgrepScanner(ExternalScanner):
         except ValueError:
             if proc.returncode not in (0, 1):
                 raise RuntimeError((proc.stderr or "no output")[:300])
-            return [], proc.returncode
-        return [_to_finding(repo, r) for r in data.get("results", [])], proc.returncode
+            return [], proc.returncode, None
+        # data["paths"]["scanned"] is semgrep's own confirmed file list --
+        # confirmed live, this is real per-file output, not an estimate.
+        scanned = len(data.get("paths", {}).get("scanned", []))
+        return ([_to_finding(repo, r) for r in data.get("results", [])],
+               proc.returncode, scanned)
 
 
 def _to_finding(repo: Path, r: dict) -> Finding:

@@ -645,12 +645,14 @@ function external(host,r){
         `<div class="tile"><div class="v">${fmt(v)}</div><div class="k">${esc(k)}</div></div>`).join("")}
       <div class="tile"><div class="v">${fmt(sec.summary.corroborated_findings||0)}</div><div class="k">corroborated</div></div></div>
     <div class="panel flush"><h2>Engine diagnostics</h2><div class="twrap"><table>
-      <thead><tr><th>engine</th><th>status</th><th>findings</th><th>duration</th><th>note</th></tr></thead>
+      <thead><tr><th>engine</th><th>status</th><th>findings</th><th>resources scanned</th><th>duration</th><th>note</th></tr></thead>
       <tbody>${ext.diagnostics.map(d=>`<tr>
         <td>${esc(d.engine)}</td>
-        <td>${d.ran?'<span class="pill ok">ran</span>':'<span class="pill warn">skipped</span>'}</td>
-        <td>${fmt(d.findings)}</td><td>${d.duration_sec}s</td>
-        <td class="mono" style="color:var(--fg-mute)">${esc(d.error||"")}</td></tr>`).join("")}
+        <td>${d.ran?(d.suspicious?'<span class="pill bad">suspicious</span>':'<span class="pill ok">ran</span>'):'<span class="pill warn">skipped</span>'}</td>
+        <td>${fmt(d.findings)}</td>
+        <td class="mono" style="color:var(--fg-mute)">${d.resources_scanned==null?"—":fmt(d.resources_scanned)}</td>
+        <td>${d.duration_sec}s</td>
+        <td class="mono" style="color:var(--fg-mute)">${d.suspicious?"⚠ ran but confirmed touching 0 resources — likely a silent failure":esc(d.error||"")}</td></tr>`).join("")}
       </tbody></table></div></div>
     <div class="panel"><h2>Corroborated findings <span style="color:var(--fg-mute)">(&gt;1 engine agrees)</span></h2>
       <div class="body" style="padding:0">

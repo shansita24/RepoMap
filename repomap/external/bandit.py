@@ -64,12 +64,16 @@ class BanditScanner(ExternalScanner):
     binary = "bandit"
 
     def _invoke(self, repo: Path, *, timeout: int,
-               config: str | None) -> tuple[list[Finding], int | None]:
+               config: str | None) -> tuple[list[Finding], int | None, int | None]:
         targets = _python_files(repo)
         if not targets:
-            return [], 0
+            # nothing for bandit to even attempt -- a legitimate "not
+            # applicable" (e.g. a non-Python repo), not a silent failure,
+            # so this must never trip `suspicious`.
+            return [], 0, None
         findings: list[Finding] = []
         code = 0
+        scanned = 0
         remaining = float(timeout)
         for i in range(0, len(targets), _CHUNK):
             chunk = targets[i:i + _CHUNK]
@@ -89,7 +93,14 @@ class BanditScanner(ExternalScanner):
                 continue
             code = proc.returncode
             findings.extend(_to_finding(repo, r) for r in data.get("results", []))
-        return findings, code
+            # data["metrics"] is bandit's own per-file confirmation (plus a
+            # "_totals" key to exclude) -- confirmed live, a real
+            # tool-reported count, not an echo of what we handed it.
+            scanned += sum(1 for k in data.get("metrics", {}) if k != "_totals")
+        # we know targets exist (checked above); if bandit confirms
+        # touching none of them despite being handed real files, that's
+        # the unambiguous "ran but did nothing" signature.
+        return findings, code, scanned
 
 
 def _python_files(repo: Path) -> list[str]:

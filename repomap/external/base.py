@@ -23,6 +23,16 @@ class ScanDiagnostic:
     exit_code: int | None = None
     findings: int = 0
     error: str | None = None
+    #: tool-confirmed count of files/resources the engine says it actually
+    #: touched (from the engine's own output, not RepoMap's input file
+    #: list) -- None when the engine's output doesn't expose one (gitleaks
+    #: today). See ExternalScanner.run()'s `suspicious` computation.
+    resources_scanned: int | None = None
+    #: ran, found nothing, AND confirmed it touched nothing -- exactly the
+    #: shape of a silent failure (found by hand once: checkov's `-d
+    #: <absolute path>` + matching `cwd=` bug returned this signature with
+    #: no error at all). None-valued resources_scanned never trips this.
+    suspicious: bool = False
 
 
 class ExternalScanner(ABC):
@@ -48,9 +58,11 @@ class ExternalScanner(ABC):
             return [], diag
         started = time.time()
         try:
-            findings, diag.exit_code = self._invoke(repo, timeout=timeout, config=config)
+            findings, diag.exit_code, diag.resources_scanned = self._invoke(
+                repo, timeout=timeout, config=config)
             diag.ran = True
             diag.findings = len(findings)
+            diag.suspicious = diag.resources_scanned == 0 and diag.findings == 0
             return findings, diag
         except Exception as exc:                      # never crash the scan
             diag.error = f"{type(exc).__name__}: {exc}"[:400]
@@ -60,9 +72,13 @@ class ExternalScanner(ABC):
 
     @abstractmethod
     def _invoke(self, repo: Path, *, timeout: int,
-               config: str | None) -> tuple[list[Finding], int | None]:
+               config: str | None) -> tuple[list[Finding], int | None, int | None]:
         """Run the subprocess and parse its output. May raise — the public
-        `run()` wraps this. Returns (findings, exit_code)."""
+        `run()` wraps this. Returns (findings, exit_code, resources_scanned)
+        -- the third value is a tool-confirmed count when the engine's own
+        output provides one, None when it doesn't (never guess/estimate
+        one from RepoMap's own input file list -- that would just echo
+        back what we asked for, not confirm what the tool actually did)."""
 
 
 def rel(repo: Path, path: str) -> str:

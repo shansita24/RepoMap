@@ -98,6 +98,14 @@ backed, but evidence-backed is not the same as proven.
   repo with an unusually-named build/vendor directory can still get scanned
   inside it, unlike RepoMap's own `discover_files`, which is genuinely
   `.gitignore`-aware.
+- **`ScanDiagnostic.suspicious` catches "ran but confirmed touching zero
+  resources," not every silent-failure shape.** It's computed from a
+  tool-confirmed `resources_scanned` count (see `docs/external-scanners.md`)
+  that's `None` — and so never trips `suspicious` — for Gitleaks, whose JSON
+  output has no such field at all. It also would not catch an engine that
+  scans one file out of a thousand and calls it done (a real but partial
+  run, not a zero-resource one) — that failure mode still needs a human
+  reading the actual finding count against expectations.
 
 ## Network access — the complete list
 

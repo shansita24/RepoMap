@@ -337,6 +337,13 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
             if d["ran"]:
                 print(f"  external [{d['engine']}]: {d['findings']} finding(s) in "
                       f"{d['duration_sec']}s")
+                if d.get("suspicious"):
+                    # plain ASCII, not a unicode warning glyph -- confirmed live that
+                    # Python's default stdout/stderr encoding on a native Windows
+                    # console (cp1252) raises UnicodeEncodeError on e.g. U+26A0.
+                    print(f"  ! external [{d['engine']}]: suspicious — reported 0 findings "
+                          "AND 0 resources scanned, likely a silent failure, not a clean scan",
+                          file=sys.stderr)
             else:
                 print(f"  external [{d['engine']}]: skipped — {d.get('error', '?')}",
                       file=sys.stderr)

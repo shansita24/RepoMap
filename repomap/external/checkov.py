@@ -66,7 +66,7 @@ class CheckovScanner(ExternalScanner):
     binary = "checkov"
 
     def _invoke(self, repo: Path, *, timeout: int,
-               config: str | None) -> tuple[list[Finding], int | None]:
+               config: str | None) -> tuple[list[Finding], int | None, int | None]:
         # resolved full path, not the bare name -- see module docstring
         # (a bare "checkov" fails on Windows, where it's a .CMD shim)
         binary = shutil.which(self.binary) or self.binary
@@ -90,14 +90,22 @@ class CheckovScanner(ExternalScanner):
         except ValueError:
             if proc.returncode not in (0, 1):
                 raise RuntimeError((proc.stderr or "no output")[:300])
-            return [], proc.returncode
+            return [], proc.returncode, None
         blocks = data if isinstance(data, list) else [data]
         findings: list[Finding] = []
+        resources = 0
         for block in blocks:
             check_type = block.get("check_type", "unknown")
             for r in block.get("results", {}).get("failed_checks", []):
                 findings.append(_to_finding(repo, check_type, r))
-        return findings, proc.returncode
+            # resource_count lives under "summary" on a normal per-framework
+            # block, but at the TOP level on the "summary-only" fallback
+            # shape checkov returns when nothing matched any framework at
+            # all (the exact shape the -d <absolute path> bug produced) --
+            # check both, confirmed live against real output of each shape.
+            resources += block.get("summary", {}).get("resource_count",
+                                                       block.get("resource_count", 0)) or 0
+        return findings, proc.returncode, resources
 
 
 def _to_finding(repo: Path, check_type: str, r: dict) -> Finding:
