@@ -120,6 +120,35 @@ def test_no_fabricated_locations(tmp_path):
         assert 1 <= f["line"] <= len(src) or f["file"] != "app.py"
 
 
+def test_same_named_functions_in_different_files_are_not_conflated(tmp_path):
+    """Two unrelated files (no import relationship) each define a top-level
+    route handler named `handle` -- the same qualified_name, since Python's
+    own __qualname__ convention (mirrored by the analyzer) doesn't include
+    the module. `a/app.py`'s `handle(name)` takes a path param and feeds it
+    into a real command injection; `b/app.py`'s `handle()` takes no params
+    and does nothing with input. Command injection has no taint-free
+    structural fallback (unlike SQL's `_dynamic_query_flows`), so this only
+    passes when the taint engine's own endpoint-seeding and fixpoint tracing
+    get it right.
+
+    Reproduces a real bug found comparing repomap against a manual review of
+    a multi-app repo: the taint engine's function index used to be keyed by
+    qualified_name alone, so whichever file was indexed last silently won
+    the dict slot. Here that was `b/app.py`'s paramless handler, which
+    starved the real vulnerability in `a/app.py` of its seeded parameter --
+    confirmed by reverting this fix locally: the finding disappears
+    entirely (0 findings, 0 data-flow paths), it doesn't just move file."""
+    s = _scan(tmp_path, "python/name_collision")
+    hits = [f for f in s["findings"]
+            if f["rule_id"] == "command-injection" and f["status"] == "reported"]
+    assert len(hits) == 1
+    assert hits[0]["file"] == "a/app.py"
+    assert len(s["data_flow_paths"]) == 1
+    for p in s["data_flow_paths"]:
+        for step in p["steps"]:
+            assert step["file"] == "a/app.py", f"step attributed to the wrong file: {step}"
+
+
 def test_determinism(tmp_path):
     a = _scan(tmp_path / "a", "python/vulnerable")
     b = _scan(tmp_path / "b", "python/vulnerable")

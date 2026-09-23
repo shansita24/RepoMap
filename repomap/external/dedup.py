@@ -3,7 +3,8 @@ list, or attribute them as engines agreeing with each other, rather than
 reporting the same vulnerability two or three times.
 
 Match key: same file + same correlation `category` + lines within `WINDOW` of
-each other. `category` is `finding.category` if set (external) else
+each other, **and the incoming finding's engine isn't already represented on
+the candidate target**. `category` is `finding.category` if set (external) else
 `finding.rule_id` (native — the rule id already *is* the category there).
 
     native flow + external match  -> native finding stays primary, confidence
@@ -13,6 +14,18 @@ each other. `category` is `finding.category` if set (external) else
                                       (uncorroborated) confidence — never
                                       boosted, per the "scanner confidence only"
                                       rule.
+
+The same-engine exclusion matters because `category` falls back to the
+engine's own rule id being absent from its correlation table (e.g. Bandit's
+B104 "bind all interfaces" and B201 "flask debug true" both fall back to
+category "other" — two genuinely different issues, not two reports of one).
+Without it, two distinct findings from one engine landing on the same or a
+nearby line silently collapse into one and the second is lost outright —
+confirmed live against Checkov, which reports both CKV_DOCKER_2 (missing
+HEALTHCHECK) and CKV_DOCKER_3 (runs as root) on the same Dockerfile line
+range; before this guard, CKV_DOCKER_3 vanished from the report entirely.
+This function's job is cross-engine corroboration ("two tools agree"), never
+same-engine consolidation ("this tool said two things here").
 """
 from __future__ import annotations
 
@@ -37,13 +50,16 @@ def merge(native: list[Finding], external: list[Finding]) -> list[Finding]:
     standalone: list[Finding] = []
 
     for ext in external:
+        ext_engine = ext.engines[0]
         target = next((m for m in merged
                        if m.file == ext.file and _category(m) == _category(ext)
-                       and abs(m.line - ext.line) <= WINDOW), None)
+                       and abs(m.line - ext.line) <= WINDOW
+                       and ext_engine not in m.engines), None)
         if target is None:
             target = next((s for s in standalone
                            if s.file == ext.file and _category(s) == _category(ext)
-                           and abs(s.line - ext.line) <= WINDOW), None)
+                           and abs(s.line - ext.line) <= WINDOW
+                           and ext_engine not in s.engines), None)
         if target is None:
             standalone.append(ext)
             continue

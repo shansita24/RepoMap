@@ -53,33 +53,47 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
         *, max_hops: int = 3) -> dict:
     cat = catalog or Catalog()
 
-    # -- index functions by qualified name -----------------------------
-    fns: dict[str, _Fn] = {}
+    # -- index functions by (file, qualified name) ----------------------
+    # Python's own __qualname__ convention (which the analyzers mirror) does
+    # NOT include the module: a top-level function's qualified_name is just
+    # its bare name. Two independent files that each define e.g. a Flask
+    # `def chat(): ...` route handler collide on that name. Keying `fns` by
+    # qualified_name alone -- as this used to -- let whichever file's symbol
+    # was indexed last silently win the dict slot, so an EARLIER file's own
+    # assigns/calls got appended onto that winner's (wrong) `_Fn.file`, and
+    # every taint step for the earlier file's function was then reported
+    # against the wrong file (real line numbers, wrong file — a fabricated
+    # *location*, contradicting this module's own guarantee). Confirmed live
+    # against a real multi-app repo where two unrelated route handlers named
+    # `chat()` in different directories caused exactly this.
+    fns: dict[tuple[str, str], _Fn] = {}
     for fa in files:
         for s in fa.symbols:
             if s.kind in ("function", "method", "constructor"):
-                fns[s.qualified_name] = _Fn(s.qualified_name, s.file, s.language,
-                                            _clean_params(s.params), s.line)
+                fns[(s.file, s.qualified_name)] = _Fn(
+                    s.qualified_name, s.file, s.language, _clean_params(s.params), s.line)
         # a synthetic module-scope function per file catches inline / anonymous
         # handlers (e.g. Express `app.get("/x", (req,res)=>{...})`) whose bodies
         # are not named declarations.
         mkey = f"<module>:{fa.path}"
-        fns[mkey] = _Fn(mkey, fa.path, fa.language or "", [], 1)
+        fns[(fa.path, mkey)] = _Fn(mkey, fa.path, fa.language or "", [], 1)
 
     for fa in files:
         mkey = f"<module>:{fa.path}"
         for a in fa.assigns:
-            fn = fns.get(a.func or "") or fns[mkey]
+            fn = fns.get((fa.path, a.func or "")) or fns[(fa.path, mkey)]
             fn.assigns.append(a)
         for c in fa.calls:
-            fn = fns.get(c.caller or "") or fns[mkey]
+            fn = fns.get((fa.path, c.caller or "")) or fns[(fa.path, mkey)]
             fn.calls.append(c)
 
-    # endpoint handler qualified-name -> endpoint (for param seeding)
-    ep_by_handler: dict[str, object] = {}
+    # (file, endpoint handler qualified-name) -> endpoint (for param seeding)
+    # -- same file-qualification for the same reason: two same-named route
+    # handlers in different files must not seed each other's parameters.
+    ep_by_handler: dict[tuple[str, str], object] = {}
     for e in endpoints:
-        ep_by_handler[e.handler] = e
-        ep_by_handler[e.handler.split(".")[-1]] = e
+        ep_by_handler[(e.file, e.handler)] = e
+        ep_by_handler[(e.file, e.handler.split(".")[-1])] = e
 
     paths: list[DataFlowPath] = []
     seen_ids: set[str] = set()
@@ -179,10 +193,10 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
         # inter-procedural: pass tainted args into resolved callees
         if hops < max_hops:
             for c in fn.calls:
-                if c.status != "resolved" or not c.callee_symbol:
+                if c.status != "resolved" or not c.callee_symbol or not c.callee_file:
                     continue
-                callee = fns.get(c.callee_symbol)
-                if callee is None or callee.qual in visiting:
+                callee = fns.get((c.callee_file, c.callee_symbol))
+                if callee is None or (callee.file, callee.qual) in visiting:
                     continue
                 arg_map = _map_args(c.args, callee.params)
                 new_seed: dict[str, tuple] = {}
@@ -206,18 +220,19 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                                 sp.id)], False)
                 if new_seed:
                     analyse(callee, new_seed, hops + 1,
-                            visiting | {fn.qual})
+                            visiting | {(fn.file, fn.qual)})
 
     # -- seed from endpoint handler parameters ----------------------
-    for qual, fn in fns.items():
-        ep = ep_by_handler.get(qual) or ep_by_handler.get(qual.split(".")[-1])
+    for key, fn in fns.items():
+        ep = (ep_by_handler.get((fn.file, fn.qual))
+              or ep_by_handler.get((fn.file, fn.qual.split(".")[-1])))
         seed: dict[str, tuple] = {}
         if ep is not None:
             for p in fn.params:
                 seed[p] = ("http-request", [DataFlowStep(
                     "param", f"{ep.method} {ep.path} :: {p}", fn.file, fn.line,
                     fn.qual, f"framework:{ep.framework}")], False)
-        analyse(fn, seed, 0, frozenset({qual}))
+        analyse(fn, seed, 0, frozenset({key}))
 
     return {
         "data_flow_paths": [_p2d(p) for p in paths],

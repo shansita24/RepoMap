@@ -223,6 +223,38 @@ def test_dedup_external_only_never_gets_native_confidence_boost():
     assert len(merged) == 1 and merged[0].confidence == 0.4     # untouched
 
 
+def test_dedup_never_collapses_two_same_engine_findings_at_the_same_line():
+    # reproduces a real bug found comparing repomap against a full manual
+    # review of OWASP PromptMe: Checkov reports both CKV_DOCKER_2 (missing
+    # HEALTHCHECK) and CKV_DOCKER_3 (runs as root) on the same Dockerfile at
+    # the same line range. Neither check_type is in checkov.py's category
+    # table, so both fall back to the same generic category -- before this
+    # guard, the second one silently vanished as if it were a duplicate of
+    # the first, even though they're two unrelated findings from one engine.
+    e1 = make_finding(engine="checkov", rule_id="CKV_DOCKER_2", category="infra-misconfig",
+                      title="missing healthcheck", severity="medium", confidence=0.5,
+                      file="Dockerfile", line=1, language="dockerfile", message="m")
+    e2 = make_finding(engine="checkov", rule_id="CKV_DOCKER_3", category="infra-misconfig",
+                      title="runs as root", severity="medium", confidence=0.5,
+                      file="Dockerfile", line=1, language="dockerfile", message="m")
+    merged = dedup.merge([], [e1, e2])
+    assert len(merged) == 2
+    assert {f.rule_id for f in merged} == {"checkov:CKV_DOCKER_2", "checkov:CKV_DOCKER_3"}
+
+
+def test_dedup_still_corroborates_same_engine_finding_against_a_different_engine():
+    # the same-engine guard must not block a genuinely different engine from
+    # corroborating a finding that a same-engine pair already produced.
+    e1 = _ext(engine="bandit", line=10)
+    e2 = _ext(engine="bandit", line=11)          # would collide with e1 pre-fix
+    e3 = _ext(engine="semgrep", line=10)          # a real second engine
+    merged = dedup.merge([], [e1, e2, e3])
+    assert len(merged) == 2
+    by_engines = {frozenset(f.engines) for f in merged}
+    assert frozenset({"bandit", "semgrep"}) in by_engines
+    assert frozenset({"bandit"}) in by_engines
+
+
 # -- base.py / graceful degradation --------------------------------------
 
 class _FakeScanner(ExternalScanner):

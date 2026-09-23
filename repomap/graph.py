@@ -143,14 +143,28 @@ def _import_edges(files: list[FileAnalysis]) -> dict[str, set[str]]:
 def _resolve_calls(files: list[FileAnalysis]) -> None:
     # Resolution is scoped per language — a call is never linked to a symbol in
     # another language (cross-language calls are only surfaced via endpoints).
-    by_qual: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)   # lang -> qual -> (file,_)
+    #
+    # `qualified_name` is not globally unique: it mirrors Python's own
+    # __qualname__ convention (and the equivalent shape for other languages
+    # here), which does not include the module/file — two independent files
+    # that each define e.g. a top-level `chat()` route handler share the
+    # exact same qualified name. Every qual-name index below keeps a LIST of
+    # candidate (file, lang) pairs rather than a single winner, and a
+    # collision is narrowed using the caller's own import graph (already
+    # resolved by `_resolve_imports`, which runs before this) before ever
+    # being reported "resolved" — never picked arbitrarily. Confirmed live: a
+    # last-writer-wins single-slot index here silently linked a call to
+    # whichever same-named-function's file happened to be indexed last,
+    # anywhere in the repo, corrupting the reported evidence file for every
+    # caller of that name.
+    by_qual: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
     by_name: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
     ext_prefixes: dict[str, set[str]] = defaultdict(set)
 
     for fa in files:
         for s in fa.symbols:
             if s.kind in ("function", "method", "constructor"):
-                by_qual[s.language][s.qualified_name] = (s.file, s.language)
+                by_qual[s.language][s.qualified_name].append((s.file, s.language))
                 by_name[s.language][s.name].append((s.qualified_name, s.file))
         for imp in fa.imports:
             if imp.kind in ("external", "stdlib"):
@@ -162,6 +176,10 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
         lang = fa.language or ""
         q_by_qual = by_qual.get(lang, {})
         q_by_name = by_name.get(lang, {})
+        # files this caller can plausibly reach: itself, plus whatever it imports.
+        reachable = {imp.resolved_file for imp in fa.imports if imp.resolved_file}
+        reachable.add(fa.path)
+
         for c in fa.calls:
             name = c.callee_name
             expr = (c.callee_expr or name).split("(")[0]
@@ -169,23 +187,32 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
 
             # 1) exact qualified match (same language)
             if expr in q_by_qual:
-                _mark(c, expr, q_by_qual[expr][0])
+                picked = _narrow([(expr, f) for f, _ in q_by_qual[expr]], reachable)
+                if picked:
+                    _mark(c, *picked)
+                else:
+                    c.status = "ambiguous"
                 continue
             # 2) suffix qualified match, e.g. "Class.method"
             norm = expr.replace("::", ".").replace("->", ".")
             suffix = ".".join(norm.split(".")[-2:])
             qmatch = [q for q in q_by_qual if q == suffix or q.endswith("." + suffix)]
             if len(qmatch) == 1:
-                _mark(c, qmatch[0], q_by_qual[qmatch[0]][0])
+                picked = _narrow([(qmatch[0], f) for f, _ in q_by_qual[qmatch[0]]], reachable)
+                if picked:
+                    _mark(c, *picked)
+                else:
+                    c.status = "ambiguous"
                 continue
             # 3) unique simple-name match — ONLY for unqualified calls
             if not qualified:
                 cands = q_by_name.get(name, [])
-                if len(cands) == 1:
-                    _mark(c, cands[0][0], cands[0][1])
-                    continue
-                if len(cands) > 1:
-                    c.status = "ambiguous"
+                if cands:
+                    picked = _narrow(cands, reachable)
+                    if picked:
+                        _mark(c, *picked)
+                    else:
+                        c.status = "ambiguous"
                     continue
             # 4) from an imported / stdlib module?
             head = norm.split(".")[0]
@@ -193,6 +220,19 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
                 c.status = "external"
                 continue
             c.status = "unresolved"
+
+
+def _narrow(cands: list[tuple[str, str]], reachable: set[str]) -> tuple[str, str] | None:
+    """`cands`: (qualified_name, file) pairs a call name matched against.
+    Returns the single one to resolve to, or None when it can't be narrowed
+    to exactly one file — never guessed."""
+    files = {f for _, f in cands}
+    if len(files) == 1:
+        return cands[0]
+    in_reach = [t for t in cands if t[1] in reachable]
+    if len({f for _, f in in_reach}) == 1:
+        return in_reach[0]
+    return None
 
 
 def _mark(call, qual: str, file: str) -> None:
