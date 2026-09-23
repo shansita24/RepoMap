@@ -30,6 +30,9 @@ in `rules.py` for the reasoning behind each blank).
 | `llm-excessive-agency` | CWE-862 | [LLM08:2025-Excessive Agency](https://genai.owasp.org/llmrisk/llm08-excessive-agency/) (OWASP GenAI/LLM Top 10) | AC-3 | — | high | `langchain-tool` endpoint (a LangChain/`@tool` agent tool — see below) whose handler has an identifier-shaped parameter (`userId`, `pk`, `uuid`, `slug`, ...) **and** zero `AuthPoint` on it |
 | `llm-prompt-injection-surface` | *(none — see below)* | [LLM01:2025-Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP GenAI/LLM Top 10) | SI-10 | — | high | a ReAct-style agent-executor construction (`AgentExecutor(.from_agent_and_tools)?`, `initialize_agent`, `create_react_agent`, `create_*_agent`) **and** at least one `langchain-tool` endpoint with backend/data-access reach |
 | `sqli-credential-exposure` | CWE-200 | A02 | IA-5 | — | critical | structural — see below; not a taint/sink rule |
+| `flask-debug-enabled` | CWE-489 | A05 | CM-7 | T1190 | high | structural — a `.run(...)` call whose source text carries `debug=True`; see below |
+| `flask-bind-all-interfaces` | CWE-1327 | A05 | SC-7 | T1190 | high | structural — a `.run(...)` call whose source text carries `host="0.0.0.0"` (keyword or positional); see below |
+| `secret-in-history` (`repomap/history_secrets.py`, opt-in `--history`) | CWE-798 | A07 | IA-5 | T1552 | critical | a credential-shaped file added in git history and not visible (or not identical) at HEAD — see `docs/limitations.md` |
 | `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
 
 MITRE is left blank for `open-redirect` and `weak-crypto` (ATT&CK Enterprise
@@ -62,6 +65,32 @@ literal in the source, as `sqlite3`/`psycopg2`/etc. callers commonly embed) —
 a schema defined purely through an ORM model class (SQLAlchemy `Column(...)`,
 Django `models.CharField(...)`) or a separate migration file isn't read. A
 regex scan, same trust level as `secrets.py`: a lead, not a full SQL parser.
+
+### `flask-debug-enabled` / `flask-bind-all-interfaces`: insecure dev-server config
+
+Both **structural, source-text matches** on a `.run(...)` call
+(`repomap/securityscan.py::_flask_insecure_run_configs`) — not a taint rule, and
+deliberately not delegated to Bandit's B201/B104 even though it overlaps them.
+Bandit's B201 needs the `.run()` receiver to resolve to a `Flask(...)`
+instantiation *in that same file* to fire at all; an app that imports its
+`app` object from another module (a common pattern once a project splits into
+a package) silently never trips it, even with the exact same `debug=True`
+sitting in the exact same call — confirmed live against a real multi-app repo
+where 3 of 9 vulnerable apps had exactly this shape. `flask-bind-all-
+interfaces` has no such requirement in Bandit (B104 doesn't need a proven
+Flask instance either), but is included as its own native rule for the same
+reason: consistent coverage independent of what Bandit's own heuristics
+happen to resolve.
+
+Both rules read a small window of source lines starting at the call site
+(paren-balanced, so a nested call inside the arguments like
+`os.getenv("HOST", "0.0.0.0")` doesn't truncate the window early) rather than
+`Call.args`, because the IR's `args` list drops keyword names entirely — only
+`_argtext(k.value)` is kept, so `debug=True` and an unrelated positional
+`True` are indistinguishable there. This also means both rules match on the
+call's *shape*, not a proven Flask instance: any `.run(...)` call in any
+language/framework carrying a literal `debug=True` or `host="0.0.0.0"` fires,
+same tradeoff Bandit itself accepts.
 
 ### LLM-agent tool endpoints
 

@@ -108,6 +108,34 @@ def test_go_vulnerable(tmp_path):
     assert "command-injection" in rules
 
 
+# -- Flask insecure .run() config (native, not delegated to Bandit) ------
+
+def test_flask_debug_and_bind_all_catch_what_bandit_alone_misses(tmp_path):
+    """Reproduces a real coverage gap found comparing repomap against a
+    manual review of a real multi-app repo: Bandit's own B201 needs the
+    `.run()` receiver to resolve to a locally visible `Flask(...)`
+    instantiation in that same file, so an app that imports its `app`
+    object from another module (`imported_app.py`/`pkg/__init__.py` here)
+    silently never trips B201 at all, even though the exact same
+    `debug=True` sits right there. This rule is source-text based, not
+    Bandit-delegated, so it doesn't share that blind spot."""
+    s = _scan(tmp_path, "python/flask_insecure_run")
+    debug_hits = {(f["file"], f["line"]) for f in s["findings"]
+                 if f["rule_id"] == "flask-debug-enabled" and f["status"] == "reported"}
+    bind_hits = {(f["file"], f["line"]) for f in s["findings"]
+                if f["rule_id"] == "flask-bind-all-interfaces" and f["status"] == "reported"}
+    assert debug_hits == {
+        ("single_line.py", 4), ("multi_line.py", 4),
+        ("positional.py", 4), ("imported_app.py", 4),
+    }
+    assert bind_hits == debug_hits   # every vulnerable fixture here sets both
+    # neither rule fires on safe.py (127.0.0.1, debug=False) or a same-named
+    # but unrelated .run() method with no arguments at all
+    hit_files = {f for f, _ in debug_hits | bind_hits}
+    assert "safe.py" not in hit_files
+    assert "unrelated_run.py" not in hit_files
+
+
 # -- no fabrication ------------------------------------------------
 
 def test_no_fabricated_locations(tmp_path):

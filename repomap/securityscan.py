@@ -226,7 +226,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                            if s.kind in ("function", "method", "constructor")},
         "_agent_executors": agent_executors,
     }
-    native = evaluate_rules(sec)
+    native = evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
 
     # -- external scanners (opt-in) ---------------------------------
     ext_findings: list = []
@@ -280,6 +280,114 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
 # -- helpers ------------------------------------------------------------
 
 _CONCAT = re.compile(r"\+|%s|%d|\.format\(|f['\"]|`[^`]*\$\{|\$\w+|\"\s*\+|\.\s*join\(")
+
+#: a `.run(...)` call (Flask/Werkzeug's dev-server entry point, but not
+#: restricted to a proven Flask instance — like Bandit's own B104/B201,
+#: this is a structural signal on the call shape itself, not a taint proof)
+#: carrying either a debug flag or a bind-all host. Native, not delegated to
+#: Bandit, because Bandit's own B201 needs the `.run()` receiver to resolve
+#: to a locally visible `Flask(...)` instantiation in that same file to
+#: fire at all — confirmed live against a real multi-app repo where 3 of 9
+#: vulnerable apps imported their `app` object from another module and
+#: B201 silently never fired for any of them, despite the exact same
+#: `debug=True` sitting in the exact same call Bandit *did* correctly flag
+#: for `host="0.0.0.0"` on those same lines (B104 has no such requirement).
+#:
+#: Matched against the **raw source text**, not `Call.args` — the IR's
+#: `args` list drops keyword names entirely (`_argtext(k.value)` in
+#: python_ast.py keeps only the value, so `debug=True` and an unrelated
+#: positional `True` are indistinguishable there). A small line window
+#: starting at the call site covers a multi-line `.run(\n  host=...,\n  ...)`
+#: call, which a real fixture in the wild uses.
+_DEBUG_TRUE = re.compile(r"(?i)\bdebug\s*=\s*True\b")
+_BIND_ALL = re.compile(r"""(?i)(host\s*=\s*)?['"]0\.0\.0\.0['"]""")
+#: generous enough to cover a real-world formatting style seen in the wild:
+#: one arg per line with a blank line between each (confirmed live against
+#: a `.run(\n\n    host=...,\n\n    port=...,\n\n    debug=True\n\n)` call
+#: that a 6-line window missed entirely).
+_WINDOW_LINES = 12
+
+
+def _to_matching_paren(window: str) -> str:
+    """Truncate `window` at the closing paren matching `.run(`'s own opening
+    one (paren-depth balanced, not the first `)` seen — a nested call like
+    `os.getenv("HOST", "0.0.0.0")` inside the args would otherwise truncate
+    before a later `debug=True` on the same call)."""
+    start = window.find(".run(")
+    if start == -1:
+        return window
+    open_at = start + len(".run(") - 1
+    depth = 0
+    for i in range(open_at, len(window)):
+        if window[i] == "(":
+            depth += 1
+        elif window[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return window[:i + 1]
+    return window   # unbalanced within the window -- use the whole thing
+
+
+def _flask_insecure_run_configs(calls, repo: Path) -> list:
+    from .model import Finding
+    out: list[Finding] = []
+    src_cache: dict[str, list[str] | None] = {}
+    for c in calls:
+        expr = (c.callee_expr or "")
+        if not expr.endswith(".run"):
+            continue
+        if c.file not in src_cache:
+            try:
+                src_cache[c.file] = (repo / c.file).read_text("utf-8", "replace").splitlines()
+            except OSError:
+                src_cache[c.file] = None
+        lines = src_cache[c.file]
+        if not lines or c.line < 1:
+            continue
+        window = "\n".join(lines[c.line - 1: c.line - 1 + _WINDOW_LINES])
+        window = _to_matching_paren(window)
+        has_debug = bool(_DEBUG_TRUE.search(window))
+        has_bind_all = bool(_BIND_ALL.search(window))
+        evidence_text = re.sub(r"\s+", " ", window).strip()[:180]
+        if has_debug:
+            out.append(Finding(
+                rule_id="flask-debug-enabled", title="Debug mode enabled on a dev server",
+                severity="high", confidence=0.7, cwe="CWE-489", owasp="A05:2021-Security Misconfiguration",
+                file=c.file, line=c.line, language=c.language,
+                message="A `.run(..., debug=True)` call exposes the interactive Werkzeug "
+                       "debugger, which executes arbitrary Python via its console once an "
+                       "unhandled exception is triggered.",
+                reasoning="Structural match on a `.run()` call carrying a literal "
+                         "`debug=True` argument — independent of whether the receiver can "
+                         "be proven to be a Flask instance in this file.",
+                remediation="Set debug=False (or omit it) outside local development; use "
+                           "explicit logging instead if stack traces are needed.",
+                impact="Any request that triggers an unhandled exception hands the "
+                      "requester an interactive Python console running as the server "
+                      "process — remote code execution once the debugger PIN is known or "
+                      "guessed.",
+                nist="CM-7", mitre="T1190",
+                evidence=[f"{c.file}:{c.line} — {evidence_text}"],
+            ).finalize())
+        if has_bind_all:
+            out.append(Finding(
+                rule_id="flask-bind-all-interfaces", title="Server bound to all network interfaces",
+                severity="high", confidence=0.6, cwe="CWE-1327", owasp="A05:2021-Security Misconfiguration",
+                file=c.file, line=c.line, language=c.language,
+                message="A `.run(host=\"0.0.0.0\", ...)` call accepts connections from any "
+                       "network interface, not just loopback.",
+                reasoning="Structural match on a `.run()` call carrying a literal "
+                         "`0.0.0.0` host argument (keyword or positional).",
+                remediation="Bind 127.0.0.1 by default; make 0.0.0.0 opt-in via an "
+                           "environment variable read at startup, so the insecure binding "
+                           "is visible in a diff rather than the hardcoded default.",
+                impact="Every endpoint this process serves becomes reachable from the "
+                      "local network (or the internet, on a permissively-firewalled host), "
+                      "not just from the machine running it.",
+                nist="SC-7", mitre="T1190",
+                evidence=[f"{c.file}:{c.line} — {evidence_text}"],
+            ).finalize())
+    return out
 
 
 def _dynamic_query_flows(files, cat):
