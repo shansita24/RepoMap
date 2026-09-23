@@ -215,7 +215,7 @@ const S = {report:null, view:"overview", busy:false,
 
 const DEFAULT_OPTS = {mode:"security", jobs:1, maxKb:1500, vendored:false,
   extSemgrep:true, extBandit:true, extGitleaks:true, extCheckov:true, semgrepConfig:"", scip:false,
-  memory:false, embed:"fastembed", osv:false, llmSpec:""};
+  memory:false, embed:"fastembed", osv:false, history:false, llmSpec:""};
 function loadOpts(){
   try{ return {...DEFAULT_OPTS, ...JSON.parse(localStorage.rmOpts||"{}")}; }
   catch(e){ return {...DEFAULT_OPTS}; }
@@ -306,6 +306,13 @@ function renderOptsPanel(){
       never turned on by "maximum-coverage settings". (The only other network access anywhere
       in RepoMap is cloning/fetching a repo URL you pass as the path argument yourself.)</div>
     <div class="divider"></div>
+    <h4>Git history <span style="color:var(--fg-mute);font-weight:400">(security mode only)</span></h4>
+    <div class="row"><input type="checkbox" id="oHistory" ${o.history?"checked":""}>
+      <label for="oHistory">Scan git history for credentials (.env, *.pem, *credential*, ...)</label></div>
+    <div class="row sub">Finds a secret committed once and later deleted — invisible to a
+      working-tree-only scan. Local only, no network; bounded to credential-shaped filenames,
+      not every file ever committed.</div>
+    <div class="divider"></div>
     <h4>Scan knobs</h4>
     <div class="row"><label for="oJobs">parse jobs</label><input type="number" id="oJobs" value="${o.jobs}" min="0" max="64" style="width:64px"></div>
     <div class="row"><label for="oKb">max file KB</label><input type="number" id="oKb" value="${o.maxKb}" min="1" style="width:64px"></div>
@@ -317,7 +324,7 @@ function renderOptsPanel(){
   bind("#oScip","scip"); bind("#oSemgrep","extSemgrep"); bind("#oBandit","extBandit");
   bind("#oGitleaks","extGitleaks"); bind("#oCheckov","extCheckov");
   bind("#oMemory","memory"); bind("#oVend","vendored");
-  bind("#oOsv","osv");
+  bind("#oOsv","osv"); bind("#oHistory","history");
   bind("#oSemgrepCfg","semgrepConfig",e=>e.value);
   bind("#oEmbed","embed",e=>e.value);
   bind("#oJobs","jobs",e=>+e.value); bind("#oKb","maxKb",e=>+e.value);
@@ -332,6 +339,7 @@ function runFromOpts(){
     external: security && engines.length ? engines.join(",") : null,
     semgrep_config: (security && o.semgrepConfig.trim()) ? o.semgrepConfig.trim() : null,
     osv: security && o.osv,
+    history: security && o.history,
   });
 }
 async function scan(security,opts){
@@ -526,7 +534,7 @@ function findings(host,r){
   const engineSet=new Set();
   fs.forEach(f=>(f.engines||[]).forEach(e=>engineSet.add(e)));
   const engines=[...engineSet].sort();
-  const srcLabel=e=>e==="repomap"?"repomap (native)":e;
+  const srcLabel=e=>e==="repomap"?"repomap (native)":e==="repomap-history"?"repomap (git history)":e;
   host.innerHTML=`
     <div class="filters">
       <select id="fSev"><option value="">severity: all</option>${SEV.map(s=>`<option>${s}</option>`).join("")}</select>
@@ -869,7 +877,7 @@ function audit(host,_r){
     toast(`<span class=spin></span> running full audit — scan + up to 5 correlation passes…`,0);
     try{
       S.audit = await api.post("/api/audit",{
-        external:"semgrep,bandit,gitleaks,checkov", osv:S.opts.osv, scip:S.opts.scip,
+        external:"semgrep,bandit,gitleaks,checkov", osv:S.opts.osv, history:S.opts.history, scip:S.opts.scip,
         memory:S.opts.memory, embed:S.opts.embed, llm:llmParam(),
         jobs:S.opts.jobs, max_file_kb:S.opts.maxKb, include_vendored:S.opts.vendored});
       S.report = S.audit.report;

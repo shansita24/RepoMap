@@ -76,6 +76,47 @@ backed, but evidence-backed is not the same as proven.
   they're a common source of intentionally-fake-but-secret-shaped values
   (confirmed as real false-positive noise in the same anything-llm scan —
   left unfixed on purpose, reviewed by a human instead).
+- **The 600-char line cap only exempts the `private-key` pattern**, added
+  after a real Box JWT config (found comparing RepoMap against a manual
+  review of OWASP PromptMe) that embeds a full PEM block as one JSON string
+  value with escaped `\n` sequences — a genuine ~1900-character single
+  "line". Every other pattern still skips a line over the cap, so an
+  equally long line carrying, say, an AWS key instead of a PEM block is
+  still missed; the cap exists to bound regex cost on minified/huge lines,
+  and PEM was the one case worth exempting because `-----BEGIN...-----` is
+  a fixed literal, not a variable-cost pattern.
+- **`password-assignment` requires a `[:=]` right after the keyword, with at
+  most one optional quote in between** — covers both `key = "value"` and
+  JSON's `"key": "value"`, but not e.g. YAML's `key:\n  "value"` (value on
+  its own line) or a key/value pair separated by more than whitespace and
+  one quote.
+
+## Git-history secret scanning (`repomap/history_secrets.py`, `--history`)
+
+- **Targeted, not exhaustive.** Walks `git log --all --diff-filter=A` for
+  paths that *look* credential-shaped (`.env*`, `*.pem`/`*.key`/keystore
+  extensions, `*credential*`, `*secret*`, `*config*.json`, ...) and scans
+  only those blobs with the same `secrets.py` scanner — not every blob ever
+  committed. A real secret committed under a filename this pattern doesn't
+  recognize (e.g. `data.json`, `notes.txt`) is invisible to it, same
+  tradeoff as `secrets.py`'s own filename-based skips.
+- **Bounded to 500 candidate (commit, path) pairs** per run, so an arbitrary
+  repo's full history never makes `--history` unbounded. A repo with more
+  than 500 historical additions of credential-shaped filenames will miss
+  whatever falls past that cap (oldest-first, so the earliest-introduced
+  ones are covered first).
+- **Does not scan renames or content-modified-in-place secrets** — only "A"
+  (added) events. A secret introduced via `git mv` from a non-matching
+  filename, or one added to a file whose *filename* never matched the
+  sensitive-path pattern in the first place, is missed.
+- Skips a finding that's byte-identical to what's at HEAD today (that's
+  already the live `secrets.py` scan's job) — but a secret that's still
+  tracked with *different* content (rotated in place, old value still
+  reachable from an earlier commit) is still reported, since the old value
+  remains recoverable from history regardless of what HEAD shows now.
+- No full-history mode (every blob, not just credential-shaped paths) yet —
+  a real, larger follow-up, deliberately out of scope for the bounded,
+  predictable-runtime version shipped here.
 
 ## External scanners (`--external`) and OSV (`--osv`)
 

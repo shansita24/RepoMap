@@ -68,7 +68,7 @@ _AGENT_EXECUTOR_CALLS = re.compile(
 def run(files: list, graphs: dict[str, Any], repo: Path,
         *, catalog: Catalog | None = None, external: str | None = None,
         external_timeout: int = 120, semgrep_config: str | None = None,
-        osv: bool = False) -> dict[str, Any]:
+        osv: bool = False, history: bool = False) -> dict[str, Any]:
     cat = catalog or Catalog()
     lang_by_file = {fa.path: (fa.language or "") for fa in files}
     calls = [c for fa in files for c in fa.calls]
@@ -248,6 +248,15 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                               key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))
         osv_diag["requested"] = True
 
+    # -- git-history secret scan (opt-in; see history_secrets.py) --------
+    history_diag: dict[str, Any] = {"requested": False}
+    if history:
+        from .history_secrets import scan as scan_history
+        history_findings, hdiag = scan_history(repo)
+        all_findings = sorted(all_findings + history_findings,
+                              key=lambda f: (-SEV_ORDER.index(f.severity), -f.confidence))
+        history_diag = {"requested": True, **asdict(hdiag)}
+
     sec["findings"] = [asdict(f) for f in all_findings]
     sec["external"] = {
         "requested": external, "timeout": external_timeout,
@@ -255,6 +264,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         "raw_findings": len(ext_findings),
     }
     sec["osv"] = osv_diag
+    sec["history"] = history_diag
 
     # -- security knowledge graph -----------------------------
     from .secgraph import build as build_secgraph

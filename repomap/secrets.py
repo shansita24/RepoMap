@@ -19,10 +19,15 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),
     ("stripe-key", re.compile(r"\b[sr]k_(live|test)_[0-9a-zA-Z]{16,}\b")),
     ("jwt", re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")),
-    ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----")),
+    ("private-key", re.compile(
+        r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----")),
     ("password-assignment", re.compile(
         r"(?i)(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)"
-        r"\s*[:=]\s*['\"]([^'\"\s]{6,})['\"]")),
+        # an optional closing quote before the separator covers JSON's
+        # `"clientSecret": "value"` shape, not just unquoted `key = "value"` —
+        # confirmed live against a real Box JWT config that was otherwise
+        # invisible to this pattern entirely.
+        r"['\"]?\s*[:=]\s*['\"]([^'\"\s]{6,})['\"]")),
     ("connection-string", re.compile(
         r"(?i)(mongodb(\+srv)?|postgres(ql)?|mysql|redis|amqp)://[^\s'\"]+:[^\s'\"@]+@")),
 ]
@@ -73,9 +78,16 @@ def scan_file(rel_path: str, data: bytes) -> list[SecretLocation]:
     out: list[SecretLocation] = []
     lines = text.splitlines()
     for i, line in enumerate(lines, 1):
-        if len(line) > 600:
-            continue
+        # a line over the cap skips every pattern except "private-key" --
+        # that one is a fixed literal alternation (no variable-length
+        # backtracking risk) and a base64 PEM block embedded as one long
+        # escaped-newline JSON string value routinely exceeds 600 chars on
+        # its own line; confirmed live against a real Box JWT config where
+        # skipping it entirely made a genuine committed private key invisible.
+        too_long = len(line) > 600
         for kind, rx in _RULES:
+            if too_long and kind != "private-key":
+                continue
             m = rx.search(line)
             if not m:
                 continue

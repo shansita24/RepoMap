@@ -8,17 +8,19 @@ terminal command:
     GET  /api/plan                      the scan-triage decision (reads no file bodies)
     GET  /api/snippet?path=&line=       a small source range, for evidence display
     POST /api/scan  {security, external, external_timeout, semgrep_config, osv,
-                      scip, memory, embed, jobs, max_file_kb, include_vendored}
+                      history, scip, memory, embed, jobs, max_file_kb, include_vendored}
                                          run analyze/security (+ any opt-in tier) and reload.
                                          `osv: true` is the only field here that reaches the
                                          network (osv.dev) — everything else stays local.
+                                         `history: true` also scans git history for
+                                         credential-shaped files added in any past commit.
     GET  /api/memory/status             semantic-memory index stats (or {available:false})
     GET  /api/recall?q=&kind=&k=        semantic search over the memory index
     POST /api/ask   {question, llm}     grounded Q&A (auto-runs security first if needed)
     POST /api/investigate {objective, budget, llm, dynamic}   run an agentic investigation.
                                          `dynamic: true` uses the ReAct tool-selection loop
                                          (requires `llm`) instead of the fixed-plan default.
-    POST /api/audit {external, osv, scip, memory, embed, llm, jobs, max_file_kb,
+    POST /api/audit {external, osv, history, scip, memory, embed, llm, jobs, max_file_kb,
                       include_vendored}
                                          "Full Audit": max-coverage security scan, then every
                                          correlation-producing investigate family run against
@@ -83,8 +85,8 @@ class _State:
     def run_scan(self, security: bool, jobs: int, max_file_kb: int,
                  include_vendored: bool, *, external: str | None = None,
                  external_timeout: int = 120, semgrep_config: str | None = None,
-                 osv: bool = False, scip: bool = False, memory: bool = False,
-                 embed_spec: str | None = None) -> dict[str, Any]:
+                 osv: bool = False, history: bool = False, scip: bool = False,
+                 memory: bool = False, embed_spec: str | None = None) -> dict[str, Any]:
         with self.lock:
             self.busy = True
             try:
@@ -94,6 +96,7 @@ class _State:
                     external=external if security else None,
                     external_timeout=external_timeout, semgrep_config=semgrep_config,
                     osv=osv if security else False,
+                    history=history if security else False,
                     scip=scip, memory=memory, embed_spec=embed_spec,
                     progress=lambda *_: None)
                 self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -193,9 +196,9 @@ class _State:
 
     def full_audit(self, *, external: str | None, external_timeout: int = 120,
                    semgrep_config: str | None = None, osv: bool = False,
-                   scip: bool = False, memory: bool = False, embed_spec: str | None = None,
-                   llm: str | None = None, jobs: int = 1, max_file_kb: int = 1500,
-                   include_vendored: bool = False) -> dict[str, Any]:
+                   history: bool = False, scip: bool = False, memory: bool = False,
+                   embed_spec: str | None = None, llm: str | None = None, jobs: int = 1,
+                   max_file_kb: int = 1500, include_vendored: bool = False) -> dict[str, Any]:
         """Deterministic max-coverage security scan, then every correlation-
         producing `investigate` family run in turn against the fresh results —
         "deterministic + everything" in one call. Families with no matching
@@ -204,8 +207,8 @@ class _State:
         model = self.run_scan(
             True, jobs, max_file_kb, include_vendored,
             external=external, external_timeout=external_timeout,
-            semgrep_config=semgrep_config, osv=osv, scip=scip, memory=memory,
-            embed_spec=embed_spec)
+            semgrep_config=semgrep_config, osv=osv, history=history, scip=scip,
+            memory=memory, embed_spec=embed_spec)
         investigations = []
         for objective in self._AUDIT_OBJECTIVES:
             rec = Investigation(self.repo, self.cache_dir, objective,
@@ -322,7 +325,7 @@ def _handler(state: _State):
                         external=(body.get("external") or None),
                         external_timeout=int(body.get("external_timeout", 120)),
                         semgrep_config=(body.get("semgrep_config") or None),
-                        osv=bool(body.get("osv")),
+                        osv=bool(body.get("osv")), history=bool(body.get("history")),
                         scip=bool(body.get("scip")), memory=bool(body.get("memory")),
                         embed_spec=(body.get("embed") or None))
                 except Exception as exc:
@@ -357,7 +360,7 @@ def _handler(state: _State):
                         external=(body.get("external") or None),
                         external_timeout=int(body.get("external_timeout", 120)),
                         semgrep_config=(body.get("semgrep_config") or None),
-                        osv=bool(body.get("osv")),
+                        osv=bool(body.get("osv")), history=bool(body.get("history")),
                         scip=bool(body.get("scip")), memory=bool(body.get("memory")),
                         embed_spec=(body.get("embed") or None),
                         llm=body.get("llm") or None,

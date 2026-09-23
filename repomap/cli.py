@@ -88,6 +88,12 @@ def main(argv: list[str] | None = None) -> int:
                         "CVE/GHSA/PYSEC advisories. Sends {ecosystem, name, version} "
                         "per dependency, nothing else (no source, no file contents, "
                         "no findings). Off by default.")
+    s.add_argument("--history", action="store_true",
+                   help="also scan git history (not just the working tree) for "
+                        "credential-shaped files (.env, *.pem, *credential*, ...) added "
+                        "in any past commit, even ones later deleted. Local only, no "
+                        "network. Off by default — see docs/limitations.md for what "
+                        "this does and doesn't cover.")
     scan_knobs(s)
 
     pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
@@ -286,6 +292,7 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         external_timeout=getattr(args, "external_timeout", 120),
         semgrep_config=getattr(args, "semgrep_config", None),
         osv=getattr(args, "osv", False),
+        history=getattr(args, "history", False),
         scip=getattr(args, "scip", False),
         memory=getattr(args, "memory", False),
         embed_spec=getattr(args, "embed", None),
@@ -358,6 +365,15 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
                 print(f"  osv: {osv.get('vulnerable', 0)} vulnerable dependenc"
                       f"{'y' if osv.get('vulnerable') == 1 else 'ies'} "
                       f"(queried {osv.get('queried', 0)} against osv.dev)")
+        hist = model["security"].get("history", {})
+        if hist.get("requested"):
+            if hist.get("error"):
+                print(f"  history: skipped — {hist['error']}", file=sys.stderr)
+            else:
+                print(f"  history: {hist.get('findings', 0)} credential(s) found in git "
+                      f"history ({hist.get('candidates_scanned', 0)} candidate file(s) "
+                      f"checked across {hist.get('commits_with_added_sensitive_paths', 0)} "
+                      "commit(s))")
     else:
         print(f"  {st['symbols']} symbols | {st['endpoints']} endpoints | "
               f"{st['call_edges']} call edges | {st['security_locations']} security-relevant")
