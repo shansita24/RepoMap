@@ -136,6 +136,29 @@ def test_flask_debug_and_bind_all_catch_what_bandit_alone_misses(tmp_path):
     assert "unrelated_run.py" not in hit_files
 
 
+# -- Host-header sources (request.host/url/referrer/path) --------------
+
+def test_host_header_reaches_both_ssrf_and_open_redirect(tmp_path):
+    """Reproduces the real SR-04 shape found comparing repomap against a
+    manual review: request.host (a header the client controls) reflected
+    into a server-side outbound request and a redirect. catalog.py's
+    Flask source pattern used to cover only request.args/form/values/json/
+    data/files/cookies/headers/get_json -- request.host wasn't a
+    recognised source at all, so this whole chain was invisible. Also
+    exercises the inter-procedural call-resolution fix from earlier this
+    session: the SSRF sink is one function away, inside
+    wait_until_responsive(), reached only through a resolved call edge."""
+    s = _scan(tmp_path, "python/host_header_ssrf")
+    by_rule = {f["rule_id"]: f for f in s["findings"] if f["status"] == "reported"}
+    assert "open-redirect" in by_rule
+    assert "ssrf" in by_rule
+    assert any("request.host" in e for e in by_rule["open-redirect"]["evidence"])
+    assert any("request.host" in e for e in by_rule["ssrf"]["evidence"])
+    # the SSRF sink is genuinely one hop away, inside wait_until_responsive
+    assert by_rule["ssrf"]["file"] == "main.py" and by_rule["ssrf"]["line"] == 9
+    assert by_rule["open-redirect"]["line"] == 21
+
+
 # -- path-traversal: Path(x) construction is not itself a sink ----------
 
 def test_path_name_accessor_suppressed_but_path_open_still_reported(tmp_path):

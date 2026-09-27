@@ -31,13 +31,32 @@ SOURCES: list[Pattern] = [
     Pattern("src.http.flask", "source", "http-parameter",
             r"request\.(args|form|values|json|data|files|cookies|headers|get_json)",
             0.9, ("python",), "flask"),
+    # request.host/url/referrer/path are request *metadata*, not just body/
+    # query params -- still fully attacker-controlled (the Host header, the
+    # request path, the Referer header the client sends), and a real SSRF/
+    # open-redirect source: confirmed live against a real launcher that
+    # rebuilds an outbound URL from request.host with no allow-list, only
+    # caught because a full manual review traced it — the original source
+    # taxonomy here missed it entirely. A separate, slightly lower-
+    # confidence pattern rather than folding into src.http.flask above,
+    # since a header/metadata value is marginally easier to spoof-detect
+    # (TRUSTED_HOSTS, reverse-proxy config) than a body/query parameter is.
+    Pattern("src.http.flask.metadata", "source", "http-parameter",
+            r"request\.(host|url|referrer|path|base_url|host_url|full_path)\b",
+            0.8, ("python",), "flask"),
     Pattern("src.http.django", "source", "http-parameter",
             r"request\.(GET|POST|body|COOKIES|META|FILES)", 0.9, ("python",), "django"),
+    Pattern("src.http.django.metadata", "source", "http-parameter",
+            r"request\.(get_host|path|path_info|build_absolute_uri)\b",
+            0.8, ("python",), "django"),
     Pattern("src.http.fastapi", "source", "http-parameter",
             r"\b(Query|Path|Body|Form|Header|Cookie)\(", 0.75, ("python",), "fastapi"),
     Pattern("src.http.express", "source", "http-parameter",
             r"req(uest)?\.(query|params|body|cookies|headers|get)\b",
             0.9, ("javascript", "typescript"), "express"),
+    Pattern("src.http.express.metadata", "source", "http-parameter",
+            r"req(uest)?\.(hostname|host|originalUrl|path)\b",
+            0.8, ("javascript", "typescript"), "express"),
     Pattern("src.http.spring", "source", "http-parameter",
             r"@(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue)",
             0.85, ("java",), "spring"),
