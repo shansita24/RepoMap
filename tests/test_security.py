@@ -136,6 +136,25 @@ def test_flask_debug_and_bind_all_catch_what_bandit_alone_misses(tmp_path):
     assert "unrelated_run.py" not in hit_files
 
 
+# -- path-traversal: Path(x) construction is not itself a sink ----------
+
+def test_path_name_accessor_suppressed_but_path_open_still_reported(tmp_path):
+    """Reproduces a real false positive found comparing repomap against a
+    manual review of a real repo: `Path(x)` alone performs no I/O, but the
+    catalog's `sink.path` pattern still matches bare `Path\\b` (needed to
+    catch `Path(x).open()`, since sink-matching only inspects a call's own
+    args -- the tainted value is an argument to the *inner* `Path(...)`
+    call, not to `.open()`). `Path(x).name` strips every directory
+    component and was the project's own verified-safe fix; it must be
+    suppressed, while a real `Path(x).open()` a few lines away must not be
+    swept up by the same change."""
+    s = _scan(tmp_path, "python/path_accessor_fp")
+    by_status = {(f["file"], f["line"]): f["status"] for f in s["findings"]
+                if f["rule_id"] == "path-traversal"}
+    assert by_status.get(("safe.py", 11)) == "suppressed"
+    assert by_status.get(("vulnerable.py", 11)) == "reported"
+
+
 # -- no fabrication ------------------------------------------------
 
 def test_no_fabricated_locations(tmp_path):

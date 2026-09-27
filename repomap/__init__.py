@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -13,7 +13,7 @@ PIPELINE_VERSION = 5
 TAINT_VERSION = 2   # v2: fns/call resolution keyed by (file, qualified_name) instead of
                     #     qualified_name alone — two files defining a same-named function
                     #     no longer collide and silently corrupt/drop each other's findings
-RULES_VERSION = 8   # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 9   # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -31,6 +31,11 @@ RULES_VERSION = 8   # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #     / host="0.0.0.0", independent of Bandit's B201/B104, which
                     #     miss any app whose Flask instance isn't locally instantiated
                     #     in the same file
+                    # v9: path-traversal findings on a bare Path(x) construction are
+                    #     suppressed (not reported) when that source line chains only a
+                    #     safe accessor (.name/.stem/.suffix/.parts) and no real I/O
+                    #     method — fixes a real false positive without losing detection
+                    #     of Path(x).open()-style chains
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

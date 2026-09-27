@@ -149,6 +149,20 @@ Bands: `<0.31` low · `0.31–0.60` medium · `0.61–0.80` high · `≥0.81` ve
 - `certainty == "possible"` **and** not reaching an endpoint (e.g. a dynamically
   built SQL string with unproven source) → severity dropped one level, reasoning
   says so.
+- `path-traversal` specifically also gets a second, source-text-based pass
+  (`securityscan.py::_suppress_safe_path_accessors`, distinct from the
+  sanitizer-pattern mechanism above): `Path(x)` performs no I/O by itself, so
+  the `sink.path` catalog pattern matching a bare `Path\b` call exists only to
+  still catch `Path(x).open()`-style chains (the sink-matcher only inspects a
+  call's *own* arguments, and the tainted value there is an argument to the
+  inner `Path(...)` call, not to `.open()`). That means a line that narrows
+  `Path(x)` down to `.name`/`.stem`/`.suffix`/`.parts` — which strips every
+  directory component — matches the same sink pattern despite being safe.
+  Confirmed as a real false positive comparing RepoMap against a manual
+  review: the flagged line was the project's own verified-safe fix. Fixed by
+  reading that finding's source line and suppressing only when it shows
+  nothing but the safe accessor and no real I/O method — `Path(x).open()` a
+  few lines away is untouched.
 
 ## One sink, several paths → one finding
 

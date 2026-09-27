@@ -226,7 +226,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                            if s.kind in ("function", "method", "constructor")},
         "_agent_executors": agent_executors,
     }
-    native = evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
+    native = _suppress_safe_path_accessors(
+        evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo), repo)
 
     # -- external scanners (opt-in) ---------------------------------
     ext_findings: list = []
@@ -387,6 +388,53 @@ def _flask_insecure_run_configs(calls, repo: Path) -> list:
                 nist="SC-7", mitre="T1190",
                 evidence=[f"{c.file}:{c.line} — {evidence_text}"],
             ).finalize())
+    return out
+
+
+#: `Path(x)` (pathlib's constructor) performs no I/O by itself — the
+#: `sink.path` catalog pattern still treats a bare `Path\b` call as a
+#: path-traversal sink because RepoMap's sink-matching only ever inspects a
+#: call's *own* arguments, not what happens to its return value; without
+#: that, `Path(user_input).open(...)` (a real vulnerability — `open` is a
+#: dangerous method on the value `Path()` returns, but `user_input` is only
+#: an argument to the *inner* `Path(...)` call, not to `.open()`) would go
+#: undetected entirely. The tradeoff is a false positive on `Path(x).name`
+#: (or `.stem`/`.suffix`/`.parts`), which strips every directory component
+#: and is the standard safe pattern for turning an arbitrary path into a
+#: bare filename — confirmed live as a real false positive comparing
+#: RepoMap against a manual review, where the flagged code was the project's
+#: own verified-safe fix. Narrowing the catalog regex itself would lose the
+#: `Path(x).open()` case entirely (see above), so this reads the source
+#: line instead: a `path-traversal` finding on a bare `Path(...)` call is
+#: suppressed only when that same line shows nothing but a safe accessor
+#: chained on — never when a real I/O method is also present.
+_SAFE_PATH_CHAIN = re.compile(r"Path\([^()]*\)\s*\.\s*(name|stem|suffix|suffixes|parts)\b")
+_DANGEROUS_PATH_METHOD = re.compile(
+    r"\.(open|read_text|read_bytes|write_text|write_bytes|unlink|rglob|glob"
+    r"|iterdir|rename|replace|touch|mkdir|rmdir|chmod|symlink_to)\b")
+
+
+def _suppress_safe_path_accessors(findings: list, repo: Path) -> list:
+    from .model import Finding
+    src_cache: dict[str, list[str] | None] = {}
+    out: list[Finding] = []
+    for f in findings:
+        if f.rule_id != "path-traversal" or f.status != "reported":
+            out.append(f)
+            continue
+        if f.file not in src_cache:
+            try:
+                src_cache[f.file] = (repo / f.file).read_text("utf-8", "replace").splitlines()
+            except OSError:
+                src_cache[f.file] = None
+        lines = src_cache[f.file]
+        line = lines[f.line - 1] if lines and 1 <= f.line <= len(lines) else ""
+        if _SAFE_PATH_CHAIN.search(line) and not _DANGEROUS_PATH_METHOD.search(line):
+            f.status = "suppressed"
+            f.reasoning += (" Suppressed: Path(...) here is immediately narrowed to "
+                           ".name/.stem/.suffix/.parts before use, which strips every "
+                           "directory component — not a traversal-capable access.")
+        out.append(f)
     return out
 
 
