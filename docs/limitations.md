@@ -91,6 +91,31 @@ backed, but evidence-backed is not the same as proven.
   its own line) or a key/value pair separated by more than whitespace and
   one quote.
 
+## Jinja unsafe-output scanning (`repomap/templates.py`)
+
+- **Templates never enter the IR.** `languages.py` recognizes `.html`, but
+  there is no template analyzer — `templates.py` reads template files
+  directly, as raw text, outside the parse pipeline entirely. It doesn't
+  know about template inheritance (`{% extends %}`/`{% include %}`), so a
+  `{{ x | safe }}` reached only through an included/extended template that
+  itself doesn't literally contain that text is missed.
+- **Filter-chain matching is shallow.** `{{ x | trim | safe }}` matches;
+  a custom filter that itself performs escaping/unescaping (e.g. a project-
+  defined `{{ x | my_custom_unsafe_filter }}` that isn't spelled `safe`) is
+  invisible — the pattern is `\| safe\b` specifically, not "any filter that
+  disables escaping."
+- **The source-tracing hop limit is 3, same function only.** A value that's
+  assigned in the caller's own function traces correctly (see the rule's own
+  docs); a value built up across a chain that leaves the function (e.g.
+  passed through a second helper before reaching `render_template(...)`) is
+  reported as "correlated but unproven" (medium confidence) rather than
+  missed outright — but the *specific* source is not named, only that one
+  couldn't be confirmed.
+- **The `render_template(...)` correlation is filename + app-root based**,
+  not a proven call-graph edge — see the rule's own section in
+  `docs/security-rules.md` for exactly what "app root" means and why
+  filename alone isn't enough.
+
 ## Git-history secret scanning (`repomap/history_secrets.py`, `--history`)
 
 - **Targeted, not exhaustive.** Walks `git log --all --diff-filter=A` for

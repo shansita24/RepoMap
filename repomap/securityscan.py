@@ -226,8 +226,10 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                            if s.kind in ("function", "method", "constructor")},
         "_agent_executors": agent_executors,
     }
+    from .templates import scan as scan_templates
     native = _suppress_safe_path_accessors(
-        evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo), repo)
+        evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
+        + scan_templates(files, calls, cat, repo), repo)
 
     # -- external scanners (opt-in) ---------------------------------
     ext_findings: list = []

@@ -33,6 +33,7 @@ in `rules.py` for the reasoning behind each blank).
 | `flask-debug-enabled` | CWE-489 | A05 | CM-7 | T1190 | high | structural — a `.run(...)` call whose source text carries `debug=True`; see below |
 | `flask-bind-all-interfaces` | CWE-1327 | A05 | SC-7 | T1190 | high | structural — a `.run(...)` call whose source text carries `host="0.0.0.0"` (keyword or positional); see below |
 | `secret-in-history` (`repomap/history_secrets.py`, opt-in `--history`) | CWE-798 | A07 | IA-5 | T1552 | critical | a credential-shaped file added in git history and not visible (or not identical) at HEAD — see `docs/limitations.md` |
+| `jinja-unsafe-output` (`repomap/templates.py`) | CWE-79 | A03 | SI-10 | T1190 (when traced) | high when traced to a request source, else medium/low | `{{ x \| safe }}` in an HTML/Jinja template; see below |
 | `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
 
 MITRE is left blank for `open-redirect` and `weak-crypto` (ATT&CK Enterprise
@@ -91,6 +92,42 @@ Both rules read a small window of source lines starting at the call site
 call's *shape*, not a proven Flask instance: any `.run(...)` call in any
 language/framework carrying a literal `debug=True` or `host="0.0.0.0"` fires,
 same tradeoff Bandit itself accepts.
+
+### `jinja-unsafe-output`: `{{ x | safe }}` correlated back to its Python source
+
+The taint engine only ever sees Python source — a Jinja template is never
+part of the IR at all, so a `{{ x | safe }}` that disables autoescaping for
+`x` is structurally invisible to everything else in this document.
+`repomap/templates.py` closes that gap with its own targeted, best-effort
+scan, separate from the taint engine:
+
+1. Find every `{{ x | safe }}` in an HTML/Jinja template (a plain regex scan,
+   same trust level as `secrets.py`).
+2. Find the `render_template(...)`/`render_template_string(...)` call(s)
+   that render *that specific template* — matched by filename **and** by
+   the calling file sharing the template's app root (the directory
+   containing `templates/`), not filename alone. A repo with several
+   independent apps commonly has more than one `templates/index.html`
+   sharing the exact same name; matching on filename alone was confirmed
+   live to misattribute one app's evidence to an unrelated app's own
+   same-named template.
+3. Read that call's keyword arguments from raw source — the IR's own
+   `Call.args` drops keyword *names* entirely (`python_ast.py`'s
+   `_argtext(k.value)` keeps only the value) — and check whether the
+   argument matching `x` traces back to a known taint source through the
+   same function's own assignments, bounded to a few hops (a generalisation
+   of the single-hop "feeder" search `_dynamic_query_flows` already uses for
+   dynamically-built SQL strings).
+
+Every `{{ x | safe }}` is reported regardless of step 3's outcome — an
+unescaped output sink is worth surfacing on its own, the same way
+`hardcoded-secret`/`weak-crypto` need no taint proof — but severity/
+confidence reflect what was actually established: **high** when `x` traces
+to a request source, **medium** when a `render_template(...)` correlation
+was found but the value couldn't be traced (may be static/trusted, or the
+chain crosses a function boundary this bounded search doesn't follow), and
+**low** when no correlating `render_template(...)` call was found in this
+repo's Python source at all.
 
 ### LLM-agent tool endpoints
 

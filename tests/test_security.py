@@ -155,6 +155,36 @@ def test_path_name_accessor_suppressed_but_path_open_still_reported(tmp_path):
     assert by_status.get(("vulnerable.py", 11)) == "reported"
 
 
+# -- Jinja `| safe` output (cross-file, directory-scoped correlation) ----
+
+def test_jinja_safe_traces_source_and_stays_scoped_to_its_own_app(tmp_path):
+    """Reproduces the real SR-07 shape (an LLM/request-derived value reaches
+    a template with `| safe`, disabling Jinja's autoescaping) end to end:
+    appA's `index.html` traces `response_text` back through two same-
+    function assignments to `request.form['message']` and is reported at
+    high confidence. appB has its OWN unrelated `index.html` (same
+    filename, different app, different directory) with a `| safe` value
+    that can't be traced to a request source and is reported at lower
+    confidence. Also guards a real cross-app correlation bug found while
+    building this: a basename-only filename match let appB's own
+    render_template() call get picked up as "the" renderer of appA's
+    template (or vice versa) purely because both templates are named
+    index.html -- fixed by requiring the calling file's directory to be an
+    ancestor of the template's directory."""
+    s = _scan(tmp_path, "python/jinja_unsafe_output")
+    hits = {(f["file"], f["line"]): f for f in s["findings"]
+           if f["rule_id"] == "jinja-unsafe-output"}
+    a = hits[("appA/templates/index.html", 4)]
+    assert a["severity"] == "high" and a["confidence"] >= 0.7
+    assert any("appA/app.py" in e for e in a["evidence"])
+    assert not any("appB" in e for e in a["evidence"])
+
+    b = hits[("appB/templates/index.html", 2)]
+    assert b["severity"] in ("low", "medium") and b["confidence"] < 0.7
+    assert any("appB/app.py" in e for e in b["evidence"])
+    assert not any("appA" in e for e in b["evidence"])
+
+
 # -- no fabrication ------------------------------------------------
 
 def test_no_fabricated_locations(tmp_path):
