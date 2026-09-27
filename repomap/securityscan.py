@@ -226,10 +226,12 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                            if s.kind in ("function", "method", "constructor")},
         "_agent_executors": agent_executors,
     }
+    from .repo_hygiene import scan as scan_hygiene
     from .templates import scan as scan_templates
+    hygiene_findings, hygiene_diag = scan_hygiene(repo)
     native = _suppress_safe_path_accessors(
         evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
-        + scan_templates(files, calls, cat, repo), repo)
+        + scan_templates(files, calls, cat, repo) + hygiene_findings, repo)
 
     # -- external scanners (opt-in) ---------------------------------
     ext_findings: list = []
@@ -268,6 +270,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     }
     sec["osv"] = osv_diag
     sec["history"] = history_diag
+    sec["hygiene"] = asdict(hygiene_diag)
 
     # -- security knowledge graph -----------------------------
     from .secgraph import build as build_secgraph

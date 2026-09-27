@@ -374,6 +374,10 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
                       f"history ({hist.get('candidates_scanned', 0)} candidate file(s) "
                       f"checked across {hist.get('commits_with_added_sensitive_paths', 0)} "
                       "commit(s))")
+        hyg = model["security"].get("hygiene", {})
+        if hyg.get("ran") and hyg.get("findings"):
+            print(f"  hygiene: {hyg['findings']} tracked file(s) flagged "
+                  f"(compiled bytecode / database / OS metadata committed to git)")
     else:
         print(f"  {st['symbols']} symbols | {st['endpoints']} endpoints | "
               f"{st['call_edges']} call edges | {st['security_locations']} security-relevant")

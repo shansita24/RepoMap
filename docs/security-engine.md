@@ -20,6 +20,7 @@ IR (files) + graphs
    ├─ deps.parse()      → Dependency[]  (9 manifest formats)
    ├─ secrets.scan_file() → SecretLocation[]  (regex + entropy, redacted; working tree only)
    ├─ history_secrets.scan() → Finding[]  (opt-in --history; same secrets.py vocabulary, git log)
+   ├─ repo_hygiene.scan() → Finding[]  (always on; git ls-files, never reads content)
    ├─ rules.evaluate()  → Finding[]   (evidence-based confidence)
    └─ secgraph.build()  → security knowledge graph (nodes + typed edges + Mermaid)
 ```

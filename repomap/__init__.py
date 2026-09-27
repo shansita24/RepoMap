@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.18.0"
+__version__ = "0.19.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -13,7 +13,7 @@ PIPELINE_VERSION = 5
 TAINT_VERSION = 2   # v2: fns/call resolution keyed by (file, qualified_name) instead of
                     #     qualified_name alone — two files defining a same-named function
                     #     no longer collide and silently corrupt/drop each other's findings
-RULES_VERSION = 11  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 12  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -46,6 +46,11 @@ RULES_VERSION = 11  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #      Django/Express) — previously only body/query params were
                     #      sources, so a Host-header SSRF/open-redirect chain was
                     #      entirely invisible to the taint engine
+                    # v12: new repo_hygiene.py, always on (no opt-in flag) — flags
+                    #      compiled bytecode (.pyc/__pycache__), committed database
+                    #      files, and OS metadata (.DS_Store) via `git ls-files`; a
+                    #      repo-hygiene question, not a code-pattern one, so it never
+                    #      reads file content the way every other rule here does
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

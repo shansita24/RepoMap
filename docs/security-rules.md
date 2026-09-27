@@ -34,6 +34,9 @@ in `rules.py` for the reasoning behind each blank).
 | `flask-bind-all-interfaces` | CWE-1327 | A05 | SC-7 | T1190 | high | structural — a `.run(...)` call whose source text carries `host="0.0.0.0"` (keyword or positional); see below |
 | `secret-in-history` (`repomap/history_secrets.py`, opt-in `--history`) | CWE-798 | A07 | IA-5 | T1552 | critical | a credential-shaped file added in git history and not visible (or not identical) at HEAD — see `docs/limitations.md` |
 | `jinja-unsafe-output` (`repomap/templates.py`) | CWE-79 | A03 | SI-10 | T1190 (when traced) | high when traced to a request source, else medium/low | `{{ x \| safe }}` in an HTML/Jinja template; see below |
+| `compiled-bytecode-committed` (`repomap/repo_hygiene.py`, always on) | CWE-1104 | A08 | PS.1 | — | medium | a `.pyc`/`.pyo`/`.class` or `__pycache__/` directory tracked by `git ls-files` |
+| `database-file-committed` (`repomap/repo_hygiene.py`, always on) | CWE-1188 | A05 | PS.1 | — | low | a `.db`/`.sqlite`/`.sqlite3` file tracked by `git ls-files` |
+| `os-metadata-committed` (`repomap/repo_hygiene.py`, always on) | — | — | — | — | info | `.DS_Store`/`Thumbs.db` tracked by `git ls-files` |
 | `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
 
 MITRE is left blank for `open-redirect` and `weak-crypto` (ATT&CK Enterprise
@@ -128,6 +131,30 @@ was found but the value couldn't be traced (may be static/trusted, or the
 chain crosses a function boundary this bounded search doesn't follow), and
 **low** when no correlating `render_template(...)` call was found in this
 repo's Python source at all.
+
+### Repo hygiene: `compiled-bytecode-committed` / `database-file-committed` / `os-metadata-committed`
+
+`repomap/repo_hygiene.py` is the one module in this document that asks a
+question none of the taint/rule/catalog machinery can: not "is this code
+vulnerable," but "should this *file* be tracked at all." It runs
+`git ls-files` and flags a `.pyc`/`.pyo`/`.class` file (one finding per
+`__pycache__` directory, not per file, to avoid drowning a real repo in
+near-duplicate rows), a `.db`/`.sqlite`/`.sqlite3` file, or `.DS_Store`/
+`Thumbs.db`. It **never reads file content** — that's `secrets.py`'s and
+`history_secrets.py`'s job — this module only asks about a file's tracked
+*shape*, and deliberately does not attempt `.env`/`.pem`/credential-shaped
+files for that reason.
+
+Motivated directly by a manual review of a real repo: committed compiled
+bytecode is an unreviewable binary diff in a pull request — a real review-
+evasion channel, worse in a repository whose subject is security review — and
+a `.gitignore` entry alone does nothing about a file already tracked. A
+committed `.db` file has the same unreviewable-diff problem, plus a schema-
+drift trap most ORM setups don't guard against (they create *missing* tables,
+never reconcile an existing tracked file against a changed schema). Unlike
+every other rule in this file, this one runs **always, with no opt-in flag**
+— a `git ls-files` call is cheap and local, with no false-positive risk from
+running it (a file either is or isn't tracked).
 
 ### LLM-agent tool endpoints
 

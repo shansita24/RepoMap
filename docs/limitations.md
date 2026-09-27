@@ -116,6 +116,22 @@ backed, but evidence-backed is not the same as proven.
   `docs/security-rules.md` for exactly what "app root" means and why
   filename alone isn't enough.
 
+## Repository hygiene (`repomap/repo_hygiene.py`, always on)
+
+- **Extension/filename-based only, never content-aware** — by design (that's
+  `secrets.py`'s job), but it means a database file saved without a
+  recognized extension, or a compiled artifact for a language other than
+  Python/Java (`.pyc`/`.pyo`/`.class`), is invisible to it.
+- **One finding per `__pycache__` directory, not per file** — deliberately,
+  to avoid drowning a real repo in dozens of near-duplicate rows (a real
+  repo in this session's testing had 35 tracked `.pyc` files across 11
+  directories). The finding's `file` is the directory, not any one file in
+  it, so `evidence`/`file:line` navigation lands on the directory, not a
+  specific compiled file.
+- **Needs a real `.git` directory** — same boundary as `history_secrets.py`;
+  a plain local directory copy (no `.git`) produces no findings and no
+  error, just `ran=False`.
+
 ## Git-history secret scanning (`repomap/history_secrets.py`, `--history`)
 
 - **Targeted, not exhaustive.** Walks `git log --all --diff-filter=A` for
