@@ -81,6 +81,17 @@ class _State:
                 continue
         return None
 
+    def render_security_markdown(self, model: dict[str, Any], llm_spec: str | None) -> str:
+        """Render the latest security scan as the Markdown review report.
+        `llm_spec` (same spec as `ask`/`investigate`) optionally adds the
+        LLM-narrated summary/attack-chain sections; None = fully deterministic."""
+        import tempfile
+        from .agent.llm import get_llm
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "security.md"
+            write_security_markdown(model, out, narrate=get_llm(llm_spec))
+            return out.read_text("utf-8")
+
     # -- actions -------------------------------------------------------
     def run_scan(self, security: bool, jobs: int, max_file_kb: int,
                  include_vendored: bool, *, external: str | None = None,
@@ -389,6 +400,27 @@ def _handler(state: _State):
                 m = state.load_report()
                 return self._json(_report_view(m) if m else {"error": "no scan yet"},
                                   200 if m else 404)
+            if p == "/api/report.md":
+                m = state.load_report()
+                if not m or not m.get("security"):
+                    return self._json({"error": "no security scan yet — run one first"}, 404)
+                llm_spec = (q.get("llm") or [""])[0] or None
+                try:
+                    text = state.render_security_markdown(m, llm_spec)
+                except Exception as exc:
+                    return self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+                body = text.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/markdown; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                if (q.get("download") or [""])[0]:
+                    name = f"{m['repository']['name']}_security-review.md"
+                    self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+                return
             if p == "/api/plan":
                 return self._json(state.plan())
             if p == "/api/snippet":

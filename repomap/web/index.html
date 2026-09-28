@@ -253,8 +253,14 @@ function scanBar(){
       o.mode==="security"&&o.memory?"memory":null].filter(Boolean);
   $("#scanbar").innerHTML = `
     <button class="ghost" id="optsBtn">⚙ options${extras.length?` (${extras.join(", ")})`:""}</button>
+    <button class="ghost" id="reportBtn" ${S.report&&S.report.security&&!b?"":"disabled"}
+      title="${S.report&&S.report.security?"Download the Markdown security review report (set an LLM spec on the Ask/Investigate tab first for a narrated summary and attack chains)":"Run a Security scan first"}">⬇ report.md</button>
     <button class="primary" id="runBtn" ${b?"disabled":""}>${b?'<span class=spin></span> running…':`Run: ${esc(label)}`}</button>`;
   $("#optsBtn").onclick=(e)=>{e.stopPropagation(); toggleOpts();};
+  $("#reportBtn").onclick=()=>{
+    const llm=llmParam();
+    window.location.href="/api/report.md?download=1"+(llm?"&llm="+encodeURIComponent(llm):"");
+  };
   $("#runBtn").onclick=()=>runFromOpts();
 }
 function toggleOpts(force){

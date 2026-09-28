@@ -68,6 +68,26 @@ def test_report_404_then_scan_then_report(srv):
     assert code == 200 and m2["statistics"] == m["statistics"]
 
 
+def test_report_md_endpoint_404_then_serves_review_markdown(srv):
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(srv + "/api/report.md", timeout=10)
+    assert ei.value.code == 404
+
+    _post(srv, "/api/scan", {"security": True, "jobs": 1})
+
+    with urllib.request.urlopen(srv + "/api/report.md", timeout=30) as r:
+        assert r.status == 200
+        assert r.headers["Content-Type"].startswith("text/markdown")
+        assert "Content-Disposition" not in r.headers
+        text = r.read().decode("utf-8")
+    assert text.startswith("# Security Review")
+    assert "## Executive summary" in text and "## Findings" in text
+
+    with urllib.request.urlopen(srv + "/api/report.md?download=1", timeout=30) as r:
+        assert "attachment" in r.headers["Content-Disposition"]
+        assert ".md" in r.headers["Content-Disposition"]
+
+
 def test_investigations_survive_a_concurrent_db_write_lock(srv, tmp_path):
     # regression: /api/investigations used to construct a fresh Store per
     # request, which used to unconditionally write a schema-version UPSERT
