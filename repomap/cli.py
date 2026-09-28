@@ -94,6 +94,12 @@ def main(argv: list[str] | None = None) -> int:
                         "in any past commit, even ones later deleted. Local only, no "
                         "network. Off by default — see docs/limitations.md for what "
                         "this does and doesn't cover.")
+    s.add_argument("--llm", default=None, metavar="SPEC",
+                   help="'ollama:<model>' (local) or 'api:<model>' (OpenAI-compatible "
+                        "API). Omit for a fully deterministic report (default). When "
+                        "set, the Markdown report gains an Executive-summary narrative "
+                        "and an Attack chains section, generated strictly from the "
+                        "findings already in the report — never from anything else.")
     scan_knobs(s)
 
     pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
@@ -321,7 +327,8 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         if fmt == "json":
             write_json(model, path)
         elif want_security:
-            write_security_markdown(model, path)
+            from .agent.llm import get_llm
+            write_security_markdown(model, path, narrate=get_llm(getattr(args, "llm", None)))
         else:
             write_markdown(model, path)
 

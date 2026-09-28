@@ -88,6 +88,7 @@ repomap recall    ./myrepo "user id lookup"  # semantic search over that index
 repomap recall    ./myrepo "login" --kind endpoint
 repomap security  ./myrepo --osv             # + dependency CVE/GHSA lookup (network, opt-in)
 repomap security  ./myrepo --history         # + scan git history for deleted-but-committed secrets
+repomap security  ./myrepo --llm ollama:llama3.1  # + narrated executive summary & attack chains in security.md
 repomap investigate ./myrepo "prompt injection attack chain" --llm ollama:llama3.1
 repomap investigate ./myrepo "..." --llm ollama:llama3.1 --token-budget 20000  # capped, usage reported
 repomap investigate ./myrepo "business logic flaws"                # deterministic leads, never confirmed

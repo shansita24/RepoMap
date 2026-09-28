@@ -1,4 +1,25 @@
-"""Security Analysis Report (Markdown) from a model that has a ``security`` block."""
+"""Security Analysis Report (Markdown) from a model that has a ``security`` block.
+
+Structure follows a real professional security-review report as closely as
+RepoMap's deterministic engine can honestly back: a findings section with a
+rich per-finding template (Location / Frameworks / Confidence / Entry point /
+Path / Impact / Evidence / Remediation), an Observations section for
+low-confidence/suppressed leads, and reference material (attack surface,
+auth points, dependencies, secrets, the security graph) as an appendix.
+
+Fields that would require judgment RepoMap cannot ground — an effort
+estimate, an "owner area," a per-finding verification step, a Confirmed/
+Probable/Unconfirmed verdict distinct from the existing confidence score —
+are deliberately **omitted**, not guessed at. See docs/security-rules.md and
+docs/limitations.md for what the confidence score does and doesn't mean.
+
+An Executive summary narrative and an Attack chains section are produced
+**only** when an LLM is configured (`narrate=` an `agent.llm.LLM` other than
+`NullLLM`) — both require synthesising a story across findings, which is
+reasoning, not pattern matching. The LLM is handed only the deterministic
+findings already in this report and is instructed to reference nothing else;
+see `_narrate_summary`/`_narrate_chains`.
+"""
 from __future__ import annotations
 
 import json
@@ -7,69 +28,352 @@ from pathlib import Path
 from typing import Any
 
 _SEV_ICON = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "⚪", "info": "·"}
+_SEV_ORDER = ("critical", "high", "medium", "low", "info")
+
+#: mirrors `model.Finding.band` — that property is never itself serialised
+#: into the JSON/dict form this module reads, so it's recomputed here from
+#: the one field that is: confidence.
+_BAND_CUTS = (0.81, "very-high"), (0.61, "high"), (0.31, "medium")
 
 
-def write_security_markdown(model: dict[str, Any], out: Path) -> None:
+def _band(confidence: float) -> str:
+    for cut, name in _BAND_CUTS:
+        if confidence >= cut:
+            return name
+    return "low"
+
+
+def write_security_markdown(model: dict[str, Any], out: Path, *, narrate=None) -> None:
+    """`narrate`: an `agent.llm.LLM`. Omit (or pass `NullLLM()`/`None`) for a
+    fully deterministic report — the default, and what every other command
+    in RepoMap does unless a real provider is explicitly configured."""
     repo = model["repository"]
     sec = model.get("security") or {}
     summ = sec.get("summary", {})
+    all_reported = [f for f in sec.get("findings", []) if f["status"] == "reported"]
+    # only critical/high/medium get a full per-finding write-up, matching a
+    # real review's own practice of reserving that weight for real severity
+    # tiers; low/info severity (mostly scanner boilerplate — e.g. Bandit's
+    # "assert used") goes to Observations alongside sanitiser-suppressed
+    # leads, as a compact one-liner instead of drowning the report.
+    reported = sorted(
+        (f for f in all_reported if f["severity"] in ("critical", "high", "medium")),
+        key=lambda f: (_SEV_ORDER.index(f["severity"]), -f["confidence"]))
+    minor = [f for f in all_reported if f["severity"] in ("low", "info")]
+    ids = {f["id"]: f"F-{i+1:02d}" for i, f in enumerate(reported)}
+
     L: list[str] = []
     w = L.append
 
-    w(f"# Security Analysis Report — `{repo['name']}`")
+    w(f"# Security Review — `{repo['name']}`")
     w("")
-    w(f"> RepoMap {model['analysis'].get('pipeline_version', '?')} · "
-      f"{model['analysis']['generated_at']} · deterministic (no LLM) · "
-      f"taint v{sec.get('versions', {}).get('taint')} rules v{sec.get('versions', {}).get('rules')}")
+    w(f"**Target:** `{repo['root']}`" + (f" @ `{repo['commit']}`" if repo.get("commit") else ""))
+    w(f"**Scope:** {_scope_line(model)}")
+    w(f"**Date:** {model['analysis'].get('generated_at', '?')[:10]}  "
+      f"**Method:** {_method_line(sec)}")
+    oos = _out_of_scope_line(model)
+    if oos:
+        w(f"**Out of scope:** {oos}")
+    w("")
+    w("---")
     w("")
 
-    # -- 1 executive summary --------------------------------------
-    w("## 1. Executive summary")
+    suppressed = [f for f in sec.get("findings", []) if f["status"] == "suppressed"]
+    _executive_summary(w, sec, summ, reported, len(minor), len(suppressed), narrate)
+    if narrate is not None and not _is_null(narrate):
+        _priority_actions(w, reported, ids, narrate)
+        _attack_chains(w, reported, ids, narrate)
+
+    w("## Findings")
     w("")
-    langs = ", ".join(f"{l['language']}({l['files']})" for l in model["languages"][:6]
+    if not reported:
+        w("_No findings._")
+        w("")
+    for f in reported:
+        _finding_block(w, f, sec, ids[f["id"]])
+
+    _observations(w, sec, minor)
+
+    w("---")
+    w("")
+    w("## Appendix")
+    w("")
+    _attack_surface(w, sec)
+    _auth(w, sec)
+    _data_flow(w, sec)
+    _dependencies(w, sec)
+    _secrets(w, sec)
+    _external(w, sec, summ)
+    _graph(w, sec)
+    _limitations(w)
+    _metadata(w, sec)
+
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def _is_null(llm) -> bool:
+    return getattr(llm, "name", "") == "null"
+
+
+# ---------------------------------------------------------------------------
+# header
+# ---------------------------------------------------------------------------
+
+def _scope_line(model: dict[str, Any]) -> str:
+    langs = ", ".join(f"{l['language']}({l['files']})" for l in model.get("languages", [])[:8]
                       if l["language"] != "(unknown)")
-    w(f"- **Repository:** `{repo['root']}`" + (f" @ `{repo['commit']}`" if repo['commit'] else ""))
-    w(f"- **Languages:** {langs}")
-    w(f"- **Endpoints:** {summ.get('endpoints', 0)} "
-      f"({summ.get('endpoints_without_authz', 0)} with no detected authorization)")
-    w(f"- **Data-flow paths (source→sink):** {summ.get('data_flow_paths', 0)} "
-      f"({summ.get('unsanitized_paths', 0)} unsanitised)")
-    w(f"- **Findings:** {summ.get('findings_reported', 0)} reported "
-      f"(+{summ.get('findings_total', 0) - summ.get('findings_reported', 0)} suppressed by sanitiser)")
-    sv = summ.get("by_severity", {})
-    w(f"- **By severity:** " + " · ".join(
-        f"{_SEV_ICON.get(k,'')} {k} {v}" for k, v in sv.items()) or "- none")
+    return langs or "whole repository"
+
+
+def _method_line(sec: dict[str, Any]) -> str:
+    parts = ["deterministic static taint + rule engine"]
     ext = sec.get("external", {})
     if ext.get("requested"):
         ran = [d["engine"] for d in ext.get("diagnostics", []) if d.get("ran")]
-        skipped = [d["engine"] for d in ext.get("diagnostics", []) if not d.get("ran")]
-        w(f"- **External scanners:** ran {', '.join(ran) or 'none'}"
-          + (f"; skipped {', '.join(skipped)}" if skipped else "")
-          + f" · {summ.get('corroborated_findings', 0)} finding(s) corroborated by >1 engine")
+        if ran:
+            parts.append(f"+ external scanners ({', '.join(ran)})")
+    if sec.get("history", {}).get("requested"):
+        parts.append("+ git-history secret scan")
+    net_bits = []
+    if sec.get("osv", {}).get("requested"):
+        net_bits.append("osv.dev dependency lookup")
+    method = ", ".join(parts)
+    if net_bits:
+        method += f". Network calls: {', '.join(net_bits)} only"
+    else:
+        method += ". No network calls were made"
+    return method
+
+
+def _out_of_scope_line(model: dict[str, Any]) -> str:
+    cov = model.get("coverage") or []
+    metadata_only = [c["language"] for c in cov if c.get("status") == "metadata-only" and c.get("files")]
+    if not metadata_only:
+        return ""
+    return f"{', '.join(metadata_only)} — no analyzer, symbols/metadata only, not security-scanned"
+
+
+# ---------------------------------------------------------------------------
+# executive summary
+# ---------------------------------------------------------------------------
+
+def _executive_summary(w, sec, summ, reported, minor_count, suppressed_count, narrate) -> None:
+    w("## Executive summary")
     w("")
-    w("> Findings are produced by a **deterministic** taint + rule engine. Each has "
-      "an evidence chain pointing at real `file:line` locations. A finding is not a "
-      "proof of exploitability — review the flow and context.")
+    if narrate is not None and not _is_null(narrate):
+        prose = _narrate_summary(narrate, reported)
+        if prose:
+            w(prose)
+            w("")
+    by_sev = Counter(f["severity"] for f in reported)
+    w("| Severity | Count |")
+    w("|---|--:|")
+    for s in _SEV_ORDER:
+        if by_sev.get(s):
+            w(f"| {_SEV_ICON[s]} {s} | {by_sev[s]} |")
+    w(f"| **Total findings** | **{len(reported)}** |")
+    w("")
+    w(f"- **Findings:** {len(reported)} (critical/high/medium — see Findings below); "
+      f"{minor_count} lower-severity and {suppressed_count} sanitiser-suppressed lead(s) "
+      f"in Observations")
+    w(f"- **Data-flow paths:** {summ.get('data_flow_paths', 0)} "
+      f"({summ.get('unsanitized_paths', 0)} unsanitised)")
+    w(f"- **Endpoints:** {summ.get('endpoints', 0)} "
+      f"({summ.get('endpoints_without_authz', 0)} with no detected authorization)")
+    if summ.get("corroborated_findings"):
+        w(f"- **Corroborated:** {summ['corroborated_findings']} finding(s) "
+          f"confirmed independently by more than one engine")
+    w("")
+    w("> Every finding below carries a real `file:line` evidence chain from a deterministic "
+      "taint + rule engine. Confidence is a calibrated score (see docs/security-rules.md), "
+      "not a Confirmed/Probable verdict — RepoMap does not re-verify a finding through a "
+      "second adversarial pass, so none is claimed here.")
+    w("")
+    w("---")
     w("")
 
-    # -- 2 risk summary -----------------------------------------
-    w("## 2. Risk summary")
+
+def _narrate_summary(llm, reported: list[dict]) -> str | None:
+    if not reported:
+        return None
+    facts = [f"- [{f['severity']}] {f['title']} ({f['rule_id']}) at {f['file']}:{f['line']} "
+            f"— {f['message']}" for f in reported[:60]]
+    system = (
+        "You are a security analyst writing the executive summary of a static-analysis "
+        "report. Use ONLY the findings listed below — never invent a file, line, rule, or "
+        "claim that isn't listed, and never assign a severity or confidence different from "
+        "what's given. Identify cross-cutting patterns across multiple findings if any "
+        "genuinely exist (e.g. several findings sharing a root cause or a missing control); "
+        "if there is no such pattern, just summarise what's here in plain terms. 2-4 "
+        "sentences, no headers, no bullet points.")
+    user = "Findings:\n" + "\n".join(facts)
+    try:
+        return llm.converse(system, user)
+    except Exception:
+        return None
+
+
+def _priority_actions(w, reported, ids, narrate) -> None:
+    top = [f for f in reported if f["severity"] in ("critical", "high")][:8]
+    if not top:
+        return
+    facts = [f"- {ids[f['id']]} [{f['severity']}] {f['title']} at {f['file']}:{f['line']} "
+            f"— fix: {f['remediation']}" for f in top]
+    system = (
+        "You are ordering remediation work for a development team from a fixed list of "
+        "findings. Use ONLY the findings given — reference them by their F-NN id, never "
+        "invent one. Output a numbered list, one line per item, ranking the most urgent or "
+        "highest-leverage fix first. If two findings share an obvious fix, say so. No "
+        "preamble, no extra commentary, just the numbered list.")
+    user = "Findings:\n" + "\n".join(facts)
+    try:
+        text = narrate.converse(system, user)
+    except Exception:
+        text = None
+    if not text:
+        return
+    w("## Priority actions")
     w("")
-    w("| Severity | Count | Rules |")
-    w("|---|--:|---|")
-    by_rule_sev: dict[str, Counter] = {}
-    for f in sec.get("findings", []):
-        if f["status"] != "reported":
-            continue
-        by_rule_sev.setdefault(f["severity"], Counter())[f["rule_id"]] += 1
-    for s in ("critical", "high", "medium", "low", "info"):
-        if s in by_rule_sev:
-            rules = ", ".join(f"{k}×{v}" for k, v in by_rule_sev[s].most_common())
-            w(f"| {_SEV_ICON[s]} {s} | {sum(by_rule_sev[s].values())} | {rules} |")
+    w(text)
+    w("")
+    w("---")
     w("")
 
-    # -- 3 attack surface -------------------------------------
-    w("## 3. Attack surface")
+
+def _attack_chains(w, reported, ids, narrate) -> None:
+    if len(reported) < 2:
+        return
+    facts = [f"- {ids[f['id']]} [{f['severity']}] {f['title']} at {f['file']}:{f['line']} "
+            f"— source: {f.get('source') or '?'}, sink: {f.get('sink') or '?'}, "
+            f"endpoint: {f.get('endpoint') or '?'} — {f['message']}" for f in reported[:40]]
+    system = (
+        "You look for findings, from the fixed list below, that chain into a realistic "
+        "multi-step attack (e.g. one finding's sink feeds another's source, or they share "
+        "an endpoint or file in a way that composes). Use ONLY the findings given, referenced "
+        "by their F-NN id — never invent a step, a file, or a finding not listed. If you find "
+        "one or more genuine chains, describe each in 2-4 sentences naming the F-NN ids "
+        "involved in order. If no findings here genuinely chain together, reply with exactly: "
+        "NONE")
+    user = "Findings:\n" + "\n".join(facts)
+    try:
+        text = narrate.converse(system, user)
+    except Exception:
+        text = None
+    if not text or text.strip().upper() == "NONE":
+        return
+    w("## Attack chains")
+    w("")
+    w(text)
+    w("")
+    w("---")
+    w("")
+
+
+# ---------------------------------------------------------------------------
+# findings
+# ---------------------------------------------------------------------------
+
+def finding_block(w, f, sec) -> None:
+    """Public, id-less variant — used by ci.py's PR-comment summary, which
+    has its own compact per-PR context rather than a full report's F-NN
+    numbering."""
+    _finding_block(w, f, sec, fid=None)
+
+
+def _finding_block(w, f, sec, fid: str | None) -> None:
+    heading = f"[{fid}] {f['title']}" if fid else f["title"]
+    w(f"### {heading} — {f['severity'].capitalize()}")
+    w("")
+    w(f"- **Rule:** `{f['rule_id']}`")
+    w(f"- **Location:** `{f['file']}:{f['line']}`")
+    frameworks = " · ".join(x for x in (
+        f["cwe"], f["owasp"],
+        f"NIST {f['nist']}" if f.get("nist") else None,
+        f"MITRE {f['mitre']}" if f.get("mitre") else None,
+    ) if x)
+    if frameworks:
+        w(f"- **Frameworks:** {frameworks}")
+    w(f"- **Confidence:** {f['confidence']:.0%} ({_band(f['confidence'])})")
+    engines = f.get("engines") or ["repomap"]
+    if len(engines) > 1:
+        w(f"- **Engines:** {', '.join(engines)} (corroborated)")
+    entry = _entry_point(f, sec)
+    if entry:
+        w(f"- **Entry point:** {entry}")
+    path = _path_line(f, sec)
+    if path:
+        w(f"- **Path:** {path}")
+    if f.get("impact"):
+        w(f"- **Impact:** {f['impact']}")
+    w("")
+
+    w("**Evidence**")
+    w("")
+    w("```" + (f["language"] or ""))
+    for ev in f["evidence"]:
+        w(ev)
+    w("```")
+    w("")
+
+    w("**Remediation**")
+    w("")
+    w(f["remediation"] or "_none recorded_")
+    w("")
+    w("---")
+    w("")
+
+
+def _entry_point(f, sec) -> str | None:
+    if not f.get("endpoint"):
+        return None
+    guarded = {a.get("endpoint") for a in sec.get("auth_points", []) if a.get("endpoint")}
+    az = "authorization detected" if f["endpoint"] in guarded else "no authorization detected"
+    return f"`{f['endpoint']}` ({az})"
+
+
+def _path_line(f, sec) -> str | None:
+    if not f.get("flow_id"):
+        return None
+    flow = next((p for p in sec.get("data_flow_paths", []) if p["id"] == f["flow_id"]), None)
+    if not flow:
+        return None
+    steps = " → ".join(f"`{st['expr'][:60]}`" for st in flow["steps"])
+    return steps
+
+
+def _observations(w, sec, minor: list[dict]) -> None:
+    supp = [f for f in sec.get("findings", []) if f["status"] == "suppressed"]
+    items = minor + supp
+    if not items:
+        return
+    w("## Observations")
+    w("")
+    w("Low/info-severity leads and findings a sanitiser/downstream check reduced — no "
+     "demonstrated exploitability, recorded for review rather than given a full write-up. "
+     "Grouped by rule where the same pattern repeats across many locations, rather than "
+     "one near-identical line per occurrence.")
+    w("")
+    by_rule: dict[str, list[dict]] = {}
+    for f in items:
+        by_rule.setdefault(f["rule_id"], []).append(f)
+    for rule_id, group in sorted(by_rule.items(), key=lambda kv: -len(kv[1])):
+        if len(group) == 1:
+            f = group[0]
+            w(f"- `{rule_id}` at `{f['file']}:{f['line']}` — {f['reasoning'] or f['message']}")
+        else:
+            locs = ", ".join(f"`{f['file']}:{f['line']}`" for f in group[:4])
+            more = f" (+{len(group) - 4} more)" if len(group) > 4 else ""
+            w(f"- `{rule_id}` — {len(group)} occurrences, e.g. {locs}{more} — "
+              f"{group[0]['reasoning'] or group[0]['message']}")
+    w("")
+
+
+# ---------------------------------------------------------------------------
+# appendix (reference material — unchanged in spirit from the previous report)
+# ---------------------------------------------------------------------------
+
+def _attack_surface(w, sec) -> None:
+    w("### Attack surface")
     w("")
     eps = sec.get("endpoints", [])
     if eps:
@@ -87,8 +391,9 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
         w("_No HTTP endpoints detected._")
     w("")
 
-    # -- 4 authn / authz ------------------------------------
-    w("## 4. Authentication & authorization")
+
+def _auth(w, sec) -> None:
+    w("### Authentication & authorization")
     w("")
     ap = sec.get("auth_points", [])
     if ap:
@@ -104,8 +409,9 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
         w("_No authentication or authorization points detected._")
         w("")
 
-    # -- 5 data flow -------------------------------------
-    w("## 5. Data flow (tainted source → sink)")
+
+def _data_flow(w, sec) -> None:
+    w("### Data flow (tainted source → sink)")
     w("")
     flows = sec.get("data_flow_paths", [])
     unsan = [f for f in flows if not f["sanitized"]]
@@ -123,8 +429,9 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
         w("</details>")
     w("")
 
-    # -- 6 dependencies -------------------------------
-    w("## 6. Dependencies")
+
+def _dependencies(w, sec) -> None:
+    w("### Dependencies")
     w("")
     deps = sec.get("dependencies", [])
     if deps:
@@ -139,13 +446,13 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
         w("")
         w("</details>")
         w("")
-        w("_CVE/OSV correlation is a planned phase — RepoMap does not embed vulnerability data._")
     else:
         w("_No dependency manifests found._")
     w("")
 
-    # -- 7 secrets ----------------------------------
-    w("## 7. Hardcoded secrets")
+
+def _secrets(w, sec) -> None:
+    w("### Hardcoded secrets")
     w("")
     secrets = sec.get("secrets", [])
     if secrets:
@@ -154,42 +461,38 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
         for s in secrets:
             w(f"| {s['kind']} | `{s['file']}:{s['line']}` | `{s['evidence']}` | {s['entropy']} |")
     else:
-        w("_No hardcoded secrets detected._")
+        w("_No hardcoded secrets detected in the working tree._")
+    hist = sec.get("history", {})
+    if hist.get("requested"):
+        w("")
+        if hist.get("error"):
+            w(f"Git-history scan: skipped — {hist['error']}")
+        else:
+            w(f"Git-history scan: {hist.get('findings', 0)} credential(s) found in history "
+              f"not visible at HEAD (see Findings above).")
     w("")
 
-    # -- 8 findings --------------------------------
-    w("## 8. Findings")
-    w("")
-    reported = [f for f in sec.get("findings", []) if f["status"] == "reported"]
-    if not reported:
-        w("_No findings._")
-    for f in reported:
-        finding_block(w, f, sec)
-    supp = [f for f in sec.get("findings", []) if f["status"] == "suppressed"]
-    if supp:
-        w("### Suppressed (sanitiser detected on the flow)")
-        w("")
-        for f in supp:
-            w(f"- `{f['rule_id']}` at `{f['file']}:{f['line']}` — {f['reasoning']}")
-        w("")
 
-    # -- 8b external scanners (only when --external was used) --
+def _external(w, sec, summ) -> None:
     ext = sec.get("external", {})
-    if ext.get("requested"):
-        w("### External scanners")
-        w("")
-        w("| Engine | Ran | Findings | Duration | Note |")
-        w("|---|:--:|--:|--:|---|")
-        for d in ext.get("diagnostics", []):
-            w(f"| {d['engine']} | {'✅' if d['ran'] else '—'} | {d['findings']} | "
-              f"{d['duration_sec']}s | {d.get('error') or ''} |")
-        w("")
-        w(f"{summ.get('corroborated_findings', 0)} finding(s) above were reported "
-          f"independently by more than one engine.")
-        w("")
+    if not ext.get("requested"):
+        return
+    w("### External scanners")
+    w("")
+    w("| Engine | Ran | Findings | Duration | Note |")
+    w("|---|:--:|--:|--:|---|")
+    for d in ext.get("diagnostics", []):
+        note = "⚠ suspicious" if d.get("suspicious") else (d.get("error") or "")
+        w(f"| {d['engine']} | {'✅' if d['ran'] else '—'} | {d['findings']} | "
+          f"{d['duration_sec']}s | {note} |")
+    w("")
+    w(f"{summ.get('corroborated_findings', 0)} finding(s) above were reported "
+      f"independently by more than one engine.")
+    w("")
 
-    # -- 9 security graph -----------------------
-    w("## 9. Security knowledge graph")
+
+def _graph(w, sec) -> None:
+    w("### Security knowledge graph")
     w("")
     mm = sec.get("mermaid", "")
     if mm:
@@ -200,69 +503,22 @@ def write_security_markdown(model: dict[str, Any], out: Path) -> None:
         w("_Graph is empty._")
     w("")
 
-    # -- 10 limitations ------------------------
-    w("## 10. Limitations")
+
+def _limitations(w) -> None:
+    w("### Limitations")
     w("")
     for line in _LIMITS:
         w(f"- {line}")
     w("")
-    w("## 11. Metadata")
+
+
+def _metadata(w, sec) -> None:
+    w("### Metadata")
     w("")
     w("```json")
-    w(json.dumps({"summary": summ, "taint_stats": sec.get("taint_stats", {}),
+    w(json.dumps({"summary": sec.get("summary", {}), "taint_stats": sec.get("taint_stats", {}),
                   "versions": sec.get("versions", {})}, indent=2))
     w("```")
-
-    out.write_text("\n".join(L) + "\n", encoding="utf-8")
-
-
-def finding_block(w, f, sec):
-    w(f"### {_SEV_ICON.get(f['severity'],'')} [{f['severity'].upper()}] {f['title']} "
-      f"— {f['rule_id']}")
-    w("")
-    engines = f.get("engines") or ["repomap"]
-    w(f"- **Confidence:** {f['confidence']:.0%} ({f.get('band', '')}) · "
-      f"**{f['cwe']}** · {f['owasp']}")
-    frameworks = " · ".join(x for x in (
-        f"NIST {f['nist']}" if f.get("nist") else None,
-        f"MITRE {f['mitre']}" if f.get("mitre") else None,
-    ) if x)
-    if frameworks:
-        w(f"- **Framework mapping:** {frameworks}")
-    if engines != ["repomap"]:
-        w(f"- **Engines:** {', '.join(engines)}"
-          + (" (corroborated)" if len(engines) > 1 else ""))
-    if f.get("endpoint"):
-        w(f"- **Endpoint:** `{f['endpoint']}`")
-    w(f"- **Location:** `{f['file']}:{f['line']}`")
-    if f.get("source") and f.get("sink"):
-        w(f"- **Flow:** `{f['source']}` → `{f['sink']}`")
-    w("")
-    w(f"{f['message']}")
-    w("")
-    if f.get("reasoning"):
-        w(f"*Reasoning:* {f['reasoning']}")
-        w("")
-    if f["flow_id"]:
-        flow = next((p for p in sec.get("data_flow_paths", []) if p["id"] == f["flow_id"]), None)
-        if flow:
-            w("```")
-            for st in flow["steps"]:
-                w(f"  [{st['kind']:9}] {st['expr'][:80]}   ({st['file']}:{st['line']})")
-            w("```")
-    w("**Evidence:**")
-    for ev in f["evidence"]:
-        w(f"- {ev}")
-    if f.get("related_tests"):
-        w(f"- related tests: {', '.join(f['related_tests'])}")
-    w("")
-    if f.get("impact"):
-        w(f"**Impact:** {f['impact']}")
-        w("")
-    w(f"**Remediation:** {f['remediation']}")
-    w("")
-    w("---")
-    w("")
 
 
 _LIMITS = [
@@ -276,10 +532,14 @@ _LIMITS = [
     "schemes may be missed (leading to false 'missing authorization').",
     "`missing-authorization` requires a parameterised route + a detected resource "
     "lookup + zero authz points; it is a lead for review, not a proven IDOR.",
-    "No data reaches an LLM. No dynamic execution. No CVE database.",
+    "No claim in this report was re-verified by a second adversarial pass — confidence "
+    "is a calibrated score from the evidence chain, not a Confirmed/Probable verdict.",
     "External scanners (`--external`) run only when explicitly requested and only "
     "against local files with `--metrics=off` / `--no-git` — never over the network. "
     "Their findings keep the engine's own rule id (`engine:rule`) and are merged "
     "with RepoMap's native findings only on file + category + nearby line; a "
     "confidence bump from corroboration is capped and never implies proof.",
+    "An Executive summary narrative and Attack chains section appear only when an LLM "
+    "was configured for this report (`--llm`); both are generated strictly from the "
+    "findings already listed above, never from anything outside this report.",
 ]

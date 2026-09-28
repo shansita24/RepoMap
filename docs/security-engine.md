@@ -2,7 +2,10 @@
 
 Deterministic. No LLM, no network. Entry point: `analyze_repo(..., security=True)`
 → `securityscan.run(files, graphs, repo)` → `SecurityModel` dict, also persisted
-to the knowledge store and rendered by `report_security.py`.
+to the knowledge store and rendered by `report_security.py`. The *findings
+themselves* are always fully deterministic; `report_security.py`'s Markdown
+rendering can optionally narrate on top of them with an LLM (`security --llm`)
+— see "Report" below.
 
 ```
 IR (files) + graphs
@@ -46,6 +49,41 @@ Extend by appending to the lists or `Catalog(extra=[...])`.
 - **Sanitizers**: numeric cast, parameterised-query markers (`?`/`%s`/`:name`/`$1`),
   escaping (`shlex.quote`, `htmlspecialchars`, `bleach`), encoding, allowlists,
   path normalisation, schema validation.
+
+## Report (`report_security.py`)
+
+`security.md`'s structure follows a real professional security-review report:
+a header (target/scope/date/method), Executive summary (severity counts +
+key stats), **Findings** (one rich block per critical/high/medium finding —
+Rule, Location, Frameworks (CWE/OWASP/NIST/MITRE), Confidence, Entry point
+when grounded via endpoint data, Path (the evidence chain rendered as a
+readable arrow sequence), Impact, Evidence (code snippet), Remediation),
+**Observations** (low/info-severity and sanitiser-suppressed leads, grouped
+by rule when the same pattern repeats across many locations rather than one
+near-duplicate line per occurrence), and an **Appendix** with the previous
+report's reference material (attack surface, auth points, full data-flow
+detail, dependencies, secrets, the security graph, limitations).
+
+Fields a real review commonly includes but RepoMap cannot honestly ground —
+an effort estimate, an "owner area," a per-finding verification step, a
+Confirmed/Probable/Unconfirmed verdict distinct from the existing confidence
+score — are **omitted**, not guessed at.
+
+`security --llm <spec>` (same `ollama:<model>` / `api:<model>` spec as
+`ask`/`investigate`) adds two sections that need reasoning across findings,
+not pattern matching, so they don't exist without a real provider configured:
+
+- **Executive summary narrative** — a short prose synthesis of the findings
+  already in the report.
+- **Priority actions** / **Attack chains** — an ordered remediation list and
+  any genuine multi-finding attack chains, if the model identifies real ones.
+
+Both are generated strictly from the deterministic findings already in the
+report (`agent/llm.py::LLM.converse`, the same interface `ask`/`investigate`
+use, with a system prompt instructing "use ONLY the findings given, never
+invent one") — never from anything the LLM wasn't handed. Omit `--llm` for a
+fully deterministic report, same as every other optional-LLM command in
+RepoMap.
 
 ## Determinism
 

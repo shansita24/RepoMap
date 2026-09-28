@@ -61,7 +61,7 @@ repomap security ./repo --external --external-timeout 60  # per-engine subproces
 repomap security ./repo --external semgrep --semgrep-config ./my-rules/   # your own local pack
 ```
 
-Output — CLI summary, `security.md` §8b "External scanners", and
+Output — CLI summary, `security.md`'s Appendix "External scanners", and
 `security.json`'s `security.external` block — always shows what ran, what was
 skipped and why, and how many findings each contributed
 (`security.summary.by_engine`, `.external_engines_ran`, `.corroborated_findings`).
