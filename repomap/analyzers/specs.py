@@ -32,6 +32,7 @@ _JS_DEFS = r"""
            (function_expression parameters:(formal_parameters) @params)])) @func
 (class_declaration name:(identifier) @name) @class
 (method_definition name:(property_identifier) @name parameters:(formal_parameters) @params) @method
+(method_definition name:(private_property_identifier) @name parameters:(formal_parameters) @params) @method
 """
 _TS_DEFS = _JS_DEFS.replace(
     "(class_declaration name:(identifier) @name) @class",

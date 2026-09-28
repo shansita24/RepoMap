@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.22.0"
+__version__ = "0.23.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -10,10 +10,12 @@ PIPELINE_VERSION = 5
 
 # Security layer versions — a bump forces `repomap security` to recompute
 # (the parse cache in `files` is untouched).
-TAINT_VERSION = 2   # v2: fns/call resolution keyed by (file, qualified_name) instead of
+TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) instead of
                     #     qualified_name alone — two files defining a same-named function
                     #     no longer collide and silently corrupt/drop each other's findings
-RULES_VERSION = 14  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+                    # v3: per-root visit budget + `truncated` in taint stats; the old global
+                    #     8000-visit cap silently starved later files once calls resolved better
+RULES_VERSION = 15  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -65,6 +67,9 @@ RULES_VERSION = 14  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #      rules, scored against a 42-finding manual review in
                     #      evaluation/benchmark.py; absence rules anchor at the file
                     #      where the Express app is assembled
+                    # v15: JS/TS call-graph work changes what taint sees (namespace-object
+                    #      symbols, this.m(), builtins external); catalog: path.*/`.write`
+                    #      sinks made precise
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

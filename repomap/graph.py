@@ -185,6 +185,13 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
             expr = (c.callee_expr or name).split("(")[0]
             qualified = any(sep in expr for sep in (".", "::", "->"))
 
+            # 0) `this.m()` inside class/namespace C -> C.m in the same file
+            if expr.startswith("this.") and c.caller and "." in c.caller \
+                    and "." not in expr[5:]:
+                target = f"{c.caller.rsplit('.', 1)[0]}.{expr[5:]}"
+                if any(f == fa.path for f, _ in q_by_qual.get(target, ())):
+                    _mark(c, target, fa.path)
+                    continue
             # 1) exact qualified match (same language)
             if expr in q_by_qual:
                 picked = _narrow([(expr, f) for f, _ in q_by_qual[expr]], reachable)
@@ -219,7 +226,48 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
             if head in ext_prefixes.get(lang, ()) or name in ext_prefixes.get(lang, ()):
                 c.status = "external"
                 continue
+            # 5) language runtime / platform builtin — not repo code, so it must not
+            #    count as an internal call the analyzer failed to resolve
+            if lang in ("javascript", "typescript") and _js_builtin(expr, head, name, qualified):
+                c.status = "external"
+                continue
             c.status = "unresolved"
+
+
+_JS_GLOBAL_OBJECTS = frozenset({
+    "console", "JSON", "Object", "Array", "Math", "Date", "Promise", "Number", "String",
+    "Boolean", "Buffer", "process", "Symbol", "Map", "Set", "WeakMap", "WeakSet", "Error",
+    "RegExp", "Reflect", "Intl", "URL", "URLSearchParams", "globalThis", "window",
+    "document", "localStorage", "sessionStorage", "navigator", "location", "history",
+    "BigInt", "Uint8Array", "ArrayBuffer", "TextEncoder", "TextDecoder", "AbortController",
+    "crypto", "performance", "structuredClone",
+})
+_JS_GLOBAL_FUNCS = frozenset({
+    "require", "setTimeout", "setInterval", "clearTimeout", "clearInterval", "setImmediate",
+    "parseInt", "parseFloat", "isNaN", "isFinite", "fetch", "alert", "confirm", "prompt",
+    "encodeURIComponent", "decodeURIComponent", "encodeURI", "decodeURI", "queueMicrotask",
+    "atob", "btoa", "Number", "String", "Boolean", "Symbol", "BigInt", "Error", "Array",
+    "Object", "Date", "RegExp", "Promise", "Map", "Set", "structuredClone", "requestAnimationFrame",
+    "cancelAnimationFrame",
+})
+# Prototype methods of Array / String / Promise / Map: called on a receiver whose type
+# the analyzer cannot know. Only consulted after every repo symbol has been tried.
+_JS_PROTO_METHODS = frozenset({
+    "map", "filter", "forEach", "reduce", "reduceRight", "find", "findIndex", "some", "every",
+    "push", "pop", "shift", "unshift", "slice", "splice", "concat", "join", "split", "includes",
+    "indexOf", "lastIndexOf", "flat", "flatMap", "sort", "reverse", "keys", "values", "entries",
+    "then", "catch", "finally", "trim", "trimStart", "trimEnd", "toString", "toLowerCase",
+    "toUpperCase", "replace", "replaceAll", "startsWith", "endsWith", "padStart", "padEnd",
+    "substring", "substr", "charAt", "match", "matchAll", "test", "repeat", "toFixed",
+    "hasOwnProperty", "has", "add", "delete", "clear", "toISOString", "getTime",
+    "addEventListener", "removeEventListener", "preventDefault", "stopPropagation",
+})
+
+
+def _js_builtin(expr: str, head: str, name: str, qualified: bool) -> bool:
+    if not qualified:
+        return name in _JS_GLOBAL_FUNCS
+    return head in _JS_GLOBAL_OBJECTS or (name in _JS_PROTO_METHODS and head != "this")
 
 
 def _narrow(cands: list[tuple[str, str]], reachable: set[str]) -> tuple[str, str] | None:

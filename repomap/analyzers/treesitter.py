@@ -51,7 +51,7 @@ class LangSpec:
 
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
-    version = 5   # v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
+    version = 6   # v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
                   #     and Endpoint.handler keeps 160 chars (middleware arrays like
                   #     `[validatedRequest, flexUserRoleValid([...])]` were cut at 60)
 
@@ -180,12 +180,14 @@ class _Ctx:
             recvnode = caps.get("receiver", [None])[0]
             if namenode is None:
                 continue
-            raw.append((_KINDS[kind_cap], defnode, namenode, paramnode, recvnode))
+            raw.append((_KINDS[kind_cap], defnode, namenode, paramnode, recvnode, None))
+        if self.spec.name in ("javascript", "typescript"):
+            raw += _js_shapes(self)
 
         # outermost first, so a parent is always placed before its children
         raw.sort(key=lambda r: (r[1].start_byte, -(r[1].end_byte)))
         placed: list[tuple[Symbol, object]] = []
-        for kind, defnode, namenode, paramnode, recvnode in raw:
+        for kind, defnode, namenode, paramnode, recvnode, qual_override in raw:
             name = self._txt(namenode)
             parent = None
             for psym, pnode in reversed(placed):
@@ -196,7 +198,9 @@ class _Ctx:
                 kind = "constructor"
 
             recv = _receiver_type(self._txt(recvnode)) if recvnode is not None else ""
-            if parent is not None:
+            if qual_override:
+                qual = qual_override
+            elif parent is not None:
                 qual = f"{parent.qualified_name}.{name}"
             elif recv:
                 qual = f"{self.ns}.{recv}.{name}" if self.ns else f"{recv}.{name}"
@@ -249,9 +253,12 @@ class _Ctx:
             else:
                 kind = "unknown"   # core resolves against the repo layout
             names_nodes = caps.get("name") or []
+            names = [self._txt(n) for n in names_nodes]
+            if not names and self.spec.name in ("javascript", "typescript"):
+                names = _js_import_names(self, node)
             self.fa.imports.append(
                 Import(file=self.fa.path, language=self.spec.name, raw=raw.strip(),
-                       module=module, names=[self._txt(n) for n in names_nodes],
+                       module=module, names=names,
                        line=node.start_point[0] + 1, kind=kind).finalize()
             )
 
@@ -298,6 +305,101 @@ class _Ctx:
                        line=tgt.start_point[0] + 1,
                        rhs_names=_idents(rhs_txt), rhs_call=rcall).finalize()
             )
+
+
+def _js_import_names(ctx: "_Ctx", src_node) -> list[str]:
+    """The names an import/require binds: `const {A, B: C} = require(..)` -> [A, B],
+    `const X = require(..)` -> [X], `import D, {E as F} from ..` -> [D, E]."""
+    names: list[str] = []
+    p = src_node.parent
+    if p is not None and p.type == "import_statement":
+        for n in _walk(p):
+            if n.type == "import_specifier":
+                nm = n.child_by_field_name("name")
+                if nm is not None:
+                    names.append(ctx._txt(nm))
+            elif n.type in ("identifier", "namespace_import") and n.parent is not None \
+                    and n.parent.type == "import_clause":
+                names.append(ctx._txt(n).replace("* as ", ""))
+        return names
+    call = p.parent if p is not None and p.type == "arguments" else None
+    decl = call.parent if call is not None else None
+    if decl is None or decl.type != "variable_declarator":
+        return names
+    target = decl.child_by_field_name("name")
+    if target is None:
+        return names
+    if target.type == "identifier":
+        return [ctx._txt(target)]
+    for ch in target.children:
+        if ch.type == "shorthand_property_identifier_pattern":
+            names.append(ctx._txt(ch))
+        elif ch.type == "pair_pattern":
+            key = ch.child_by_field_name("key")
+            if key is not None:
+                names.append(ctx._txt(key))
+    return names
+
+
+_FUNC_VALUES = ("function_expression", "arrow_function", "generator_function")
+
+
+def _walk(node):
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        yield n
+        stack.extend(reversed(n.children))
+
+
+def _js_shapes(ctx: "_Ctx") -> list[tuple]:
+    """Function definitions the declarative queries cannot see because they are
+    not `function f(){}` / `class`: the *namespace-object* idiom
+    (`const Workspace = { get: async function(){…}, del(x){…} }`, the whole data
+    layer of many Express apps), `X.prototype.m = function(){}` and
+    `exports.f = function(){}`. Without these symbols the call graph has no target
+    for `Workspace.get(...)`, so nothing that goes through the object is traceable.
+
+    Returns raw symbol tuples in `_symbols`' shape:
+    (kind, def_node, name_node, params_node, receiver_node, qualified_name_override).
+    """
+    out: list[tuple] = []
+    for n in _walk(ctx.tree.root_node):
+        if n.type == "variable_declarator":
+            name, val = n.child_by_field_name("name"), n.child_by_field_name("value")
+            if name is None or val is None or name.type != "identifier" or val.type != "object":
+                continue
+            decl = n.parent.parent if n.parent is not None else None
+            if decl is None or decl.type not in ("program", "export_statement"):
+                continue        # module-level only; a local object is not a namespace
+            members = []
+            for ch in val.children:
+                if ch.type == "method_definition":
+                    members.append(ch)            # already found by the defs query
+                elif ch.type == "pair":
+                    key, v = ch.child_by_field_name("key"), ch.child_by_field_name("value")
+                    if key is not None and v is not None and key.type == "property_identifier" \
+                            and v.type in _FUNC_VALUES:
+                        members.append(ch)
+                        out.append(("method", ch, key, v.child_by_field_name("parameters"),
+                                    None, None))
+            if members:
+                out.append(("namespace", n, name, None, None, None))
+        elif n.type == "assignment_expression":
+            left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
+            if left is None or right is None or left.type != "member_expression" \
+                    or right.type not in _FUNC_VALUES:
+                continue
+            prop = left.child_by_field_name("property")
+            obj = ctx._txt(left.child_by_field_name("object")).strip()
+            if prop is None or prop.type != "property_identifier":
+                continue
+            params = right.child_by_field_name("parameters")
+            if obj.endswith(".prototype") and obj[:-10].isidentifier():
+                out.append(("method", n, prop, params, None, f"{obj[:-10]}.{ctx._txt(prop)}"))
+            elif obj in ("exports", "module.exports"):
+                out.append(("function", n, prop, params, None, ctx._txt(prop)))
+    return out
 
 
 _IDENT_RE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")

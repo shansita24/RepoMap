@@ -27,8 +27,14 @@ from .model import DataFlowPath, DataFlowStep, FileAnalysis
 
 _IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 _SELFISH = {"self", "this", "cls", "me"}
-_MAX_PATHS = 400
-_MAX_VISITS = 8000        # global cap on function analyses (blowup guard)
+_MAX_PATHS = 2000
+# Blowup guards. The cap that matters is PER ROOT: a single global visit budget lets the
+# first files' inter-procedural exploration starve every later file of analysis — silently,
+# and worse the better the call graph gets (confirmed: 8000 global visits dropped every
+# flow in later directories once ~40% of calls resolved). Hitting any cap is reported in
+# the stats as `truncated` instead of just returning.
+_MAX_VISITS = 400000      # global safety net
+_ROOT_VISITS = 400        # inter-procedural visits allowed below one root function
 _MAX_FN_ASSIGNS = 400     # skip taint for pathologically large functions
 
 
@@ -98,13 +104,28 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
     paths: list[DataFlowPath] = []
     seen_ids: set[str] = set()
     visits = [0]
+    root_visits = [0]
+    truncated: set[str] = set()
+    skipped_large = [0]
 
     # work item: (fn_qual, {tainted_ident: (source_cat, [steps], sanitized)}, hops)
     def analyse(fn: _Fn, seed: dict[str, tuple], hops: int, visiting: frozenset):
-        if (len(paths) >= _MAX_PATHS or hops > max_hops
-                or visits[0] >= _MAX_VISITS or len(fn.assigns) > _MAX_FN_ASSIGNS):
+        if hops > max_hops:
+            return
+        if len(fn.assigns) > _MAX_FN_ASSIGNS:
+            skipped_large[0] += 1
+            return
+        if len(paths) >= _MAX_PATHS:
+            truncated.add("paths")
+            return
+        if visits[0] >= _MAX_VISITS:
+            truncated.add("global-visits")
+            return
+        if root_visits[0] >= _ROOT_VISITS:
+            truncated.add("root-visits")
             return
         visits[0] += 1
+        root_visits[0] += 1
         tainted: dict[str, tuple] = dict(seed)
 
         # fixpoint over assignments (bounded)
@@ -232,11 +253,15 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                 seed[p] = ("http-request", [DataFlowStep(
                     "param", f"{ep.method} {ep.path} :: {p}", fn.file, fn.line,
                     fn.qual, f"framework:{ep.framework}")], False)
+        root_visits[0] = 0
         analyse(fn, seed, 0, frozenset({key}))
 
     return {
         "data_flow_paths": [_p2d(p) for p in paths],
         "stats": {
+            "visits": visits[0],
+            "truncated": sorted(truncated),
+            "skipped_large_functions": skipped_large[0],
             "paths": len(paths),
             "by_sink": _count(p.sink_category for p in paths),
             "sanitized": sum(1 for p in paths if p.sanitized),

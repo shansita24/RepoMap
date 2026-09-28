@@ -129,12 +129,17 @@ SINKS: list[Pattern] = [
             0.85),
     # --- path / file ---------------------------------------------
     Pattern("sink.path", "sink", "path-traversal",
-            r"(?<![.\w])open\b|io\.open\b|(?<![.\w])Path\b|os\.path\.join\b"
+            # `Path` is pathlib's class: case-SENSITIVE, or every JS `path.extname(...)` /
+            # `path.normalize(...)` (which take a path, they do not open one) becomes a sink
+            r"(?<![.\w])open\b|io\.open\b|(?<![.\w])(?-i:Path)\b|os\.path\.join\b"
+            r"|(?<![.\w])path\.(join|resolve)\b|\bsendFile\b"
             r"|fs\.(readFile|writeFile|createReadStream|createWriteStream)"
             r"|new File\b|ioutil\.ReadFile|os\.(Open|ReadFile|WriteFile)"
             r"|File\.(ReadAll|WriteAll|Open)|file_get_contents|fopen\b|send_file\b",
             0.5),
     Pattern("sink.file-write", "sink", "file-write",
+            # `.write` on an HTTP response, socket, stdio stream or logger is not a file write
+            r"(?<!res)(?<!response)(?<!stdout)(?<!stderr)(?<!socket)(?<!ws)(?<!log)(?<!logger)"
             r"\.write\b|writeFile|WriteAll(Text|Bytes)|fwrite\b|file_put_contents", 0.45),
     # --- web -----------------------------------------------------
     Pattern("sink.ssrf", "sink", "ssrf",

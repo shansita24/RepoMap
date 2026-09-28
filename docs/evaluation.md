@@ -119,3 +119,14 @@ reliably is where a deterministic engine stops: the 22 misses are logic
 (13), sibling-inconsistency (4), and a few pattern/absence cases needing
 taint or a dynamic-RegExp model. Closing them needs the agentic layer
 (verified LLM investigation) or a sibling-inconsistency analyzer, not more regexes.
+
+### After the call-graph work (v0.23)
+
+| | exact | notes |
+|---|---|---|
+| v0.22 | 20 / 42 (48%) | |
+| v0.23 | **21 / 42 (50%)** | SR-20 (cross-file path write through the `Document` model) found by better resolution, not a new rule |
+
+Internal call resolution on the same repo: 15% -> 43%. `logic` (1/14) and `sibling`
+(0/4) are unchanged, as expected: a better graph is the prerequisite for a sibling
+analyzer, not a substitute for one.
