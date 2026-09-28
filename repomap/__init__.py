@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.21.0"
+__version__ = "0.22.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -13,7 +13,7 @@ PIPELINE_VERSION = 5
 TAINT_VERSION = 2   # v2: fns/call resolution keyed by (file, qualified_name) instead of
                     #     qualified_name alone — two files defining a same-named function
                     #     no longer collide and silently corrupt/drop each other's findings
-RULES_VERSION = 13  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 14  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -59,6 +59,12 @@ RULES_VERSION = 13  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #      with "/", secret placeholders/names/templated URLs skipped,
                     #      filename-sanitizer helpers recognised; new
                     #      secret-default-in-env-template rule (env_templates.py)
+                    # v14: text-rule packs for what a manual review reports and a taint
+                    #      engine cannot — unsafe defaults, missing controls, IaC/CI
+                    #      (web_rules.py, iac_rules.py, rulekit.py); 27 new always-on
+                    #      rules, scored against a 42-finding manual review in
+                    #      evaluation/benchmark.py; absence rules anchor at the file
+                    #      where the Express app is assembled
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

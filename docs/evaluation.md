@@ -81,3 +81,41 @@ recall=1.0 numbers above describe "does RepoMap still behave the way it did
 when these fixtures were labelled," not "how well does RepoMap generalize
 to code it's never seen." A held-out real-CVE set is the genuine next step
 here, same as this doc originally called for.
+
+## Manual-review benchmark (`evaluation/benchmark.py`)
+
+The fixture corpus above measures "does RepoMap still behave as labelled". This
+second harness asks a different question: **of the defects a human reviewer
+found in a real repository, how many did the tool report?** It scores a scan
+against `evaluation/benchmarks/anything_llm.json` — the 42 findings (SR-01..SR-42)
+of a manual review of Mintplex-Labs/anything-llm, each labelled with a *kind*
+(`pattern` / `config` / `absence` / `sibling` / `logic`), its root-cause
+locations, and the `hit_rules` that diagnose the same defect.
+
+```
+python -m evaluation.benchmark path/to/security.json          # per-finding + by kind/severity
+python -m evaluation.benchmark path/to/security.json --extra  # medium+ findings in files the review never mentions
+```
+
+Scoring: **exact** = a reported finding in a labelled file whose rule is in
+`hit_rules`; **partial** = another finding inside a labelled line range (+/-30
+lines, the review's numbers drift against a newer checkout); **missed**. It
+measures recall against one reviewer's list only — a real finding the reviewer
+did not write down counts as neither hit nor false positive, hence `--extra`
+for a human to judge.
+
+| | exact | partial | missed |
+|---|---|---|---|
+| v0.21 (before the rule packs) | 2 / 42 (5%) | 2 | 38 |
+| v0.22 (`web_rules` + `iac_rules`) | **20 / 42 (48%)** | 0 | 22 |
+
+By kind at v0.22: config 11/11, absence 4/6, pattern 4/7, logic 1/14,
+sibling 0/4. **Read this honestly:** the rule packs were written while reading
+this very review and tuned on this very repository, so 48% is a *fit on the
+training repo*, not a generalization estimate. The number that would say
+something about generalization is the same score on a **second, unseen** repo
+with its own manual review — not yet available. What the split does say
+reliably is where a deterministic engine stops: the 22 misses are logic
+(13), sibling-inconsistency (4), and a few pattern/absence cases needing
+taint or a dynamic-RegExp model. Closing them needs the agentic layer
+(verified LLM investigation) or a sibling-inconsistency analyzer, not more regexes.

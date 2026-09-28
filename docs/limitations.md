@@ -432,6 +432,26 @@ triggers none of them, ever:
   A real regression and "the corpus grew" look identical until someone
   reads the per-fixture breakdown the failing assertion prints.
 
+## Text-rule packs (`web_rules.py`, `iac_rules.py`) and what they cannot see
+
+- They are **pattern and absence leads, not proofs**. `missing-rate-limiting`,
+  `missing-security-headers` and `k8s-no-networkpolicy` assert that something is
+  *not in the repository*; a gateway, WAF, reverse proxy or platform-level policy
+  makes them false positives, which is why they are medium/low with 0.35-0.5
+  confidence and state what they searched.
+- Regexes over source text are fooled by unusual formatting (a limiter wired up
+  through a wrapper with an unrecognised name, a `where` object built in another
+  file). Each rule has a positive and a near-miss test in
+  `tests/test_web_iac_rules.py`, but they were tuned on one real Express repo.
+- **Not achievable this way:** business-logic defects (a `||` fallback that keeps
+  a public secret, an approval gate that binds only a tool name), cross-file
+  "this sibling lacks the check its neighbours have", and ReDoS through a
+  dynamically assembled `RegExp`. On the anything-llm benchmark (see
+  `docs/evaluation.md`) these are the 22 findings still missed; the honest
+  deterministic ceiling for a rule engine on that review is roughly 40-50%.
+- Node/Express/Prisma knowledge is hard-coded in the rules. There is no
+  framework-knowledge layer (Nest, Fastify, Django, Rails, Spring) yet.
+
 ## What's not attempted at all
 
 - No multi-repository correlation (cross-repo API/identity/data-flow

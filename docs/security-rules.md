@@ -156,6 +156,51 @@ every other rule in this file, this one runs **always, with no opt-in flag**
 — a `git ls-files` call is cheap and local, with no false-positive risk from
 running it (a file either is or isn't tracked).
 
+### Node/JS and IaC rule packs (`web_rules.py`, `iac_rules.py`, `rulekit.py`)
+
+A manual review reports, above all, **unsafe defaults and missing controls**:
+a listener bound to `0.0.0.0`, no rate limiter, a secret literal in a k8s
+manifest, CI that never tests the publishing branch. None of those is a
+source->sink flow, and `.yaml`/`Dockerfile`/`.sh`/`.tf` files are not part of
+the parsed IR, so these packs match **source text** (paren-balanced windows,
+because `Call.args` drops keyword names). They run always, need no flag, skip
+test/fixture/example paths, and every finding states what was searched and what
+it cannot see (a gateway/WAF/CNI policy outside the repo is invisible).
+
+| Rule | Severity | Matches |
+|---|---|---|
+| `node-bind-all-interfaces` | med | `.listen(port, "0.0.0.0")` |
+| `cors-permissive` | med / low | `cors({ origin: true })` (med); `Allow-Origin: *` header (low — no cookies) |
+| `express-text-body-csrf` | med | `bodyParser.text()` with no `type` (every POST becomes CORS-simple) |
+| `port-forward-all-interfaces` | high | QEMU `hostfwd=tcp::PORT` (empty host address) |
+| `key-file-written-world-readable` | med | `writeFileSync` of a key/env file with no `mode` |
+| `multer-original-filename` | med | `diskStorage` naming files `file.originalname` with no unique part |
+| `vite-define-process-env` | med | `define: { "process.env": process.env }` |
+| `prisma-undefined-predicate` | med | `where: { col: user?.id }` — Prisma drops an `undefined` filter, so the predicate vanishes |
+| `prisma-unscoped-mutation` | med / low | `updateMany` (med) / `deleteMany` (low) whose `where` is a parameter defaulting to `{}` |
+| `html-parse-mode-unescaped` | med / low | `parse_mode: "HTML"` message interpolating a serialised payload (med) or bare identifier (low) with no escaper nearby |
+| `service-without-authentication` | med | a service with >=5 routes and none behind a detected guard |
+| `missing-rate-limiting` | med | login/recovery-shaped routes and no limiter *library or call* in the service |
+| `missing-security-headers` | med | Express service with no helmet/CSP/HSTS/X-Content-Type-Options |
+| `docker-unlocked-install` | med | `yarn/npm install` without a frozen lockfile in a Dockerfile |
+| `curl-pipe-shell` | med | `curl … \| sh` in a Dockerfile or script |
+| `shell-insecure-auth-config` | med / high | `passwd -d`, `PermitEmptyPasswords`, `PermitRootLogin yes`, `NOPASSWD:ALL`, `pam_permit` |
+| `unpinned-git-dependency` | med | `package.json` dependency on a git branch/tag-less ref |
+| `iac-ingress-open-to-world` | high | CloudFormation (JSON/YAML) / Terraform ingress from `0.0.0.0/0` or `::/0` on a non-web port |
+| `k8s-secret-literal-env` | high | a secret-named env var with a literal `value:` (the value is never echoed) |
+| `k8s-no-networkpolicy` | low | workloads and no `NetworkPolicy` anywhere; one lead per artifact/chart |
+| `iac-secrets-in-user-data` | med | Terraform `file(".env")` flowing into instance user-data |
+| `gha-tests-not-on-publish-branch` | med | the test workflow does not trigger on the branch the publish workflow does |
+| `gha-missing-permissions` / `gha-unpinned-action` / `gha-pull-request-target-checkout` | low / low / high | workflow without `permissions:`; action pinned to a tag not a SHA; `pull_request_target` checking out PR code |
+| `unverified-update-procedure` | low | documented `git pull` of a branch tip |
+
+Design decisions worth knowing: absence rules anchor where a fix would go (the
+file that calls `express()` and mounts the most middleware), not at the first
+`.listen(`; a rate limiter counts only as a library import or a factory call
+(the words "rate limit" appear constantly in LLM-provider retry code);
+severity is ranked by consequence, so the 22 `delete(clause = {})` model
+helpers found in one repo are low while the one `updateMany` is medium.
+
 ### LLM-agent tool endpoints
 
 `analyzers/python_ast.py` recognises `Tool(name=..., func=...)` /
