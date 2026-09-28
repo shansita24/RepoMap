@@ -51,7 +51,9 @@ class LangSpec:
 
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
-    version = 4   # v4: Call.args + Assign facts
+    version = 5   # v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
+                  #     and Endpoint.handler keeps 160 chars (middleware arrays like
+                  #     `[validatedRequest, flexUserRoleValid([...])]` were cut at 60)
 
     def __init__(self, specs: list[LangSpec]):
         self._specs = {s.name: s for s in specs}
@@ -369,6 +371,12 @@ def _routes_from_calls(ctx: _Ctx, frameworks: dict[str, str], lang_default: str 
         path = _first_string_arg(ctx, node)
         if path is None:
             continue
+        # a route path starts with "/" (or is a "*" wildcard); anything else
+        # is a settings/config getter (`app.get("settings")`) or an unrelated
+        # `.get("key")` on some object — confirmed live: ~166 of 518
+        # "endpoints" on a real Express repo were `.get("page")`-style noise.
+        if not (path.startswith("/") or path.startswith("*")):
+            continue
         fw = frameworks.get(obj or "", frameworks.get("*", lang_default or "http"))
         ctx.fa.endpoints.append(
             Endpoint(method="ALL" if verb in ("use", "all") else verb.upper(),
@@ -398,5 +406,5 @@ def _second_arg_text(ctx: _Ctx, callnode):
         return "?"
     named = [c for c in args.named_children]
     if len(named) >= 2:
-        return ctx._txt(named[1]).split("\n")[0][:60]
+        return ctx._txt(named[1]).split("\n")[0][:160]
     return "?"

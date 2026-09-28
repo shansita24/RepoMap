@@ -114,12 +114,12 @@ def test_llm_narration_adds_sections_grounded_only_in_given_findings(tmp_path):
         _finding(id="f1", severity="critical", rule_id="secret-in-history"),
         _finding(id="f2", severity="high", rule_id="ssrf", file="b.py", line=5),
     ]
-    llm = _StubLLM("F-01 is the most urgent fix.")
+    llm = _StubLLM("1. F-01 — rotate the leaked credential before anything else, it is already public.")
     out = tmp_path / "security.md"
     write_security_markdown(_model(findings), out, narrate=llm)
     text = out.read_text(encoding="utf-8")
     assert "## Priority actions" in text
-    assert "F-01 is the most urgent fix." in text
+    assert "rotate the leaked credential before anything else" in text
     # the prompt handed to the LLM must reference only real findings
     for system, user in llm.calls:
         assert "secret-in-history" in user or "ssrf" in user or "F-01" in user or "F-02" in user
@@ -160,3 +160,82 @@ def test_entry_point_reflects_authorization_state(tmp_path):
     text = out.read_text(encoding="utf-8")
     assert "POST /admin" in text
     assert "authorization detected" in text
+
+
+def _two_findings():
+    return [_finding(id="f1", severity="critical", rule_id="secret-in-history"),
+            _finding(id="f2", severity="high", rule_id="ssrf", file="b.py", line=5)]
+
+
+def test_priority_actions_rejects_a_bare_id_list_and_unknown_ids(tmp_path):
+    # ranking nothing and explaining nothing, and citing a finding that doesn't exist
+    llm = _StubLLM("\n".join(["1. F-01", "2. F-02",
+                              "3. F-99 fix the thing that is completely made up here"]))
+    out = tmp_path / "security.md"
+    write_security_markdown(_model(_two_findings()), out, narrate=llm)
+    assert "## Priority actions" not in out.read_text(encoding="utf-8")
+
+
+def test_summary_with_headers_lists_or_generic_advice_is_dropped(tmp_path):
+    for bad in ("### Recommendations\n1. Enable HTTPS", "Two findings.\n- one\n- two",
+                "You should follow security best practices everywhere."):
+        out = tmp_path / "security.md"
+        write_security_markdown(_model(_two_findings()), out, narrate=_StubLLM(bad))
+        head = out.read_text(encoding="utf-8").split("| Severity")[0]
+        assert "Recommendations" not in head and "best practices" not in head
+        assert "- one" not in head
+
+
+def test_summary_that_obeys_the_format_is_kept(tmp_path):
+    good = "Both findings stem from credentials and outbound requests left unguarded."
+    out = tmp_path / "security.md"
+    write_security_markdown(_model(_two_findings()), out, narrate=_StubLLM(good))
+    assert good in out.read_text(encoding="utf-8")
+
+
+def test_attack_chain_echoing_the_fact_lines_is_dropped(tmp_path):
+    echo = ("- F-01 [critical] x at a.py:1 — source: ?, sink: ?, endpoint: ? — m\n\n"
+            "F-01 leaks the key that F-02 then relies on to reach the internal service.")
+    out = tmp_path / "security.md"
+    write_security_markdown(_model(_two_findings()), out, narrate=_StubLLM(echo))
+    text = out.read_text(encoding="utf-8")
+    assert "## Attack chains" in text
+    assert "leaks the key that F-02" in text
+    assert "source: ?" not in text
+
+
+def test_same_rule_and_file_findings_collapse_into_one_block(tmp_path):
+    findings = [_finding(id=f"p{i}", severity="high", rule_id="path-traversal",
+                        file="save.ts", line=10 + i) for i in range(5)]
+    findings.append(_finding(id="o", severity="high", rule_id="path-traversal",
+                            file="other.ts", line=1))
+    out = tmp_path / "security.md"
+    write_security_markdown(_model(findings), out)
+    text = out.read_text(encoding="utf-8")
+    assert text.count("### [F-") == 2
+    assert "5 sites, lines 10, 11, 12, 13, 14" in text
+
+
+def test_credential_exposure_folds_into_its_sqli(tmp_path):
+    findings = [
+        _finding(id="s", severity="critical", rule_id="sqli", file="db.js", line=7),
+        _finding(id="c", severity="critical", rule_id="sqli-credential-exposure",
+                file="db.js", line=7, message="reads users.password too"),
+    ]
+    out = tmp_path / "security.md"
+    write_security_markdown(_model(findings), out)
+    text = out.read_text(encoding="utf-8")
+    assert text.count("### [F-") == 1
+    assert "reads users.password too" in text
+
+
+def test_checkov_checks_on_one_file_read_as_one_block(tmp_path):
+    findings = [_finding(id=f"c{i}", severity="medium", rule_id=f"checkov:CKV_K8S_{i}",
+                        title=f"check {i}", file="manifest.yaml", line=40,
+                        engines=["checkov"]) for i in range(5)]
+    out = tmp_path / "security.md"
+    write_security_markdown(_model(findings), out)
+    text = out.read_text(encoding="utf-8")
+    assert text.count("### [F-") == 1
+    assert "5 infrastructure hardening checks failed" in text
+    assert "CKV_K8S_3 — check 3" in text

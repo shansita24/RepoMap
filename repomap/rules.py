@@ -215,6 +215,9 @@ for _r in RULES:
 
 # ===========================================================================
 
+_OPERATOR_SOURCES = ("environment", "cli-argument")
+
+
 def evaluate(ctx: dict[str, Any]) -> list[Finding]:
     """`ctx` is the SecurityModel dict from securityscan.py."""
     findings: list[Finding] = []
@@ -257,6 +260,28 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
             severity = _down(severity)
             reasoning += (" Source is not proven attacker-controlled; reported as a "
                           "dynamic-query-construction lead for review.")
+        # environment variables and CLI arguments are set by whoever operates
+        # the process, not by a remote attacker — a flow that starts there is
+        # a hygiene lead (worth a look if the process runs with elevated
+        # privilege on someone else's behalf), not a remotely-exploitable
+        # finding. Confirmed noise source on a real repo: ~25 "path-traversal"
+        # /"command-injection" findings whose only source was process.env or
+        # sys.argv. Downgraded to low (so it lands in the report's
+        # Observations), never dropped.
+        # `JSON.parse(...)`/`json.loads(...)` says how a value was decoded, not
+        # where it came from: a config manifest read from local disk and a
+        # WebSocket message decode identically. Without a proven request origin
+        # the flow is capped at medium rather than reported as high.
+        if p["source_category"] == "deserialized-input" and severity in ("critical", "high"):
+            severity = "medium"
+            reasoning += (" The source is a decoded JSON value of unproven provenance "
+                          "(a local file and a network message look identical to this "
+                          "engine), so severity is capped at medium.")
+        if p["source_category"] in _OPERATOR_SOURCES:
+            severity = "low"
+            reasoning += (f" The source ({p['source_category']}) is set by whoever operates "
+                          "the process, not by a remote attacker — recorded as a hygiene "
+                          "lead rather than a remotely-exploitable finding.")
         if p["sanitized"]:
             severity = "low"
             status = "suppressed"

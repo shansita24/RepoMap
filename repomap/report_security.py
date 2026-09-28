@@ -23,6 +23,7 @@ see `_narrate_summary`/`_narrate_chains`.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -56,11 +57,11 @@ def write_security_markdown(model: dict[str, Any], out: Path, *, narrate=None) -
     # tiers; low/info severity (mostly scanner boilerplate — e.g. Bandit's
     # "assert used") goes to Observations alongside sanitiser-suppressed
     # leads, as a compact one-liner instead of drowning the report.
-    reported = sorted(
+    ranked = sorted(
         (f for f in all_reported if f["severity"] in ("critical", "high", "medium")),
         key=lambda f: (_SEV_ORDER.index(f["severity"]), -f["confidence"]))
     minor = [f for f in all_reported if f["severity"] in ("low", "info")]
-    ids = {f["id"]: f"F-{i+1:02d}" for i, f in enumerate(reported)}
+    reported, ids = _group_findings(ranked)
 
     L: list[str] = []
     w = L.append
@@ -109,6 +110,61 @@ def write_security_markdown(model: dict[str, Any], out: Path, *, narrate=None) -
     _metadata(w, sec)
 
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def _group_findings(ranked: list[dict]) -> tuple[list[dict], dict[str, str]]:
+    """Collapse findings that share (rule_id, file) into one entry listing every
+    line — 20 near-identical "path traversal" blocks for one file are one
+    problem to read and fix, and a real review merges the same way. The paired
+    `sqli-credential-exposure` finding (same file:line as its `sqli`) is folded
+    into that `sqli` as a note instead of getting its own block. Every member
+    finding's id maps to its group's F-NN so narration can still cite it. The
+    underlying security.json is untouched — this is presentation only."""
+    cred = {(f["file"], f["line"]): f for f in ranked if f["rule_id"] == "sqli-credential-exposure"}
+    order: list[tuple[str, str]] = []
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for f in ranked:
+        if f["rule_id"] == "sqli-credential-exposure":
+            continue
+        # every Checkov check on one file is one hardening review of that file
+        key = (("checkov:*" if f["rule_id"].startswith("checkov:") else f["rule_id"]), f["file"])
+        if key not in groups:
+            order.append(key)
+            groups[key] = []
+        groups[key].append(f)
+    out: list[dict] = []
+    ids: dict[str, str] = {}
+    for i, key in enumerate(order):
+        members = sorted(groups[key], key=lambda m: m["line"])
+        rep = dict(members[0])
+        rep["_lines"] = sorted({m["line"] for m in members})
+        rep["_members"] = len(members)
+        seen: set[str] = set()
+        ev: list[str] = []
+        for m in members:
+            for e in m["evidence"]:
+                if e not in seen:
+                    seen.add(e)
+                    ev.append(e)
+        if key[0] == "checkov:*" and len({m["rule_id"] for m in members}) > 1:
+            rep["title"] = f"{len({m['rule_id'] for m in members})} infrastructure hardening checks failed"
+            rep["rule_id"] = "checkov (" + ", ".join(sorted({m["rule_id"].split(":", 1)[1] for m in members})) + ")"
+            ev = [f"{m['rule_id'].split(':', 1)[1]} — {m['title']}" for m in members]
+            rep["remediation"] = " ".join(dict.fromkeys(m["remediation"] for m in members
+                                                        if m["remediation"]))[:600]
+            rep["_lines"] = []
+        rep["evidence"] = ev[:12] + ([f"… (+{len(ev) - 12} more evidence lines)"]
+                                      if len(ev) > 12 else [])
+        notes = [cred[(m["file"], m["line"])]["message"] for m in members
+                 if (m["file"], m["line"]) in cred]
+        if notes:
+            rep["impact"] = (rep.get("impact") or "") + (" " if rep.get("impact") else "") + notes[0]
+        out.append(rep)
+        fid = f"F-{i+1:02d}"
+        for m in members:
+            ids[m["id"]] = fid
+        ids[rep["id"]] = fid
+    return out, ids
 
 
 def _is_null(llm) -> bool:
@@ -173,7 +229,7 @@ def _executive_summary(w, sec, summ, reported, minor_count, suppressed_count, na
             w(f"| {_SEV_ICON[s]} {s} | {by_sev[s]} |")
     w(f"| **Total findings** | **{len(reported)}** |")
     w("")
-    w(f"- **Findings:** {len(reported)} (critical/high/medium — see Findings below); "
+    w(f"- **Findings:** {len(reported)} (critical/high/medium, grouped by rule and file — see Findings below); "
       f"{minor_count} lower-severity and {suppressed_count} sanitiser-suppressed lead(s) "
       f"in Observations")
     w(f"- **Data-flow paths:** {summ.get('data_flow_paths', 0)} "
@@ -208,9 +264,65 @@ def _narrate_summary(llm, reported: list[dict]) -> str | None:
         "sentences, no headers, no bullet points.")
     user = "Findings:\n" + "\n".join(facts)
     try:
-        return llm.converse(system, user)
+        return _grounded_summary(llm.converse(system, user), reported)
     except Exception:
         return None
+
+
+_FID = re.compile(r"\bF-\d{2,3}\b")
+
+
+def _grounded_summary(text: str | None, reported: list[dict]) -> str | None:
+    """Print the model's summary only if it obeyed the format it was given
+    (2-4 sentences of prose: no headers, lists or advice sections). A small
+    model routinely ignores the prompt — one produced a "Recommendations" list
+    of generic best practice ("Enable HTTPS") and a wrong definition of SSRF
+    for a report containing neither — and a system prompt saying "use only the
+    findings" is a request, not an enforcement, so the enforcement lives here."""
+    if not text:
+        return None
+    text = text.strip()
+    if len(text) > 1200 or re.search(r"(?m)^\s*(#|[-*] |\d+[.)] )", text):
+        return None
+    if re.search(r"(?i)\brecommend|best practice|should implement|enable https", text):
+        return None
+    return text
+
+
+def _grounded_lines(text: str | None, valid: set[str]) -> list[str]:
+    """Keep only list lines that cite at least one real F-NN id, cite no
+    unknown one, and say something beyond the id itself. A model that answers
+    "1. F-01 / 2. F-02 / ..." has ranked nothing and explained nothing."""
+    out: list[str] = []
+    for ln in (text or "").splitlines():
+        ln = ln.strip()
+        cited = set(_FID.findall(ln))
+        if not cited or not cited <= valid:
+            continue
+        if re.search(r"\[(critical|high|medium|low)\]|source:|sink:", ln):
+            continue    # an echo of the fact line the model was handed
+        rest = _FID.sub("", re.sub(r"^\s*\d+[.)]\s*", "", ln)).strip(" -—:*")
+        if len(rest) < 25:
+            continue
+        out.append(ln)
+    return out
+
+
+def _grounded_chains(text: str | None, valid: set[str]) -> list[str]:
+    """Keep only paragraphs that genuinely chain: at least two distinct real
+    F-NN ids, no unknown ones, and not an echo of the raw fact lines the model
+    was handed (which is what a model that found no chain tends to return)."""
+    if not text or text.strip().upper() == "NONE":
+        return []
+    out: list[str] = []
+    for para in re.split(r"\n\s*\n", text.strip()):
+        cited = set(_FID.findall(para))
+        if len(cited) < 2 or not cited <= valid:
+            continue
+        if "source:" in para and "sink:" in para:
+            continue
+        out.append(para.strip())
+    return out
 
 
 def _priority_actions(w, reported, ids, narrate) -> None:
@@ -230,11 +342,13 @@ def _priority_actions(w, reported, ids, narrate) -> None:
         text = narrate.converse(system, user)
     except Exception:
         text = None
-    if not text:
+    lines = _grounded_lines(text, set(ids.values()))
+    if not lines:
         return
     w("## Priority actions")
     w("")
-    w(text)
+    for ln in lines:
+        w(ln)
     w("")
     w("---")
     w("")
@@ -259,12 +373,14 @@ def _attack_chains(w, reported, ids, narrate) -> None:
         text = narrate.converse(system, user)
     except Exception:
         text = None
-    if not text or text.strip().upper() == "NONE":
+    paras = _grounded_chains(text, set(ids.values()))
+    if not paras:
         return
     w("## Attack chains")
     w("")
-    w(text)
-    w("")
+    for para in paras:
+        w(para)
+        w("")
     w("---")
     w("")
 
@@ -285,7 +401,12 @@ def _finding_block(w, f, sec, fid: str | None) -> None:
     w(f"### {heading} — {f['severity'].capitalize()}")
     w("")
     w(f"- **Rule:** `{f['rule_id']}`")
-    w(f"- **Location:** `{f['file']}:{f['line']}`")
+    if len(f.get("_lines", [])) > 1:
+        shown = ", ".join(str(n) for n in f["_lines"][:12])
+        more = f" (+{len(f['_lines']) - 12} more)" if len(f["_lines"]) > 12 else ""
+        w(f"- **Location:** `{f['file']}` — {len(f['_lines'])} sites, lines {shown}{more}")
+    else:
+        w(f"- **Location:** `{f['file']}:{f['line']}`")
     frameworks = " · ".join(x for x in (
         f["cwe"], f["owasp"],
         f"NIST {f['nist']}" if f.get("nist") else None,

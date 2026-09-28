@@ -29,6 +29,15 @@ _AUTH_DECORATORS = re.compile(
     r"login_required|requires?_auth|authenticated|permission_required|"
     r"PreAuthorize|Secured|RolesAllowed|Authorize|jwt_required|"
     r"IsAuthenticated|has_permission|require_role|auth\.required", re.I)
+#: identifiers that, appearing among a route's middleware, mean "this route
+#: checks who the caller is / what they may do". Name-based like every other
+#: auth heuristic here — a guard called `check` would be missed, one called
+#: `authLogger` would be over-matched.
+_AUTH_MIDDLEWARE = re.compile(
+    r"(?i)auth|login|session|jwt|token|api_?key|role|permission|admin|guard|protect|"
+    r"private|passport|valid(?:ated)?(?:request|user|api|token|session)|isloggedin|"
+    r"ensureLoggedIn|multiuser")
+_AUTHZ_MIDDLEWARE = re.compile(r"(?i:role|permission|admin|manager|authoriz|acl)|can[A-Z_]")
 _AUTHZ_CALLS = re.compile(
     r"\b(check_permission|has_perm|has_role|can_access|authorize|"
     r"current_user|request\.user|get_current_user|"
@@ -72,7 +81,10 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     cat = catalog or Catalog()
     lang_by_file = {fa.path: (fa.language or "") for fa in files}
     calls = [c for fa in files for c in fa.calls]
-    endpoints = [e for fa in files for e in fa.endpoints]
+    # a route registered inside a test file (a mock app, a supertest call) is
+    # not part of the deployed attack surface — confirmed live: it inflated
+    # an endpoint count and seeded taint from test-only "handlers".
+    endpoints = [e for fa in files for e in fa.endpoints if not _is_non_prod(e.file)]
     symbols = [s for fa in files for s in fa.symbols]
     sym_by_qual = {s.qualified_name: s for s in symbols}
     sym_by_file: dict[str, list] = defaultdict(list)
@@ -97,6 +109,21 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     for e in endpoints:
         ep_by_handler.setdefault(e.handler, e)
         ep_by_handler.setdefault(e.handler.split(".")[-1], e)
+
+    # Express/Koa-style middleware: `app.post("/x", [validatedRequest, ...], fn)`.
+    # The endpoint's `handler` text holds that second argument, so a guard
+    # named in it is an auth point on exactly that route. Without this every
+    # route in a middleware-guarded app read as "no authorization detected"
+    # (518 of 518 on a real repo whose routes overwhelmingly carry
+    # `validatedRequest`).
+    for e in endpoints:
+        if not _AUTH_MIDDLEWARE.search(e.handler):
+            continue
+        kind = ("authorization" if _AUTHZ_MIDDLEWARE.search(e.handler) else "authentication")
+        auth_points.append(AuthPoint(
+            kind=kind, mechanism="middleware", file=e.file, line=e.line,
+            language=e.language, symbol=None, endpoint=f"{e.method} {e.path}",
+            evidence=e.handler[:100]).finalize())
 
     for s in symbols:
         if s.kind not in ("function", "method", "constructor"):
@@ -229,6 +256,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .repo_hygiene import scan as scan_hygiene
     from .templates import scan as scan_templates
     hygiene_findings, hygiene_diag = scan_hygiene(repo)
+    from .env_templates import scan as scan_env_templates
+    hygiene_findings = hygiene_findings + scan_env_templates(repo)
     native = _suppress_safe_path_accessors(
         evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
         + scan_templates(files, calls, cat, repo) + hygiene_findings, repo)
@@ -241,7 +270,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         ext_findings, ext_diagnostics = run_external(
             repo, external, timeout=external_timeout, semgrep_config=semgrep_config)
     from .external.dedup import merge as merge_external
-    all_findings = merge_external(native, ext_findings)
+    all_findings = _demote_non_prod(merge_external(native, ext_findings))
 
     # -- OSV/CVE dependency lookup (opt-in network call; see gitsource.py for
     #    the only other one — cloning a `path` that's itself a git URL) --
@@ -443,6 +472,71 @@ def _suppress_safe_path_accessors(findings: list, repo: Path) -> list:
     return out
 
 
+_NON_PROD_DIR = re.compile(
+    r"(?i)(^|/)(__tests__|tests?|specs?|fixtures?|__mocks__|mocks?|e2e|cypress|"
+    r"examples?|samples?|docs?)(/|$)")
+_NON_PROD_FILE = re.compile(
+    r"(?i)(\.(test|spec)\.[a-z]+$|_test\.(py|go)$|(^|/)test_[^/]+\.py$|"
+    r"\.(md|mdx|rst)$)")
+
+
+_NON_PROD_BASENAME = re.compile(
+    r"(?i)(^|[._-])(tests?|mocks?|fixtures?|examples?|samples?|demo)([._-]|$)")
+
+
+def _is_non_prod(path: str) -> bool:
+    p = path.replace("\\", "/")
+    return bool(_NON_PROD_DIR.search(p) or _NON_PROD_FILE.search(p)
+                or _NON_PROD_BASENAME.search(p.rsplit("/", 1)[-1]))
+
+
+def _demote_non_prod(findings: list) -> list:
+    """A finding whose location is a test, fixture, mock, example or docs
+    file is real data but not a deployed-code vulnerability — a secret in a
+    test fixture or a "path traversal" in a unit test's own setup. Demoted
+    to low (which the report files under Observations), never dropped:
+    `secrets.py` deliberately doesn't skip test paths outright because a real
+    secret leaking into a fixture is still a leak (docs/limitations.md), so
+    this keeps it visible without letting it outrank production findings.
+    On one real repo this moved ~30 of 39 "high" secret findings (test
+    fixtures, setup docs) out of the top tier."""
+    for f in findings:
+        # an env *template* is by definition named ".example" — exactly the
+        # file this rule exists to inspect, so it is never "non-production".
+        if f.rule_id == "secret-default-in-env-template":
+            continue
+        if f.severity in ("critical", "high", "medium") and _is_non_prod(f.file):
+            f.severity = "low"
+            f.reasoning = (f.reasoning + " " if f.reasoning else "") + (
+                "Located in a test/fixture/example/docs path, so demoted to low — not "
+                "part of the deployed code.")
+    return findings
+
+
+_INTERP = re.compile(r"\$\{([^{}]*)\}")
+#: an interpolated expression that can't carry per-request data: a no-argument
+#: call (`PGVector.tableName()`), an UPPER_CASE constant, or an instance
+#: property (`this.operator.cosine`, configured at construction).
+_STATIC_EXPR = re.compile(
+    r"^\s*(?:[A-Z][A-Z0-9_]*(?:\.[A-Z][A-Z0-9_]*)*|[\w$.]+\(\s*\)|this(?:\.\w+)+)\s*$")
+_REAL_CONCAT = re.compile(r"\+|%s|%d|\.format\(|\.join\(")
+
+
+def _only_static_interpolations(arg_blob: str) -> bool:
+    """A template-literal query whose every `${...}` is a static expression
+    (a no-arg method call or a constant) and which has no other string
+    building isn't "dynamically built from attacker input" — it's a fixed
+    query with a configured identifier spliced in. Confirmed live: nine
+    "critical" SQL-injection findings on one real repo were all
+    `` `SELECT COUNT(id) FROM "${PGVector.tableName()}"` ``, where the
+    table name is admin configuration, not request data. A `${id}` or
+    `${req.body.x}` in the same template is *not* static and still fires."""
+    parts = _INTERP.findall(arg_blob)
+    if not parts or not all(_STATIC_EXPR.match(p) for p in parts):
+        return False
+    return not _REAL_CONCAT.search(_INTERP.sub("", arg_blob))
+
+
 def _dynamic_query_flows(files, cat):
     """SQL sink whose argument (or a local assignment feeding it) is a built
     string. Emits a `DataFlowPath` with source_category='dynamic-sql-string'."""
@@ -457,7 +551,7 @@ def _dynamic_query_flows(files, cat):
             if not sp or sp.subcategory != "sql-execution":
                 continue
             arg_blob = " ".join(c.args)
-            built_here = bool(_CONCAT.search(arg_blob))
+            built_here = bool(_CONCAT.search(arg_blob)) and not _only_static_interpolations(arg_blob)
             feeder = None
             arg_ids = set(re.findall(r"[A-Za-z_]\w*", arg_blob))
             for a in assigns_by_func.get(c.caller, []):

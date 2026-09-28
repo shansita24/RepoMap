@@ -181,7 +181,8 @@ SANITIZERS: list[Pattern] = [
             r"\bin\s+[A-Z_]{3,}\b|allowlist|whitelist|choices\s*=|Enum\[", 0.5),
     Pattern("san.pathnorm", "sanitizer", "path-normalisation",
             r"os\.path\.(abspath|realpath|normpath|basename)|Path\([^)]*\)\.resolve"
-            r"|filepath\.Clean|path\.normalize|secure_filename", 0.6),
+            r"|filepath\.Clean|path\.normalize|secure_filename"
+            r"|safe[_-]?file[_-]?name|sanitize[_-]?file[_-]?name|sanitize[_-]?path", 0.6),
     Pattern("san.validate", "sanitizer", "schema-validation",
             r"validate\(|is_valid\(|pydantic|marshmallow|joi\.|zod\.|cerberus"
             r"|\.matches\(|re\.fullmatch", 0.55),

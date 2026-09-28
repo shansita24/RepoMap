@@ -132,6 +132,33 @@ backed, but evidence-backed is not the same as proven.
   a plain local directory copy (no `.git`) produces no findings and no
   error, just `ran=False`.
 
+## Precision heuristics added after the anything-llm comparison
+
+Each trades a little recall for a lot of precision; all are stated so a
+reviewer knows what they hide:
+
+- **Environment and CLI-argument sources are treated as operator-controlled**
+  (flows demoted to low, kept in Observations). A process that runs with
+  elevated privilege on someone else's behalf and reads its config from an
+  attacker-writable environment is a real case this under-weights.
+- **`JSON.parse`/`json.loads` sources cap at medium.** The engine can't tell a
+  local manifest from a network message, so it won't call either "high".
+- **Test/fixture/example/docs paths and basenames (`*.test.*`, `*-test-*`,
+  `demo.*`) are demoted to low**, not skipped — but a real vulnerability in a
+  file that merely *looks* like a test (a production `example.js`) is demoted too.
+- **A value made only of letters joined by `_ . : -` (`anythingllm_authToken`)
+  is treated as a name, not a secret.** A diceware-style passphrase is missed.
+  A dummy value that is a bare word (`apiKey: "anythingllm"`) is still flagged —
+  nothing generic tells it from a weak real one.
+- **Interpolations count as static only if they're a no-arg call, an UPPER_CASE
+  constant or `this.<prop>`.** `${someLocalVar}` is still treated as dynamic.
+- **`secret-default-in-env-template` can't judge the value** — it flags any
+  uncommented secret-shaped variable with a literal, including ones an
+  operator is expected to overwrite; medium severity, confidence 0.55.
+- **Report grouping is presentation only**: `security.json` still has one
+  finding per site; `security.md` merges same-(rule,file) findings and a file's
+  Checkov checks.
+
 ## Git-history secret scanning (`repomap/history_secrets.py`, `--history`)
 
 - **Targeted, not exhaustive.** Walks `git log --all --diff-filter=A` for

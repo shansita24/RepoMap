@@ -52,6 +52,43 @@ _SKIP_FILENAME = re.compile(
 _SKIP_PATH = re.compile(r"(?i)(^|[/\\])(locales?|i18n|lang|translations)([/\\]|$)")
 
 
+#: userinfo halves that mean "fill this in", as in `postgresql://username:password@host`
+_PLACEHOLDER_USERINFO = re.compile(
+    r"(?i)^(user(name)?|pass(word|wd)?|pwd|secret|host|db|admin|root|xxx+|\*+|<[^>]*>)$")
+
+
+def _is_templated_connection(match_text: str) -> bool:
+    """A connection string whose user/password are template holes
+    (`${user}:${password}@`, `{u}:{p}@`, `<user>:<pw>@`) or doc placeholders
+    (`username:password@host`) isn't a leaked credential. Confirmed live: 6
+    of 14 leftover "high" secret findings on a real repo were exactly this —
+    a help-text example and a template literal building the URL from variables."""
+    m = re.search(r"://([^:/@\s]+):([^@\s]+)@", match_text)
+    if not m:
+        return False
+    user, pw = m.group(1), m.group(2)
+    if any(ch in user + pw for ch in "${}<>%[]"):
+        return True
+    return bool(_PLACEHOLDER_USERINFO.match(user) and _PLACEHOLDER_USERINFO.match(pw))
+
+
+_NAME_LIKE = re.compile(r"^[A-Za-z]+(?:[_.:-][A-Za-z]+)+$")
+_WELL_KNOWN_EXAMPLE = re.compile(
+    r"(?i)^(hunter2|not[-_]?used|unused|not[-_]?set|none[-_]?needed|enter[_-].*|.*[_-]here|"
+    r"insert[_-].*|replace[_-]?me|todo|fixme|secret123|p@ssw0rd|passw0rd)$")
+
+
+def _looks_like_a_name(value: str) -> bool:
+    """A value that is words joined by separators and nothing else
+    (`anythingllm_authToken`, a localStorage key) or a well-known doc
+    example (`hunter2`, `ENTER_API_KEY_HERE`) names a thing rather than
+    being one. Trade-off, stated: a real secret that is *only* letters and
+    separators (a diceware-style passphrase) is missed by the first check —
+    real credentials almost always carry digits or mixed noise."""
+    v = value.strip()
+    return bool(_WELL_KNOWN_EXAMPLE.match(v) or _NAME_LIKE.match(v))
+
+
 def _entropy(s: str) -> float:
     if not s:
         return 0.0
@@ -92,7 +129,13 @@ def scan_file(rel_path: str, data: bytes) -> list[SecretLocation]:
             if not m:
                 continue
             captured = m.group(m.lastindex) if m.lastindex else m.group(0)
-            if _PLACEHOLDER.search(captured.strip()):
+            if kind == "connection-string":
+                if _is_templated_connection(m.group(0)):
+                    continue
+                captured = m.group(0)      # not the scheme-suffix group
+            elif _PLACEHOLDER.search(captured.strip()):
+                continue
+            elif kind == "password-assignment" and _looks_like_a_name(captured):
                 continue
             ent = _entropy(captured)
             if kind in ("password-assignment",) and ent < 2.5:
