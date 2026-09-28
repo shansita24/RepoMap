@@ -46,6 +46,7 @@ class Outcome:
     severity: str
     kind: str
     status: str                      # exact | partial | missed
+    capability: str = "unlabelled"   # existing (a miss = failed detector) | gap (no rule claims it)
     by: list[str] = field(default_factory=list)   # "rule_id file:line" that earned it
 
 
@@ -82,7 +83,7 @@ def score(labels: dict, findings: list[dict]) -> list[Outcome]:
                     partial.append(tag)
         status = "exact" if exact else "partial" if partial else "missed"
         out.append(Outcome(lab["id"], lab["title"], lab["severity"], lab["kind"], status,
-                           sorted(set(exact or partial))[:4]))
+                           lab.get("capability", "unlabelled"), sorted(set(exact or partial))[:4]))
     return out
 
 
@@ -95,7 +96,9 @@ def summarize(outcomes: list[Outcome]) -> dict:
                 "found_rate": round((c["exact"] + c["partial"]) / n, 3) if n else 0.0}
     kinds = sorted({o.kind for o in outcomes})
     sevs = [s for s in SEVERITY_ORDER if any(o.severity == s for o in outcomes)]
+    caps = sorted({o.capability for o in outcomes})
     return {"overall": block(outcomes),
+            "by_capability": {c: block([o for o in outcomes if o.capability == c]) for c in caps},
             "by_kind": {k: block([o for o in outcomes if o.kind == k]) for k in kinds},
             "by_severity": {s: block([o for o in outcomes if o.severity == s]) for s in sevs}}
 
@@ -116,7 +119,11 @@ def render(outcomes: list[Outcome], summary: dict) -> str:
                  f"located (exact+partial) {o['found_rate']:.0%}")
     lines.append("")
     lines.append(f"{'':8}{'total':>6}{'exact':>7}{'partial':>9}{'missed':>8}{'exact%':>8}")
-    for title, table in (("kind", summary["by_kind"]), ("severity", summary["by_severity"])):
+    tables = [("kind", summary["by_kind"]), ("severity", summary["by_severity"])]
+    if set(summary["by_capability"]) != {"unlabelled"}:
+        tables.append(("capability (existing = a miss is a FAILED detector; gap = no rule claims it)",
+                       summary["by_capability"]))
+    for title, table in tables:
         lines.append(f"by {title}:")
         for k, b in table.items():
             lines.append(f"  {k:<10}{b['total']:>4}{b['exact']:>7}{b['partial']:>9}{b['missed']:>8}"
@@ -129,17 +136,59 @@ def render(outcomes: list[Outcome], summary: dict) -> str:
     return "\n".join(lines)
 
 
+def compare(labels: dict, runs: dict[str, list[dict]]) -> str:
+    """Side-by-side table for several scans (e.g. old vs new RepoMap) of one repo."""
+    scored = {name: score(labels, f) for name, f in runs.items()}
+    sums = {name: summarize(o) for name, o in scored.items()}
+    names = list(runs)
+    w = max(len(n) for n in names) + 2
+    rows = [("exact", lambda s: s["overall"]["exact"]), ("partial", lambda s: s["overall"]["partial"]),
+            ("missed", lambda s: s["overall"]["missed"]),
+            ("reported findings", None)]
+    lines = [f"{'':24}" + "".join(f"{n:>{w}}" for n in names)]
+    for label, fn in rows:
+        if fn is None:
+            vals = [str(len(runs[n])) for n in names]
+        else:
+            vals = [str(fn(sums[n])) for n in names]
+        lines.append(f"{label:24}" + "".join(f"{v:>{w}}" for v in vals))
+    for title, key in (("kind", "by_kind"), ("capability", "by_capability")):
+        for k in sorted({k for n in names for k in sums[n][key]}):
+            vals = []
+            for n in names:
+                b = sums[n][key].get(k)
+                vals.append(f"{b['exact']}/{b['total']}" if b else "-")
+            lines.append(f"{title + ': ' + k:24}" + "".join(f"{v:>{w}}" for v in vals))
+    lines.append("")
+    for lab in labels["findings"]:
+        cells = []
+        for n in names:
+            o = next(x for x in scored[n] if x.id == lab["id"])
+            cells.append(o.status)
+        lines.append(f"{lab['id']} [{lab['kind']}/{lab.get('capability', '?')}] "
+                     + " | ".join(f"{n}={c}" for n, c in zip(names, cells)) + f"  {lab['title'][:60]}")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("security_json", type=Path)
+    p.add_argument("security_json", type=Path, nargs="+",
+                   help="one scan to score, or several to compare side by side (name=path)")
     p.add_argument("--labels", type=Path, default=DEFAULT_LABELS)
     p.add_argument("--json", action="store_true")
     p.add_argument("--extra", action="store_true",
                    help="list reported medium+ findings in files the review never mentions")
     args = p.parse_args(argv)
     labels = json.loads(args.labels.read_text("utf-8"))
-    findings = load_findings(args.security_json)
+    if len(args.security_json) > 1:
+        runs = {}
+        for i, item in enumerate(args.security_json):
+            name, _, path = str(item).partition("=")
+            runs[name if path else f"run{i + 1}"] = load_findings(Path(path or name))
+        print(compare(labels, runs))
+        return 0
+    findings = load_findings(args.security_json[0])
     outcomes = score(labels, findings)
     summary = summarize(outcomes)
     if args.json:

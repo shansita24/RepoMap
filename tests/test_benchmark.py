@@ -51,3 +51,18 @@ def test_shipped_labels_are_well_formed():
     assert ids == [f"SR-{i:02d}" for i in range(1, 43)]
     kinds = {"pattern", "config", "absence", "sibling", "logic"}
     assert all(f["kind"] in kinds and f["locations"] for f in labels["findings"])
+
+
+def test_capability_split_and_compare(tmp_path: Path):
+    labels = {"findings": [
+        {"id": "A", "title": "t", "severity": "high", "kind": "config", "capability": "existing",
+         "locations": [{"file": "a.yml", "lines": None}], "hit_rules": ["r1"]},
+        {"id": "B", "title": "t", "severity": "low", "kind": "logic", "capability": "gap",
+         "locations": [{"file": "b.py", "lines": None}], "hit_rules": []}]}
+    old = [_f("other", "zzz.py", 1)]
+    new = [_f("r1", "a.yml", 2)]
+    s = benchmark.summarize(benchmark.score(labels, new))
+    assert s["by_capability"]["existing"]["exact"] == 1 and s["by_capability"]["gap"]["missed"] == 1
+    text = benchmark.compare(labels, {"old": old, "new": new})
+    assert "A [config/existing] old=missed | new=exact" in text
+    assert "B [logic/gap] old=missed | new=missed" in text

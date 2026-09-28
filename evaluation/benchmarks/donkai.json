@@ -1,0 +1,40 @@
+{
+  "repo": "OWASP DonkAI (branch claude/hey-sec-repo-review-df1807 @ f05d71d)",
+  "source": "manual security review DonkAI_2026-09-22.md (9 findings, SR-01..SR-09)",
+  "notes": [
+    "HELD-OUT set: labels, capability and hit_rules were written from the review text BEFORE RepoMap was ever run on this repository, and no rule was tuned against it before the first scored run. Any rule added after seeing these results must be reported separately as 'tuned after seeing DonkAI'.",
+    "Same scoring contract as anything_llm.json: exact = a reported finding in a labelled file whose rule is in hit_rules; partial = another finding inside a labelled line range (+/-30); missed = neither.",
+    "capability: 'existing' = a RepoMap rule at the time of writing claims to diagnose this defect class (a miss is a FAILED detector); 'gap' = no rule claims it (a miss is a COVERAGE GAP, not a failure). Decided before the first scan.",
+    "hit_rules that do not exist in RepoMap today (compose-port-published-all-interfaces, docker-root-user, swallowed-exception, missing-input-limit) mark capability gaps; they are not rules to be added to fit this file.",
+    "The review is a teaching-lab review: it excludes the lab's declared-intentional flaws (prompt injection, IDOR, hard-coded demo credentials). Reporting those is not wrong but counts as neither hit nor miss; --extra lists them for a human to judge."
+  ],
+  "findings": [
+    {"id": "SR-01", "title": "Postgres (and the other services) published on all interfaces with superuser credentials", "severity": "high", "kind": "config", "capability": "gap",
+     "locations": [{"file": "docker-compose.yml", "lines": [1, 55]}],
+     "hit_rules": ["compose-port-published-all-interfaces"]},
+    {"id": "SR-02", "title": "No authentication anywhere; endpoints accept an ownership parameter they never use", "severity": "high", "kind": "absence", "capability": "existing",
+     "locations": [{"file": "ml-service/routers/sessions.py", "lines": [40, 70]}, {"file": "ml-service/routers/auth.py", "lines": [30, 40]}],
+     "hit_rules": ["missing-authorization", "service-without-authentication"]},
+    {"id": "SR-03", "title": "/vulnerabilities serves complete challenge solutions to any unauthenticated caller", "severity": "medium", "kind": "logic", "capability": "gap",
+     "locations": [{"file": "ml-service/challenges/schema.py", "lines": [90, 105]}],
+     "hit_rules": ["missing-authorization"]},
+    {"id": "SR-04", "title": "Prompt-injection detector fails open on payloads over 5000 characters", "severity": "medium", "kind": "logic", "capability": "gap",
+     "locations": [{"file": "ml-service/routers/chat.py", "lines": [65, 78]}, {"file": "ml-service/challenges/detector.py", "lines": [125, 137]}],
+     "hit_rules": []},
+    {"id": "SR-05", "title": "/chat accepts unbounded message bodies and stores them before validating", "severity": "medium", "kind": "absence", "capability": "gap",
+     "locations": [{"file": "ml-service/routers/chat.py", "lines": [30, 45]}],
+     "hit_rules": ["missing-input-limit"]},
+    {"id": "SR-06", "title": "request_counts is a rate limiter that counts nothing and grows without bound", "severity": "low", "kind": "logic", "capability": "gap",
+     "locations": [{"file": "ml-service/routers/chat.py", "lines": [28, 65]}],
+     "hit_rules": []},
+    {"id": "SR-07", "title": "Container runs as root with source bind-mounted read-write and --reload enabled", "severity": "low", "kind": "config", "capability": "existing",
+     "locations": [{"file": "docker-compose.yml", "lines": [25, 40]}, {"file": "ml-service/Dockerfile", "lines": [20, 30]}],
+     "hit_rules": ["docker-root-user", "checkov:CKV_DOCKER_3"]},
+    {"id": "SR-08", "title": "Challenge registry has three silent-failure modes and CI passes all of them", "severity": "low", "kind": "logic", "capability": "gap",
+     "locations": [{"file": "ml-service/challenges/registry.py", "lines": [35, 80]}, {"file": "ml-service/challenges/validate.py", "lines": [40, 55]}],
+     "hit_rules": []},
+    {"id": "SR-09", "title": "Exploit-attempt logging swallows every exception", "severity": "low", "kind": "pattern", "capability": "existing",
+     "locations": [{"file": "ml-service/routers/deps.py", "lines": [30, 42]}],
+     "hit_rules": ["swallowed-exception", "bandit:B110", "bandit:B112"]}
+  ]
+}
