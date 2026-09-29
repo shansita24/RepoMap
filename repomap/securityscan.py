@@ -257,14 +257,15 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .templates import scan as scan_templates
     hygiene_findings, hygiene_diag = scan_hygiene(repo)
     from .env_templates import scan as scan_env_templates
-    from . import iac_rules, rulekit, siblings, web_rules
+    from . import correlate, iac_rules, rulekit, siblings, web_rules
     tracked = rulekit.tracked_files(repo)
     auth_point_dicts = [asdict(a) for a in auth_points]
     hygiene_findings = (hygiene_findings + scan_env_templates(repo)
                         + web_rules.scan(repo, tracked) + iac_rules.scan(repo, tracked)
                         + web_rules.service_level(repo, tracked, endpoints, auth_point_dicts)
                         + siblings.route_guard_outliers(endpoints, auth_point_dicts)
-                        + siblings.sink_guard_outliers(files, cat))
+                        + siblings.sink_guard_outliers(files, cat)
+                        + correlate.leaked_secret_kept_on_fallback(repo, tracked))
     native = _suppress_safe_path_accessors(
         evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
         + scan_templates(files, calls, cat, repo) + hygiene_findings, repo)

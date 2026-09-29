@@ -9,7 +9,8 @@
   ],
   "findings": [
     {"id": "SR-01", "title": "enable-multi-user keeps a public JWT_SECRET (|| fallback)", "severity": "critical", "kind": "logic",
-     "locations": [{"file": "server/endpoints/system.js", "lines": [690, 700]}], "hit_rules": []},
+     "locations": [{"file": "server/endpoints/system.js", "lines": [690, 700]}],
+     "hit_rules": ["leaked-secret-preferred-over-fresh"]},
     {"id": "SR-02", "title": "Bare-metal setup ships live secrets and suppresses the password prompt", "severity": "critical", "kind": "config",
      "locations": [{"file": "server/.env.example", "lines": [1, 6]}, {"file": "BARE_METAL.md", "lines": null}],
      "hit_rules": ["secret-default-in-env-template"]},

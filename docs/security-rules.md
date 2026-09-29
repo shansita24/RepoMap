@@ -231,6 +231,21 @@ request) has no taint model to exclude it, so it can be flagged as "no guard
 nearby" even though it never touches untrusted input — the module states this
 is a lead, not a proof, for exactly this reason.
 
+### Cross-finding correlation (`correlate.py`)
+
+A defect not visible from any single finding this scan produces — only from
+combining two independently-true facts. First rule: `leaked-secret-
+preferred-over-fresh`. `env_templates.py` already flags a secret-shaped env
+var shipped with a literal default in `.env.example`; separately, that same
+variable read as `VAR || generate()` looks safe in isolation — "generate a
+fresh secret if unset." Both readings are individually correct and both miss
+the defect: if the template's default was ever copied, `VAR` is set and the
+generator never runs. Confirmed by a real test, not a hypothesis: an LLM
+investigation asked about this exact line in isolation (`server/endpoints/
+system.js:696`, anything-llm) concluded it was safe, for exactly this
+reason — see `docs/roadmap.md`. Severity critical, since the leaked value is
+already known (it shipped in a public repository).
+
 ### LLM-agent tool endpoints
 
 `analyzers/python_ast.py` recognises `Tool(name=..., func=...)` /

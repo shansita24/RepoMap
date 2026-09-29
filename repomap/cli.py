@@ -95,8 +95,9 @@ def main(argv: list[str] | None = None) -> int:
                         "network. Off by default — see docs/limitations.md for what "
                         "this does and doesn't cover.")
     s.add_argument("--llm", default=None, metavar="SPEC",
-                   help="'ollama:<model>' (local) or 'api:<model>' (OpenAI-compatible "
-                        "API). Omit for a fully deterministic report (default). When "
+                   help="'ollama:<model>' (local), 'api:<model>' (OpenAI-compatible API), "
+                        "or 'portkey:<model>' (Portkey gateway). Omit for a fully "
+                        "deterministic report (default). When "
                         "set, the Markdown report gains an Executive-summary narrative "
                         "and an Attack chains section, generated strictly from the "
                         "findings already in the report — never from anything else.")
@@ -139,10 +140,11 @@ def main(argv: list[str] | None = None) -> int:
     repo_arg(ask)
     ask.add_argument("question")
     ask.add_argument("--llm", default=None, metavar="SPEC",
-                     help="'ollama:<model>' (local, needs Ollama running) or "
+                     help="'ollama:<model>' (local, needs Ollama running), "
                           "'api:<model>' (any OpenAI-compatible API — needs env "
-                          "REPOMAP_LLM_BASE_URL + REPOMAP_LLM_API_KEY). Omit for "
-                          "fully deterministic (default).")
+                          "REPOMAP_LLM_BASE_URL + REPOMAP_LLM_API_KEY), or "
+                          "'portkey:<model>' (Portkey gateway — needs env "
+                          "REPOMAP_LLM_API_KEY). Omit for fully deterministic (default).")
     ask.add_argument("--token-budget", type=int, default=None, metavar="N",
                      help="cap LLM token usage for this call; falls back to the "
                           "deterministic templated answer once crossed")
@@ -168,9 +170,9 @@ def main(argv: list[str] | None = None) -> int:
                           "--budget (a tool-call step count, not tokens). Usage "
                           "is always reported (--json 'token_usage') even without a cap.")
     inv.add_argument("--llm", default=None, metavar="SPEC",
-                     help="'ollama:<model>' (local) or 'api:<model>' (OpenAI-"
-                          "compatible API, e.g. Groq/Together for an open-source "
-                          "model). Omit for fully deterministic (default). Try "
+                     help="'ollama:<model>' (local), 'api:<model>' (OpenAI-"
+                          "compatible API, e.g. Groq/Together), or 'portkey:<model>' "
+                          "(Portkey gateway). Omit for fully deterministic (default). Try "
                           "objective \"prompt injection attack chain\" to see the "
                           "correlated llm-excessive-agency + injection hypothesis.")
     inv.add_argument("--dynamic", action="store_true",
@@ -684,7 +686,8 @@ def _cmd_investigate(args, repo, cache_dir) -> int:
     _need_security(repo, cache_dir)
     if args.dynamic:
         if not args.llm:
-            print("error: --dynamic requires --llm (e.g. 'ollama:<model>' or 'api:<model>') "
+            print("error: --dynamic requires --llm (e.g. 'ollama:<model>', 'api:<model>', "
+                  "or 'portkey:<model>') "
                   "— there is nothing to choose without one", file=sys.stderr)
             return 2
         from .agent.react import ReActInvestigation

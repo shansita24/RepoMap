@@ -145,3 +145,41 @@ guard` on 16), some plausible, one a known module-scope false positive
 (documented in `docs/limitations.md`). One net exact gain from a new
 analyzer, not four, is the honest reading: this class of finding needed
 cross-directory and cross-file comparison v1 does not reach.
+
+### Correlation rule + a real agentic-investigation experiment (v0.25)
+
+| | exact | notes |
+|---|---|---|
+| v0.24 | 22 / 42 (52%) | |
+| v0.25 | **23 / 42 (55%)** | SR-01 — `leaked-secret-preferred-over-fresh` (`correlate.py`), a deterministic cross-finding correlation, not an LLM result |
+
+A Portkey-routed LLM was wired in and actually run (`repomap investigate
+--dynamic --llm portkey:<model>`) against the real repo for two of the
+remaining missed findings, with real tool calls and on-disk evidence
+verification, not a mocked run:
+
+- **SR-01** (JWT `||` fallback): asked about the line in isolation, the LLM
+  concluded it was *safe* — "the fallback is v4(), not hardcoded" — which is
+  true of the fallback value and misses that the `||` usually never reaches
+  it. This is the deterministic correlation rule above instead, and it is
+  more reliable for exactly this shape: it does not need to "notice" a fact
+  from elsewhere, it is built to combine two facts by construction.
+- **SR-32** (Telegram pairing code shown but never verified): the LLM's
+  hypothesis statement was directionally *correct* this time ("approve-user
+  accepts only chatId, not the pairing code"). It stayed `open`, never
+  `confirmed`, by design — `agent/planner.py`'s `business-logic` family
+  explicitly never auto-confirms a business-rule claim, and `investigate`'s
+  output is a separate investigation record, not a `security.json` finding.
+  **This did not move the benchmark number**, and forcing investigation
+  output into findings would cross a trust boundary this project has
+  deliberately protected throughout (see `agent/llm.py`'s module docstring:
+  "the LLM is never the source of truth") — not done silently here.
+
+Honest reading: the agentic layer works end-to-end now (it previously had no
+real provider configured against a real repo in this evaluation), and it is
+a genuinely useful *review-lead* generator for a human to read. It is not,
+by this project's own design, a mechanism for silently increasing the
+`missed` count — the two are different deliverables. Where an LLM read
+something correctly, a cheap deterministic correlation rule caught it more
+reliably and for zero inference cost; that is the more valuable lesson than
+either single result.
