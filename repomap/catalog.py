@@ -143,11 +143,14 @@ SINKS: list[Pattern] = [
             r"\.write\b|writeFile|WriteAll(Text|Bytes)|fwrite\b|file_put_contents", 0.45),
     # --- web -----------------------------------------------------
     Pattern("sink.ssrf", "sink", "ssrf",
-            r"requests\.(get|post|put|delete|request|head|patch)\b"
-            r"|urllib\.request\.urlopen|\.urlopen\b|httpx\.(get|post|Client)"
-            r"|(?<![.\w])fetch\b|axios\.(get|post|request)"
-            r"|http\.(Get|Post|NewRequest)|HttpClient|WebClient|URLConnection"
-            r"|curl_exec", 0.6),
+            # `requests\.` with no left boundary matched ANY identifier merely ending in
+            # "requests" (e.g. a `TemporaryMobileDeviceRequests.delete` model call) — confirmed
+            # live on a real repo. Every alternative here now requires a real identifier boundary.
+            r"(?<![.\w])requests\.(get|post|put|delete|request|head|patch)\b"
+            r"|urllib\.request\.urlopen|(?<![.\w])urlopen\b|(?<![.\w])httpx\.(get|post|Client)"
+            r"|(?<![.\w])fetch\b|(?<![.\w])axios\.(get|post|request)"
+            r"|(?<![.\w])http\.(Get|Post|NewRequest)|(?<![.\w])(HttpClient|WebClient|URLConnection)"
+            r"|(?<![.\w])curl_exec", 0.6),
     Pattern("sink.redirect", "sink", "open-redirect",
             r"(?<![.\w])redirect\b|sendRedirect\b|HttpResponseRedirect\b"
             r"|res\.redirect\b", 0.55),

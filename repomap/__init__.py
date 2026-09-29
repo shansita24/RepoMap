@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.23.0"
+__version__ = "0.24.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -15,7 +15,7 @@ TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) in
                     #     no longer collide and silently corrupt/drop each other's findings
                     # v3: per-root visit budget + `truncated` in taint stats; the old global
                     #     8000-visit cap silently starved later files once calls resolved better
-RULES_VERSION = 15  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 16  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -70,6 +70,11 @@ RULES_VERSION = 15  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     # v15: JS/TS call-graph work changes what taint sees (namespace-object
                     #      symbols, this.m(), builtins external); catalog: path.*/`.write`
                     #      sinks made precise
+                    # v16: siblings.py — sibling-route-missing-guard +
+                    #      sibling-guard-inconsistency (directory-scoped population
+                    #      comparison, not a fixed pattern); catalog: sink.ssrf's
+                    #      `requests.` fragment word-boundary-anchored (matched any
+                    #      identifier merely ending in "Requests.delete")
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

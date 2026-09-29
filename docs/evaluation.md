@@ -130,3 +130,18 @@ taint or a dynamic-RegExp model. Closing them needs the agentic layer
 Internal call resolution on the same repo: 15% -> 43%. `logic` (1/14) and `sibling`
 (0/4) are unchanged, as expected: a better graph is the prerequisite for a sibling
 analyzer, not a substitute for one.
+
+### After the sibling-inconsistency analyzer (v0.24)
+
+| | exact | notes |
+|---|---|---|
+| v0.23 | 21 / 42 (50%) | |
+| v0.24 | **22 / 42 (52%)** | SR-38 (`/setup-complete` unguarded among 51-of-57 guarded routes in the same file) — the shape this analyzer was built for |
+
+`sibling` kind is still 0/4 by strict scoring (SR-25/26/31/33's exact
+locations weren't hit) — the analyzer did fire elsewhere in the repo
+(`sibling-guard-inconsistency` on 3 real call sites, `sibling-route-missing-
+guard` on 16), some plausible, one a known module-scope false positive
+(documented in `docs/limitations.md`). One net exact gain from a new
+analyzer, not four, is the honest reading: this class of finding needed
+cross-directory and cross-file comparison v1 does not reach.

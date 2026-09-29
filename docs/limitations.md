@@ -452,6 +452,27 @@ triggers none of them, ever:
 - Node/Express/Prisma knowledge is hard-coded in the rules. There is no
   framework-knowledge layer (Nest, Fastify, Django, Rails, Spring) yet.
 
+## Sibling-inconsistency analysis (`siblings.py`)
+
+- **Same-file / same-directory-area only.** The real manual-review findings
+  this targets sometimes span genuinely unrelated directories (a cleartext
+  field in one model file vs. a bcrypt-hashed one in a sibling model file
+  elsewhere) — v1's 2-segment directory scoping does not reach that; it
+  catches the narrower "these calls in the same subsystem disagree" shape.
+- **No taint model.** A call matching a sink pattern at module scope (a
+  config constant built once from `env`/`__dirname`) can be flagged as
+  unguarded even though no request data ever reaches it — the population
+  comparison has no idea whether the call is even reachable from user input.
+- **The guard-verb lexicon is a heuristic, not a catalog.** A repo convention
+  that expresses its guard as, say, a call named `okToProceed` will not be
+  recognised as a guard, silently reducing the "guarded" count and risking a
+  false accusation against every sibling that uses that name. This costs
+  recall in one direction and precision in the other, and there's no way to
+  know from inside the analyzer which one happened for a given finding.
+- **A guard applied one call-frame up is invisible.** `sink_guard_outliers`
+  only looks in the same enclosing function; a guard the *caller* of that
+  function applies before calling it is not seen.
+
 ## What's not attempted at all
 
 - No multi-repository correlation (cross-repo API/identity/data-flow

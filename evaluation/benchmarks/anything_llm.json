@@ -105,7 +105,7 @@
      "hit_rules": ["vite-define-process-env"]},
     {"id": "SR-38", "title": "setup-complete and utils/metrics are unauthenticated and disclose configuration", "severity": "medium", "kind": "absence",
      "locations": [{"file": "server/endpoints/system.js", "lines": [110, 130]}, {"file": "server/endpoints/utils.js", "lines": [10, 100]}],
-     "hit_rules": ["missing-authorization"]},
+     "hit_rules": ["missing-authorization", "sibling-route-missing-guard"]},
     {"id": "SR-39", "title": "Chat-message regex is cubic on unbounded stored text (dynamic RegExp)", "severity": "medium", "kind": "pattern",
      "locations": [{"file": "server/utils/helpers/index.js", "lines": [735, 755]}], "hit_rules": ["redos"]},
     {"id": "SR-40", "title": "Tenancy predicate silently dropped when user?.id is undefined", "severity": "medium", "kind": "pattern",

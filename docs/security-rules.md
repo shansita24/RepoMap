@@ -201,6 +201,36 @@ file that calls `express()` and mounts the most middleware), not at the first
 severity is ranked by consequence, so the 22 `delete(clause = {})` model
 helpers found in one repo are low while the one `updateMany` is medium.
 
+### Sibling-inconsistency analysis (`siblings.py`)
+
+Every rule above asks "is this call dangerous" or "is a control present
+*anywhere*." This module asks a third question, closer to how a manual
+reviewer actually works: **does this call site lack a control that its
+siblings apply?** One connector skips the SSRF check its neighbours use; one
+route in an otherwise-guarded router has no guard. Every finding is a
+population comparison, stated as one ("N of M sibling calls have X; this one
+doesn't") — falsifiable, and explicitly not a claim that X is required.
+
+| Rule | Severity | Compares |
+|---|---|---|
+| `sibling-route-missing-guard` | low | routes registered in the same file: if >=70% carry a detected auth guard, the rest are flagged |
+| `sibling-guard-inconsistency` | low/medium | calls matching the same taint-catalog sink category, in the same directory area (path truncated to 2 segments): if >=60% have an apparent guard call (validate/authorize/allow/check/within/contain/normalize/…-named) in the same enclosing function, the rest are flagged |
+
+Both are pure IR — no file is re-read from disk — so they run for every
+language `endpoints`/`calls` are extracted for, not just JS. Comparison is
+**directory-scoped, not repository-wide**: pooling all ~600 `path.*` calls in
+a 280k-line repo makes any real local convention statistically invisible (a
+subsystem with 5 guarded connector calls and 1 outlier never clears 60% once
+diluted into 600 unrelated calls) — confirmed by measurement, not assumed.
+The trade-off is coarse: two unrelated subsystems sharing a 2-segment path
+prefix get compared as siblings.
+
+Known false-positive shape: a call matching a sink pattern at module scope
+(computing a base directory once from `env`/`__dirname`, not handling a
+request) has no taint model to exclude it, so it can be flagged as "no guard
+nearby" even though it never touches untrusted input — the module states this
+is a lead, not a proof, for exactly this reason.
+
 ### LLM-agent tool endpoints
 
 `analyzers/python_ast.py` recognises `Tool(name=..., func=...)` /
