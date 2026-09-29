@@ -28,6 +28,8 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Protocol
 
+from .. import __version__
+
 
 class LLM(Protocol):
     def rank(self, objective: str, items: list[dict], k: int) -> list[int]:
@@ -150,9 +152,37 @@ def _parse_index_list(text: str | None, n: int) -> list[int] | None:
 def _post_json(url: str, body: dict, headers: dict, timeout: int) -> dict:
     req = urllib.request.Request(
         url, data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json", **headers}, method="POST")
+        # A bare Python-urllib User-Agent gets blocked outright (HTTP 403, Cloudflare
+        # error 1010 - "banned browser signature") by several providers' WAFs before
+        # the request is even authenticated — confirmed live against Portkey's
+        # gateway. Any non-default string clears it; this one just self-identifies.
+        headers={"Content-Type": "application/json", "User-Agent": f"repomap/{__version__}",
+                **headers},
+        method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def _chat_completions(base_url: str, headers: dict, model: str, system: str, user: str,
+                      timeout: int) -> dict:
+    """Shared OpenAI-compatible `/chat/completions` call for `OpenAICompatLLM` and
+    `PortkeyLLM`. Retries once with `temperature` dropped entirely on the specific
+    "temperature does not support 0" 400 several newer reasoning-style models
+    return (confirmed live against a GPT-5-class model routed through Portkey) —
+    those models only accept their default temperature, and there is no way to
+    know that ahead of a first call without hard-coding a model allowlist."""
+    body = {"model": model, "temperature": 0,
+           "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    try:
+        return _post_json(f"{base_url}/chat/completions", body, headers, timeout)
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+        detail = e.read().decode("utf-8", "replace")
+        if "temperature" not in detail.lower():
+            raise
+        del body["temperature"]
+        return _post_json(f"{base_url}/chat/completions", body, headers, timeout)
 
 
 # ---------------------------------------------------------------------------
@@ -203,12 +233,38 @@ class OpenAICompatLLM(_ChatLLM):
 
     def _chat(self, system: str, user: str, *, timeout: int = 60) -> str | None:
         try:
-            data = _post_json(
-                f"{self.base_url}/chat/completions",
-                {"model": self.model, "temperature": 0,
-                 "messages": [{"role": "system", "content": system},
-                             {"role": "user", "content": user}]},
-                {"Authorization": f"Bearer {self.api_key}"}, timeout)
+            data = _chat_completions(self.base_url, {"Authorization": f"Bearer {self.api_key}"},
+                                     self.model, system, user, timeout)
+            u = data.get("usage") or {}
+            self.last_usage = {"prompt_tokens": u.get("prompt_tokens", 0),
+                               "completion_tokens": u.get("completion_tokens", 0)}
+            return data["choices"][0]["message"]["content"]
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError):
+            self.last_usage = {}
+            return None
+
+
+class PortkeyLLM(OpenAICompatLLM):
+    """Portkey's AI gateway (https://portkey.ai) — an OpenAI-compatible
+    `/chat/completions` endpoint that routes to whatever provider/model a
+    saved integration slug points at. `spec` = ``"portkey:<model>"``, e.g.
+    ``"portkey:@my-integration/gpt-5"`` (the `@slug/model` form Portkey's own
+    dashboard gives you — passed straight through as the `model` field, this
+    class never parses or validates it). Needs env `REPOMAP_LLM_API_KEY`;
+    `REPOMAP_LLM_BASE_URL` overrides the default gateway host for a
+    self-hosted Portkey instance. Differs from `OpenAICompatLLM` only in the
+    auth header Portkey expects (`x-portkey-api-key`, not `Authorization:
+    Bearer`) — everything else (budget wrapping, caching, failure handling)
+    is identical, inherited unchanged."""
+
+    def __init__(self, model: str, api_key: str, base_url: str = "https://api.portkey.ai/v1"):
+        super().__init__(model, base_url, api_key)
+        self.name = f"portkey:{model}"
+
+    def _chat(self, system: str, user: str, *, timeout: int = 60) -> str | None:
+        try:
+            data = _chat_completions(self.base_url, {"x-portkey-api-key": self.api_key},
+                                     self.model, system, user, timeout)
             u = data.get("usage") or {}
             self.last_usage = {"prompt_tokens": u.get("prompt_tokens", 0),
                                "completion_tokens": u.get("completion_tokens", 0)}
@@ -321,6 +377,8 @@ def get_llm(spec: str | None, *, token_budget: int | None = None,
         None / "null" / "none" / "off"  -> NullLLM (default; fully deterministic)
         "ollama:<model>"                -> local model via Ollama
         "api:<model>"                   -> OpenAI-compatible API (needs env vars above)
+        "portkey:<model>"               -> Portkey AI gateway (needs REPOMAP_LLM_API_KEY;
+                                            model is Portkey's own "@slug/model" form)
     Anything unrecognised, or a real provider that can't be constructed,
     degrades to NullLLM — an LLM is always optional, never required.
 
@@ -352,6 +410,12 @@ def _build(spec: str | None) -> LLM:
                 return NullLLM()          # not configured -> safe deterministic default
             return OpenAICompatLLM(model or "gpt-4o-mini", base_url,
                                    os.environ.get("REPOMAP_LLM_API_KEY", ""))
+        if provider == "portkey":
+            api_key = os.environ.get("REPOMAP_LLM_API_KEY")
+            if not api_key or not model:
+                return NullLLM()          # not configured -> safe deterministic default
+            base_url = os.environ.get("REPOMAP_LLM_BASE_URL", "https://api.portkey.ai/v1")
+            return PortkeyLLM(model, api_key, base_url)
         return NullLLM()
     except Exception:
         return NullLLM()
