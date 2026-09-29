@@ -266,9 +266,9 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                         + siblings.route_guard_outliers(endpoints, auth_point_dicts)
                         + siblings.sink_guard_outliers(files, cat)
                         + correlate.leaked_secret_kept_on_fallback(repo, tracked))
-    native = _suppress_safe_path_accessors(
+    native = _demote_flows_with_a_nearby_containment_guard(_suppress_safe_path_accessors(
         evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
-        + scan_templates(files, calls, cat, repo) + hygiene_findings, repo)
+        + scan_templates(files, calls, cat, repo) + hygiene_findings, repo), repo)
 
     # -- external scanners (opt-in) ---------------------------------
     ext_findings: list = []
@@ -478,6 +478,51 @@ def _suppress_safe_path_accessors(findings: list, repo: Path) -> list:
                            "directory component — not a traversal-capable access.")
         out.append(f)
     return out
+
+
+#: a boundary check applied as a SEPARATE `if (!guard(a, b)) throw` after the
+#: path is already built (`isWithin(path.resolve(base), path.resolve(target))`)
+#: is invisible to the sanitizer catalog by construction — that catalog only
+#: matches a sanitizer as part of an ASSIGNMENT's right-hand side, because
+#: that's the only place the taint engine currently looks. Confirmed live
+#: against a real repo: `renameLogoFile` in server/utils/files/logo.js builds
+#: a path with path.join(...) then immediately validates it with `if
+#: (!isWithin(...)) throw` a few lines later — a real, working containment
+#: check the finding didn't see at all. Fixing this properly means teaching
+#: taint.py to recognise a guard clause between an assign and a sink as a
+#: control-flow sanitizer, not a text-window heuristic (a real project TODO
+#: — see docs/limitations.md); until then, DEMOTE (not suppress) a
+#: path-traversal/file-write finding whose sink line sits near a call shaped
+#: like this, since the heuristic cannot confirm the guard applies to this
+#: exact value.
+_CONTAINMENT_GUARD = re.compile(
+    r"(?i)\bis[_-]?within\b|\bpath[_-]?contains?\b|\bwithin[_-]?directory\b|"
+    r"\bis[_-]?safe[_-]?path\b|\bis[_-]?inside\b")
+
+
+def _demote_flows_with_a_nearby_containment_guard(findings: list, repo: Path) -> list:
+    src_cache: dict[str, list[str] | None] = {}
+    for f in findings:
+        if f.rule_id not in ("path-traversal", "file-write") or f.status != "reported" \
+                or f.severity not in ("medium", "high", "critical"):
+            continue
+        if f.file not in src_cache:
+            try:
+                src_cache[f.file] = (repo / f.file).read_text("utf-8", "replace").splitlines()
+            except OSError:
+                src_cache[f.file] = None
+        lines = src_cache[f.file]
+        if not lines:
+            continue
+        lo, hi = max(0, f.line - 30), min(len(lines), f.line + 5)
+        if _CONTAINMENT_GUARD.search("\n".join(lines[lo:hi])):
+            f.severity = "low"
+            f.reasoning = (f.reasoning + " " if f.reasoning else "") + (
+                "Demoted: a containment-guard-shaped call (isWithin/pathContains/...) appears "
+                "nearby in this file. The taint engine only recognises a sanitizer applied as "
+                "a value transform, not a separate `if (!guard(...)) throw` validation "
+                "afterward, so this may already be handled — confirm by hand.")
+    return findings
 
 
 from .rulekit import is_non_prod as _is_non_prod  # noqa: E402

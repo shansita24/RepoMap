@@ -71,6 +71,46 @@ richer graph exposed latent imprecision: `path.extname/normalize/basename` are n
 path-traversal sinks (`Path` is case-sensitive; JS gets explicit `path.join/resolve`), and
 `.write` on `res`/`response`/`socket`/`stdout`/loggers is no longer a file write.
 
+## Precision fixes found comparing against an independent manual review (v0.26)
+
+An independently-written manual review of the same repository this session's
+scans target (anything-llm) was compared against RepoMap's own output. Three
+concrete false-positive causes, all fixed:
+
+- **A dummy SDK-required value read as a real secret.** `apiKey: "anythingllm"`
+  (a client library that requires a non-empty string, with real auth done via
+  a different header) tripped `hardcoded-secret` at "high". `secrets.py`'s
+  name-like heuristic covered multi-word identifiers (`anythingllm_authToken`)
+  but not a bare single word. Extended (`_BARE_WORD`): a purely alphabetic,
+  4-24 character single word is name-like, not credential-shaped — the same
+  accepted trade-off the existing heuristic already documents (a real
+  diceware-style passphrase is missed), just widened by one case.
+- **`path.basename` (JS) wasn't a recognised sanitizer.** `san.pathnorm` only
+  covered Python's `os.path.basename`; Node's own equivalent — an extremely
+  common upload-handling containment idiom — was invisible, so a value
+  correctly reduced to a bare filename still read as an unsanitised
+  path-traversal flow. Also needed to tolerate Prettier-wrapped chained calls
+  (`path
+  .basename(...)`, a literal `.` doesn't match across a newline).
+- **A containment check applied as a separate `if (!guard(...)) throw`, not a
+  value transform, is invisible to the sanitizer catalog by construction** —
+  that catalog only matches sanitizers inside an assignment's right-hand side.
+  `isWithin(path.resolve(base), path.resolve(target))` a few lines after the
+  path is built is a real, common defense the taint engine cannot see today.
+  Rather than guess at a proper control-flow-guard model in taint.py (a real
+  future improvement, not attempted here), `securityscan._demote_flows_with_
+  a_nearby_containment_guard` follows the same precedent as the existing
+  `Path(x).name` suppression: when a call shaped like `isWithin`/
+  `pathContains`/`isSafePath` appears within 30 lines of the sink, the
+  finding is **demoted to low** (kept visible in Observations, not hidden —
+  the heuristic cannot confirm the guard actually applies to this exact
+  value, so it is a lead, not a suppression).
+
+Measured on the reference repo: 3 fabricated "high" hardcoded-secret findings
+-> 0; path-traversal/file-write findings at medium+ severity 10 -> 7 (one
+further demoted to low). The manual-review benchmark score is unchanged
+(23/42) — these are precision fixes, not new true positives.
+
 ## Known limitations
 
 - Intra-procedural precision only; inter-procedural is shallow and positional

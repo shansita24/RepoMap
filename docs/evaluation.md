@@ -183,3 +183,20 @@ by this project's own design, a mechanism for silently increasing the
 something correctly, a cheap deterministic correlation rule caught it more
 reliably and for zero inference cost; that is the more valuable lesson than
 either single result.
+
+### Precision pass against an independent review (v0.26)
+
+Not a recall exercise this time — a second, independently-written manual
+review of the same repository (different date, different method: adversarial
+verification passes) was read specifically for what it said RepoMap's own
+scan got wrong. Three real false-positive causes found and fixed (see
+`docs/taint-analysis.md`): a bare-word SDK placeholder read as a secret, a
+missing JS sanitizer pattern (`path.basename`) plus its Prettier-multiline
+form, and a containment-guard shape (`isWithin(...)`) the taint engine
+structurally cannot see. Benchmark exact-match count is unchanged at 23/42 —
+correctly so, since none of these were recall gaps.
+
+| | Before | After |
+|---|---|---|
+| Fabricated "high" hardcoded-secret findings | 3 | 0 |
+| path-traversal/file-write at medium+ | 10 | 7 (+1 demoted to low) |

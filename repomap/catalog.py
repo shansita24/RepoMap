@@ -188,8 +188,18 @@ SANITIZERS: list[Pattern] = [
     Pattern("san.allowlist", "sanitizer", "allowlist",
             r"\bin\s+[A-Z_]{3,}\b|allowlist|whitelist|choices\s*=|Enum\[", 0.5),
     Pattern("san.pathnorm", "sanitizer", "path-normalisation",
+            # `os\.path\.basename` (Python) had no JS/Go/etc. equivalent — bare
+            # `path.basename(...)`, Node's own stdlib containment idiom, was
+            # invisible here, which meant a value run through it still read as an
+            # unsanitised flow into a path-traversal sink. Confirmed live: this
+            # exact idiom (`path.basename(name).replace(/[^\w.-]/g, "_")` before
+            # `path.join`) produced a false positive on a real repo — and needed
+            # `\s*` around the dot, not a literal `.`: Prettier-formatted chained
+            # calls routinely wrap as `path\n  .basename(...)`, which the source
+            # text of the assign's RHS preserves exactly (confirmed live: the
+            # literal-dot version still missed this repo's own formatting style).
             r"os\.path\.(abspath|realpath|normpath|basename)|Path\([^)]*\)\.resolve"
-            r"|filepath\.Clean|path\.normalize|secure_filename"
+            r"|filepath\.Clean|(?<![.\w])path\s*\.\s*(basename|normalize)\b|secure_filename"
             r"|safe[_-]?file[_-]?name|sanitize[_-]?file[_-]?name|sanitize[_-]?path", 0.6),
     Pattern("san.validate", "sanitizer", "schema-validation",
             r"validate\(|is_valid\(|pydantic|marshmallow|joi\.|zod\.|cerberus"

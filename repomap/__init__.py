@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.25.0"
+__version__ = "0.26.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -15,7 +15,7 @@ TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) in
                     #     no longer collide and silently corrupt/drop each other's findings
                     # v3: per-root visit budget + `truncated` in taint stats; the old global
                     #     8000-visit cap silently starved later files once calls resolved better
-RULES_VERSION = 17  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 18  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -80,6 +80,12 @@ RULES_VERSION = 17  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #      read elsewhere as `VAR || generate()`; a Portkey LLM
                     #      provider (agent/llm.py) plus two provider-agnostic HTTP
                     #      fixes it exposed (User-Agent, temperature=0 retry)
+                    # v18: precision pass against a second independent manual
+                    #      review — secrets.py recognises a bare-word SDK
+                    #      placeholder as name-like; catalog.py's path-basename
+                    #      sanitizer covers JS (was Python-only) and tolerates
+                    #      Prettier-wrapped multiline chains; a containment-guard
+                    #      call (isWithin/...) near a sink demotes the finding
 
 # Precise (SCIP) overlay version — a bump forces `analyze --scip` to re-ingest.
 SCIP_VERSION = 1

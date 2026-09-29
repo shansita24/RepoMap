@@ -73,6 +73,15 @@ def _is_templated_connection(match_text: str) -> bool:
 
 
 _NAME_LIKE = re.compile(r"^[A-Za-z]+(?:[_.:-][A-Za-z]+)+$")
+#: a *single* alphabetic word, no digits/symbols at all — real credentials are
+#: essentially never this (base64/hex/uuid-shaped tokens all mix case, digits
+#: and often punctuation). Confirmed live: `apiKey: "anythingllm"` — a repo
+#: passing its own product name as a dummy value because an SDK's client
+#: constructor requires a non-empty string, with the real auth done via a
+#: different header entirely a few lines below. Same accepted trade-off
+#: `_NAME_LIKE` already documents (a real diceware-style passphrase is
+#: missed) extended from "words joined by a separator" to "one bare word."
+_BARE_WORD = re.compile(r"^[A-Za-z]{4,24}$")
 _WELL_KNOWN_EXAMPLE = re.compile(
     r"(?i)^(hunter2|not[-_]?used|unused|not[-_]?set|none[-_]?needed|enter[_-].*|.*[_-]here|"
     r"insert[_-].*|replace[_-]?me|todo|fixme|secret123|p@ssw0rd|passw0rd)$")
@@ -86,7 +95,7 @@ def _looks_like_a_name(value: str) -> bool:
     separators (a diceware-style passphrase) is missed by the first check —
     real credentials almost always carry digits or mixed noise."""
     v = value.strip()
-    return bool(_WELL_KNOWN_EXAMPLE.match(v) or _NAME_LIKE.match(v))
+    return bool(_WELL_KNOWN_EXAMPLE.match(v) or _NAME_LIKE.match(v) or _BARE_WORD.match(v))
 
 
 def _entropy(s: str) -> float:

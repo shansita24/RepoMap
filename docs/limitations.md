@@ -473,6 +473,18 @@ triggers none of them, ever:
   only looks in the same enclosing function; a guard the *caller* of that
   function applies before calling it is not seen.
 
+## Containment-guard demotion is a line-window heuristic, not a proof
+
+`_demote_flows_with_a_nearby_containment_guard` cannot confirm a nearby
+`isWithin(...)`/`pathContains(...)` call actually validates the *specific*
+value flowing to the sink it demotes — only that a call shaped like one
+exists within 30 lines. A guard that validates an unrelated variable, or one
+written in a genuinely broken way, demotes a real finding to low just as
+readily as a correct one. This is the same class of trade-off as every other
+absence/demotion heuristic in this project, stated plainly rather than
+implied: it moves a finding out of the top tier faster than a human would
+want in the rare case the guard is decorative.
+
 ## What's not attempted at all
 
 - No multi-repository correlation (cross-repo API/identity/data-flow
