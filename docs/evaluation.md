@@ -254,3 +254,38 @@ recall change.
 | anything-llm (42 findings) | 25/42 (60%) |
 | PromptMe (9 findings) | 9/9 (100%, not held-out) |
 | DonkAI (9 findings) | blocked — no repo checkout yet |
+
+## Third real-review benchmark: OWASP DonkAI (v0.30)
+
+`evaluation/benchmarks/donkai.json` — a manual review of `OWASP/DonkAI @
+f05d71d` (FastAPI/SQLAlchemy/Postgres/React, 9 findings, SR-01..SR-09).
+Labelled and frozen — including a `capability` tag per finding — BEFORE any
+scan of this checkout. Unlike `anything_llm.json` and `promptme.json`, this
+repo had never been scanned or used to shape any existing rule before this
+session: **it is this project's actual generalization test.**
+
+| Run | Score |
+|---|---|
+| Native only | 1/9 (11%) |
+| + `--external bandit,checkov` | **3/9 (33%)** |
+
+6 of 9 findings were predicted, before scanning, as pattern-rule-unreachable
+(a fail-open boolean check, a write-only dict, a missing Pydantic field
+constraint, unauthenticated access to hint data, a registry's silent-failure
+branches) — the same "cross-file/control-flow business logic" ceiling this
+project has been honest about on the other two benchmarks. **3/9 is 100% of
+what was predicted reachable** (1/1 native capability, 2/2 external-scanner
+capability) — the ceiling was hit exactly, not exceeded and not missed.
+
+Found one real, systemic bug along the way (see `docs/security-rules.md`):
+the auth-middleware detector falsely credited Python handlers merely NAMED
+`login`/`create_session` with a guard they don't have, silently suppressing
+absence findings across every FastAPI/Flask/Django service scanned to date.
+Fixed; verified it moved DonkAI's SR-02 to exact and changed nothing on the
+other two benchmarks.
+
+| Benchmark | Score | Status |
+|---|---|---|
+| anything-llm (42 findings) | 25/42 (60%) | fitted repo |
+| PromptMe (9 findings) | 9/9 (100%) | fitted repo |
+| **DonkAI (9 findings)** | **3/9 (33%)** | **actual generalization test** |

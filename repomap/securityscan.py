@@ -116,8 +116,21 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     # route in a middleware-guarded app read as "no authorization detected"
     # (518 of 518 on a real repo whose routes overwhelmingly carry
     # `validatedRequest`).
+    #
+    # JS/TS-only, deliberately: `Endpoint.handler` holds that middleware-array
+    # text only for `_routes_from_calls`' second-positional-argument convention
+    # (treesitter.py). For Python, `Endpoint.handler` is always just the bare
+    # function NAME (python_ast.py's `Endpoint(handler=node.name, ...)`) — so
+    # this same broad regex, run unscoped, matched the substring "session" in
+    # a handler function merely named `create_session`/`get_session_history`
+    # and credited it as an authentication guard. Confirmed live against a
+    # real FastAPI repo with zero real auth anywhere: every session/auth-named
+    # handler falsely read as guarded, which silently suppressed
+    # missing-authorization and service-without-authentication across the
+    # entire service. Flask/Django endpoints have the same bare-name shape and
+    # are excluded for the same reason.
     for e in endpoints:
-        if not _AUTH_MIDDLEWARE.search(e.handler):
+        if e.language not in ("javascript", "typescript") or not _AUTH_MIDDLEWARE.search(e.handler):
             continue
         kind = ("authorization" if _AUTHZ_MIDDLEWARE.search(e.handler) else "authentication")
         auth_points.append(AuthPoint(

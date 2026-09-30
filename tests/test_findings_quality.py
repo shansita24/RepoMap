@@ -42,6 +42,24 @@ def test_only_slash_paths_are_routes_and_middleware_counts_as_auth(tmp_path):
     assert kinds == {"authorization"}            # flexUserRoleValid names a role check
 
 
+def test_python_bare_handler_names_are_never_read_as_middleware(tmp_path):
+    # Endpoint.handler is the middleware-ARRAY text for JS (`[validatedRequest, ...]`,
+    # treesitter.py's _second_arg_text) but just the bare function NAME for Python
+    # (python_ast.py's Endpoint(handler=node.name, ...)) -- a handler merely named
+    # `login`/`create_session` must not be credited with a guard it doesn't have.
+    src = (
+        'from fastapi import APIRouter\nrouter = APIRouter()\n\n'
+        '@router.post("/login")\n'
+        'async def login(): return {}\n\n'
+        '@router.post("/session/new")\n'
+        'async def create_session(): return {}\n\n'
+        '@router.get("/session/{session_id}/history")\n'
+        'async def get_session_history(): return {}\n')
+    s = _scan(tmp_path, {"routers/auth.py": src})
+    guarded = {a["endpoint"] for a in s["auth_points"] if a["mechanism"] == "middleware"}
+    assert guarded == set()          # none of these have a real guard, none should be credited
+
+
 def test_routes_in_test_files_are_not_attack_surface(tmp_path):
     s = _scan(tmp_path, {"server.js": _ROUTES, "__tests__/api.test.js": _ROUTES})
     assert {e["file"] for e in s["endpoints"]} == {"server.js"}

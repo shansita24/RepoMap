@@ -248,6 +248,25 @@ system.js:696`, anything-llm) concluded it was safe, for exactly this
 reason — see `docs/roadmap.md`. Severity critical, since the leaked value is
 already known (it shipped in a public repository).
 
+## A systemic false-negative fixed by the third benchmark (v0.30)
+
+The DonkAI benchmark (a real FastAPI service with zero authentication
+anywhere, per its own manual review) found that `_AUTH_MIDDLEWARE`'s
+substring regex (`auth|login|session|...`) was being searched against
+`Endpoint.handler` unconditionally. That text means two different things
+depending on language: for JS/TS (`treesitter.py`'s `_second_arg_text`) it
+is the real middleware-array argument (`[validatedRequest, ...]`); for
+Python (`python_ast.py`'s `Endpoint(handler=node.name, ...)`) it is always
+just the bare function NAME. Run unscoped, a Python handler merely named
+`login` or `create_session` matched the regex on its own name and was
+credited with an authentication guard it does not have — which silently
+suppressed `missing-authorization` and `service-without-authentication`
+across an entire FastAPI/Flask/Django service, not just one finding. Now
+scoped to `language in ("javascript", "typescript")`, the only languages
+where `Endpoint.handler` genuinely holds middleware-array text. Verified:
+`service-without-authentication` now correctly fires on the real repo;
+anything-llm and PromptMe benchmarks unaffected (still 25/42 and 9/9).
+
 ### LLM-agent tool endpoints
 
 `analyzers/python_ast.py` recognises `Tool(name=..., func=...)` /
