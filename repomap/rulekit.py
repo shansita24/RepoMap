@@ -111,6 +111,24 @@ def make(rule_id: str, title: str, severity: str, confidence: float, file: str, 
     ).finalize()
 
 
+# A broad, deliberately generic "does *some* guard-shaped call happen here"
+# signal — not a fixed catalog of known sanitizers (that's catalog.py's job),
+# a population-comparison / adversarial-review heuristic. Used by siblings.py
+# (is this call site an outlier among its guarded siblings) and
+# agent/adversary.py (does a compensating control exist near a confirmed
+# hypothesis that the specific deterministic check for its kind didn't look
+# for). Shared in one place so a widened definition (e.g. adding "within"/
+# "contain"/"normaliz" after a real false positive) benefits every caller at
+# once instead of drifting across independent copies.
+GUARD_VERB = re.compile(
+    r"(?i)\b(validat\w*|sanitiz\w*|escap\w*|authoriz\w*|permission\w*|approv\w*|"
+    r"allow(ed|list)?\w*|scop\w*|restrict\w*|verif(y|ied)\w*|guard\w*|check\w*|"
+    r"ensure\w*|confirm\w*|assert\w*|privateip|is_?internal\w*|ssrf\w*|"
+    r"blocklist\w*|denylist\w*|whitelist\w*|blacklist\w*|within\w*|contain\w*|"
+    r"normaliz\w*)\b"
+)
+
+
 def snippet(text: str, index: int, width: int = 140) -> str:
     """The source line containing `index`, trimmed — evidence, never a value."""
     start = text.rfind("\n", 0, index) + 1

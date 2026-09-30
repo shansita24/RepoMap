@@ -30,7 +30,7 @@ from ..confidence import score
 from ..model import make_id
 from ..query import Query
 from ..store import Store
-from . import planner, validator
+from . import adversary, planner, validator
 from .hypotheses import Hypothesis
 from .llm import LLM, NullLLM, get_llm
 from .tools import dispatch
@@ -107,6 +107,8 @@ class Investigation:
                     ctx[action] = self._call(action, **_default_args(action, family))
             if self._budget_left > 0 and getattr(self.llm, "name", "null") != "null":
                 self._hypothesise_ai_lead(ctx)
+            for h in self.hypotheses:
+                adversary.challenge(self._q, self.llm, h)
             summary = self.llm.summarise(
                 self.objective,
                 [e for h in self.hypotheses for e in h.evidence][:50])

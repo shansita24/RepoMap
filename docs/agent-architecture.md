@@ -24,8 +24,10 @@ via an API:
 | *(omitted)* / `null` / `none` / `off` | `NullLLM` | nothing — fully deterministic, the default |
 | `ollama:<model>` | `OllamaLLM` — a model running **locally** via [Ollama](https://ollama.com) | Ollama running (`OLLAMA_HOST`, default `http://localhost:11434`); no API key, no network beyond localhost |
 | `api:<model>` | `OpenAICompatLLM` — any OpenAI-compatible `/chat/completions` API | env `REPOMAP_LLM_BASE_URL` (e.g. Groq's `https://api.groq.com/openai/v1`, Together.ai, Fireworks, OpenRouter, or a local vLLM/llama.cpp server in OpenAI-compat mode) + `REPOMAP_LLM_API_KEY`; unset -> `NullLLM` |
+| `portkey:<model>` | `PortkeyLLM` — [Portkey](https://portkey.ai)'s AI gateway | env `REPOMAP_LLM_API_KEY`; `model` is Portkey's own `@slug/model` routing form |
+| `openai:<model>` | `OpenAICompatLLM` against `https://api.openai.com/v1` | env `OPENAI_API_KEY` (the standard name — or `REPOMAP_LLM_API_KEY`) |
 
-Both use stdlib `urllib` only (no new dependency) and **never raise** — an
+All four use stdlib `urllib` only (no new dependency) and **never raise** — an
 unreachable host, timeout, or unparseable response degrades that one call to a
 deterministic fallback (identity ranking / a templated summary noting the LLM
 didn't return a usable response), exactly like every other opt-in tier in
@@ -33,6 +35,21 @@ RepoMap. Verified live against a real local model (`ollama pull qwen2.5:0.5b`)
 narrating a real attack chain — see `llm-agent-attack-chain` below. A larger
 model narrates far more reliably than a 0.5B one; the architecture doesn't
 change, only response quality does.
+
+**Fallback chains.** Any spec above can be a comma-separated list, tried in
+order until one call actually succeeds — e.g. `--llm
+"ollama:qwen2.5-coder,openai:gpt-4o-mini"`: a local model first (private,
+free, no network beyond localhost), a hosted API only when the local one is
+unreachable or errors, never preferred over it. Built by `FallbackLLM`
+(`agent/llm.py`), which uses `last_usage` being non-empty as the success
+signal (not the return value — `rank`/`summarise` already degrade to a
+deterministic non-`None` fallback on failure, so the return value alone
+can't distinguish a real answer from a canned one). Verified live: a broken
+first segment (`ollama:this-model-does-not-exist`) correctly falls through to
+a working second one, and a working first segment is never bypassed. A
+segment that can't even be constructed (missing env var) is silently dropped
+from the chain before this wraps anything, so a chain degrades exactly like
+a single spec — never required.
 
 ## The loop (`agent/investigator.py`)
 
@@ -53,6 +70,46 @@ Continue / stop → budget exhausted · hypothesis disproved · plan complete
 Outcomes per hypothesis: `confirmed` · `rejected` (a check refuted it —
 e.g. authz found, or sanitiser on the flow) · `insufficient` (a check could not
 be completed) · `open`. **A conclusion is never forced.**
+
+## Adversarial verification (`agent/adversary.py`)
+
+`validator.py` answers "does the evidence this hypothesis cites still exist"
+— an existence check. It never asks "is there a compensating control this
+specific check doesn't know to look for." That gap is exactly the shape of
+every false positive found comparing RepoMap's own output against
+independent manual reviews (`docs/taint-analysis.md`'s "Precision fixes"
+section): a value correctly reduced to a bare filename via `path.basename`
+still read as unsanitised; a containment check applied as `if
+(!isWithin(...)) throw`, not a value transform, was invisible to the taint
+engine by construction. Those were fixed one at a time, for one rule each.
+`adversary.py` runs on **every** `confirmed` hypothesis, from either
+investigation mode, before it's allowed to stay confirmed:
+
+1. **Deterministic** (`deterministic_challenge`) — always runs, no LLM
+   needed. Searches a 15-line window around the hypothesis's own location for
+   a guard-shaped call (`rulekit.GUARD_VERB` — the same broad lexicon
+   `siblings.py` uses, shared in one place). Finding one downgrades the
+   hypothesis to `insufficient` immediately; the LLM tier never runs.
+2. **LLM-driven** (`llm_challenge`) — only when a real provider is configured
+   and the deterministic tier found nothing. The model is explicitly told to
+   argue AGAINST the claim using only the facts given, and not to manufacture
+   a concern to look thorough. Its verdict can downgrade a hypothesis only
+   when it names a specific `file:line` that a deterministic re-check
+   (`validator.check_location`) confirms exists on disk — an ungrounded
+   "I have a concern" is recorded in the evidence for a human to see, but
+   never changes status. Same trust boundary as `_finalize_ai_lead`: the LLM
+   proposes, disk facts decide.
+
+In the dynamic (ReAct) loop, only the deterministic tier runs inline —
+mid-loop, per hypothesis, without an LLM call — so it never touches the
+loop's own conversational turn budget. The LLM tier runs once, in a batch,
+over every hypothesis still `confirmed`, after the loop ends.
+
+Verified live against a real repo (OWASP PromptMe) with a real fallback
+chain (`ollama:qwen2.5:0.5b,portkey:<model>`): two `path-traversal`
+hypotheses survived both tiers (correctly — no compensating control exists)
+and stayed `confirmed`; the evidence trail shows exactly which provider in
+the chain answered and why each one survived.
 
 ## Objective families (`agent/planner.py`)
 

@@ -55,7 +55,7 @@ from typing import Any
 from ..model import make_id
 from ..query import Query
 from ..store import Store
-from . import validator
+from . import adversary, validator
 from .hypotheses import Hypothesis
 from .llm import LLM, get_llm
 from .tools import TOOLS, catalog, dispatch
@@ -171,6 +171,7 @@ class ReActInvestigation:
         llm: LLM = get_llm(
             self.llm_spec, token_budget=self.token_budget,
             cache=(store.get_llm_cache, lambda k, v: store.put_llm_cache(rid, k, v)))
+        self.llm = llm      # so _validate_one can run adversary.challenge after confirming
         if getattr(llm, "name", "null") == "null":
             self._q.close()
             raise ValueError(
@@ -216,6 +217,12 @@ class ReActInvestigation:
                 self._log(None, None, None, f"budget exhausted after {self.budget} step(s)")
         finally:
             self._materialise(raw_hypotheses)
+            # LLM-tier adversarial review, once, in a batch, after the loop ends —
+            # deterministic_only already ran inline per hypothesis above; this is
+            # the one place an extra converse() call is deliberately spent, outside
+            # the tool-selection turn budget the loop itself tracks.
+            for h in self.hypotheses:
+                adversary.llm_only(self._q, self.llm, h)
             self._q.close()
 
         dur = round(time.time() - start, 3)
@@ -385,6 +392,10 @@ class ReActInvestigation:
             else:
                 h.status, h.rejected_reason = (
                     "insufficient", f"only {oks}/{len(checks)} cited finding(s) re-verified")
+            # deterministic only, inline: no LLM call, so it doesn't consume a
+            # conversational turn the loop's own tool-selection tracks. The
+            # LLM tier runs once, in a batch, after the loop ends — see run().
+            adversary.deterministic_only(self._q, h)
         elif locs:
             checks = [validator.check_location(self._q, l["file"], int(l["line"]))
                      for l in locs]

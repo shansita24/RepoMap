@@ -274,6 +274,50 @@ class PortkeyLLM(OpenAICompatLLM):
             return None
 
 
+class FallbackLLM:
+    """Tries each wrapped provider in order; the first whose call actually
+    succeeds wins. "Succeeds" is `last_usage` being non-empty, not the return
+    value — `_ChatLLM.rank`/`summarise` already degrade to a deterministic
+    non-None fallback on failure, so the return value alone can't tell a real
+    answer from a canned one; `last_usage` is set to `{}` only in each
+    provider's own except block, so it's a reliable success signal.
+
+    Exists for "local model first, hosted API as fallback": a local model
+    (Ollama — private, free, no network beyond localhost) is the default not
+    because it's necessarily as capable, but because a hosted API costs money
+    and sends code off-machine on every call. It's used only when the local
+    one is unreachable or errors, not preferred over it. Built from a
+    comma-separated spec, e.g. ``"ollama:qwen2.5-coder,openai:gpt-4o-mini"``
+    — see `get_llm`'s docstring."""
+
+    def __init__(self, providers: list[LLM]):
+        assert providers, "FallbackLLM needs at least one provider"
+        self.providers = providers
+        self.name = "fallback:" + "->".join(getattr(p, "name", "?") for p in providers)
+        self.last_usage: dict[str, int] = {}
+        self.last_used = providers[0].name
+
+    def _try(self, fn_name: str, *args):
+        out = None
+        for i, p in enumerate(self.providers):
+            out = getattr(p, fn_name)(*args)
+            usage = getattr(p, "last_usage", {}) or {}
+            if usage or i == len(self.providers) - 1:
+                self.last_usage = usage
+                self.last_used = p.name
+                return out
+        return out    # unreachable — providers is never empty
+
+    def rank(self, objective: str, items: list[dict], k: int) -> list[int]:
+        return self._try("rank", objective, items, k)
+
+    def summarise(self, objective: str, evidence: list[str]) -> str:
+        return self._try("summarise", objective, evidence)
+
+    def converse(self, system: str, user: str) -> str | None:
+        return self._try("converse", system, user)
+
+
 class CachingLLM:
     """Wraps any LLM with a cache over `summarise()`, keyed on
     (model name, objective, evidence). Re-running `investigate`/`ask` on
@@ -379,6 +423,18 @@ def get_llm(spec: str | None, *, token_budget: int | None = None,
         "api:<model>"                   -> OpenAI-compatible API (needs env vars above)
         "portkey:<model>"               -> Portkey AI gateway (needs REPOMAP_LLM_API_KEY;
                                             model is Portkey's own "@slug/model" form)
+        "openai:<model>"                -> OpenAI's own API (needs OPENAI_API_KEY, the
+                                            standard env var — or REPOMAP_LLM_API_KEY)
+        "<spec>,<spec>,..."             -> FallbackLLM: try each in order, first one whose
+                                            call actually succeeds wins. E.g.
+                                            "ollama:qwen2.5-coder,openai:gpt-4o-mini" — a
+                                            local model first (private, free, no network
+                                            beyond localhost), a hosted API only when the
+                                            local one is unreachable or errors, not
+                                            preferred over it. A segment that can't be
+                                            constructed (missing env var, unrecognised
+                                            provider) is silently dropped from the chain,
+                                            same "never required" rule as a single spec.
     Anything unrecognised, or a real provider that can't be constructed,
     degrades to NullLLM — an LLM is always optional, never required.
 
@@ -398,6 +454,16 @@ def get_llm(spec: str | None, *, token_budget: int | None = None,
 def _build(spec: str | None) -> LLM:
     if not spec or spec in ("null", "none", "off"):
         return NullLLM()
+    if "," in spec:
+        real = [p for s in spec.split(",") if s.strip()
+               for p in [_build_one(s.strip())] if not isinstance(p, NullLLM)]
+        if not real:
+            return NullLLM()
+        return real[0] if len(real) == 1 else FallbackLLM(real)
+    return _build_one(spec)
+
+
+def _build_one(spec: str) -> LLM:
     try:
         provider, _, model = spec.partition(":")
         if provider == "echo":            # tiny built-in, for tests
@@ -416,6 +482,17 @@ def _build(spec: str | None) -> LLM:
                 return NullLLM()          # not configured -> safe deterministic default
             base_url = os.environ.get("REPOMAP_LLM_BASE_URL", "https://api.portkey.ai/v1")
             return PortkeyLLM(model, api_key, base_url)
+        if provider == "openai":
+            # OPENAI_API_KEY first (the standard name every OpenAI tool/SDK uses, so this
+            # "just works" if it's already set), REPOMAP_LLM_API_KEY as this project's own
+            # override/fallback name.
+            api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("REPOMAP_LLM_API_KEY")
+            if not api_key:
+                return NullLLM()          # not configured -> safe deterministic default
+            base_url = os.environ.get("REPOMAP_LLM_BASE_URL", "https://api.openai.com/v1")
+            llm = OpenAICompatLLM(model or "gpt-4o-mini", base_url, api_key)
+            llm.name = f"openai:{model or 'gpt-4o-mini'}"
+            return llm
         return NullLLM()
     except Exception:
         return NullLLM()

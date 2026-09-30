@@ -485,6 +485,22 @@ absence/demotion heuristic in this project, stated plainly rather than
 implied: it moves a finding out of the top tier faster than a human would
 want in the rare case the guard is decorative.
 
+## Adversarial verification is a heuristic pass, not a proof either
+
+`agent/adversary.py`'s deterministic tier is the same window-based
+guard-verb search already used elsewhere (`siblings.py`), with the same
+trade-off: it cannot confirm a nearby guard actually applies to the specific
+value flowing to the challenged location, only that a guard-shaped call
+exists nearby. A hypothesis can be downgraded by a guard that protects an
+unrelated variable. The LLM tier's downgrade is gated on a grounded
+location, but "the location exists" is not "the claimed control is real" —
+a model could cite a real file:line that doesn't actually contain what it
+claims, and this project does not re-read the cited line's content against
+the model's specific claim, only confirm the location resolves. Both tiers
+are stated in the evidence trail either way, so a human reading an
+investigation record sees exactly what was checked and can verify it
+themselves — the goal is a better-triaged lead list, not an infallible one.
+
 ## What's not attempted at all
 
 - No multi-repository correlation (cross-repo API/identity/data-flow

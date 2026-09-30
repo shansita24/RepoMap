@@ -28,7 +28,7 @@ from collections import defaultdict
 
 from .catalog import Catalog
 from .model import Call, Endpoint, Finding
-from .rulekit import is_non_prod, make
+from .rulekit import GUARD_VERB, is_non_prod, make
 
 # Deliberately broad: this list is never matched against a fixed catalog of
 # known-good sanitizers (that's `catalog.py`'s job, used by the taint engine).
@@ -36,13 +36,8 @@ from .rulekit import is_non_prod, make
 # convention* at a sink category looks like "call a guard first" — so a false
 # match here just adds noise to what counts as "guarded" and costs recall,
 # it cannot manufacture an accusation against code that has no such call.
-_GUARD_VERB = re.compile(
-    r"(?i)\b(validat\w*|sanitiz\w*|escap\w*|authoriz\w*|permission\w*|approv\w*|"
-    r"allow(ed|list)?\w*|scop\w*|restrict\w*|verif(y|ied)\w*|guard\w*|check\w*|"
-    r"ensure\w*|confirm\w*|assert\w*|privateip|is_?internal\w*|ssrf\w*|"
-    r"blocklist\w*|denylist\w*|whitelist\w*|blacklist\w*|within\w*|contain\w*|"
-    r"normaliz\w*)\b"
-)
+# Shared with agent/adversary.py — see rulekit.GUARD_VERB's own docstring.
+_GUARD_VERB = GUARD_VERB
 
 _SEV_BY_CATEGORY = {
     "ssrf": "medium", "sql-execution": "medium", "command-execution": "medium",

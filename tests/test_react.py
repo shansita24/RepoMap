@@ -371,3 +371,110 @@ def test_missing_evidence_round_trips_into_the_record(tmp_path):
     assert h["status"] == "open"
     assert h["missing_evidence"] == [
         "does authorization actually check resource ownership?"]
+
+
+# -- adversarial verification (agent/adversary.py) ---------------------------
+
+def _verdict(v, reason="", check_file=None, check_line=None):
+    return json.dumps({"verdict": v, "reason": reason,
+                       "check_file": check_file, "check_line": check_line})
+
+
+def test_adversarial_llm_concern_grounded_on_disk_downgrades_a_confirmed_hypothesis(tmp_path):
+    fid, ffile, fline = _real_finding_id(tmp_path)
+    script = [
+        _hypothesize(statement="real vuln", target=f"{ffile}:{fline}",
+                    kind="sqli", finding_ids=[fid]),
+        _stop([]),
+        # consumed by the post-loop adversarial batch pass, not the main loop
+        _verdict("concern", "a validator runs upstream", ffile, fline),
+    ]
+    rec, fake = _run(tmp_path, script)
+    h = rec["hypotheses"][0]
+    assert h["status"] == "insufficient"
+    assert "adversarial concern" in h["rejected_reason"]
+    assert any("grounded on disk" in e for e in h["evidence"])
+    assert fake.calls == 3
+
+
+def test_adversarial_llm_concern_without_a_grounded_location_is_ignored(tmp_path):
+    fid, ffile, fline = _real_finding_id(tmp_path)
+    script = [
+        _hypothesize(statement="real vuln", target=f"{ffile}:{fline}",
+                    kind="sqli", finding_ids=[fid]),
+        _stop([]),
+        _verdict("concern", "sounds risky", None, None),   # no checkable location
+    ]
+    rec, _ = _run(tmp_path, script)
+    h = rec["hypotheses"][0]
+    assert h["status"] == "confirmed"                       # unchanged: not grounded
+    assert any("not grounded" in e and "ignored" in e for e in h["evidence"])
+
+
+def test_adversarial_llm_survives_verdict_is_recorded_but_does_not_change_status(tmp_path):
+    fid, ffile, fline = _real_finding_id(tmp_path)
+    script = [
+        _hypothesize(statement="real vuln", target=f"{ffile}:{fline}",
+                    kind="sqli", finding_ids=[fid]),
+        _stop([]),
+        _verdict("survives", "no compensating control found"),
+    ]
+    rec, _ = _run(tmp_path, script)
+    h = rec["hypotheses"][0]
+    assert h["status"] == "confirmed"
+    assert any("survives" in e for e in h["evidence"])
+
+
+def test_adversarial_llm_failure_degrades_gracefully_and_leaves_status_confirmed(tmp_path):
+    # the scripted LLM has nothing left for the adversarial pass — represents
+    # a real provider returning None on failure, never a crash
+    fid, ffile, fline = _real_finding_id(tmp_path)
+    script = [
+        _hypothesize(statement="real vuln", target=f"{ffile}:{fline}",
+                    kind="sqli", finding_ids=[fid]),
+        _stop([]),
+    ]
+    rec, _ = _run(tmp_path, script)
+    assert rec["hypotheses"][0]["status"] == "confirmed"
+
+
+def test_adversarial_deterministic_tier_downgrades_before_any_extra_llm_call(tmp_path):
+    # a guard-shaped term near the target short-circuits the LLM tier entirely
+    from repomap.query import Query
+    from repomap.core import analyze_repo as _ar
+    guarded = tmp_path / "guarded_fixture"
+    guarded.mkdir()
+    (guarded / "app.py").write_text(
+        'from flask import Flask, request\napp = Flask(__name__)\n\n'
+        'def validate_input(x):\n    return x\n\n'
+        '@app.route("/run")\n'
+        'def handler():\n'
+        '    name = request.args["name"]\n'
+        '    safe = validate_input(name)\n'
+        '    import subprocess\n'
+        "    subprocess.run('echo ' + safe, shell=True)\n"
+        '    return "ok"\n',
+        encoding="utf-8")
+    cache = tmp_path / "guarded_cache"
+    _ar(guarded, cache, security=True)
+    with Query(cache, guarded) as q:
+        findings = q.get_findings()
+    assert findings, "expected a command-injection finding in the guarded fixture"
+    f = findings[0]
+    fake = _ScriptedLLM([
+        _hypothesize(statement="cmd injection", target=f"{f['file']}:{f['line']}",
+                    kind="sqli", finding_ids=[f["id"]]),
+        _stop([]),
+    ])
+    ri = ReActInvestigation(guarded, cache, "test objective", llm="fake:whatever", budget=10)
+    import repomap.agent.react as react_mod
+    orig = react_mod.get_llm
+    react_mod.get_llm = lambda *a, **kw: fake
+    try:
+        rec = ri.run()
+    finally:
+        react_mod.get_llm = orig
+    h = rec["hypotheses"][0]
+    assert h["status"] == "insufficient"
+    assert "adversarial check" in h["rejected_reason"]
+    assert fake.calls == 2                     # no LLM call spent — deterministic caught it

@@ -294,3 +294,83 @@ class _BytesReader:
 
     def read(self):
         return self._data
+
+
+# -- OpenAI provider + fallback chain ---------------------------------------
+
+def test_get_llm_openai_without_env_is_null(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("REPOMAP_LLM_API_KEY", raising=False)
+    assert get_llm("openai:gpt-4o-mini").name == "null"
+
+
+def test_get_llm_openai_uses_the_standard_env_var(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-real")
+    monkeypatch.delenv("REPOMAP_LLM_BASE_URL", raising=False)
+    llm = get_llm("openai:gpt-4o-mini")
+    assert isinstance(llm.inner, OpenAICompatLLM)
+    assert llm.inner.base_url == "https://api.openai.com/v1"
+    assert llm.inner.api_key == "sk-real"
+    assert llm.name == "openai:gpt-4o-mini"
+
+
+def test_get_llm_openai_falls_back_to_the_repomap_env_var(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("REPOMAP_LLM_API_KEY", "sk-repomap")
+    llm = get_llm("openai:gpt-4o-mini")
+    assert llm.inner.api_key == "sk-repomap"
+
+
+def test_chain_uses_the_first_provider_that_actually_succeeds(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-real")
+
+    def fake(req, timeout=None):
+        if "11434" in req.full_url:                 # Ollama — force failure
+            raise urllib.error.URLError("connection refused")
+        return _FakeResponse({"choices": [{"message": {"content": "from openai"}}]})
+    monkeypatch.setattr("repomap.agent.llm.urllib.request.urlopen", fake)
+
+    llm = get_llm("ollama:llama3.1,openai:gpt-4o-mini")
+    assert llm.converse("s", "u") == "from openai"
+    assert llm.inner.last_used == "openai:gpt-4o-mini"
+
+
+def test_chain_does_not_fall_back_when_the_first_provider_succeeds(monkeypatch):
+    calls = []
+
+    def fake(req, timeout=None):
+        calls.append(req.full_url)
+        return _FakeResponse({"message": {"content": "from ollama"}})
+    monkeypatch.setattr("repomap.agent.llm.urllib.request.urlopen", fake)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-real")
+
+    llm = get_llm("ollama:llama3.1,openai:gpt-4o-mini")
+    assert llm.converse("s", "u") == "from ollama"
+    assert len(calls) == 1                            # openai never called
+    assert llm.inner.last_used == "ollama:llama3.1"
+
+
+def test_chain_drops_unconfigured_segments_and_a_single_survivor_is_unwrapped(monkeypatch):
+    monkeypatch.delenv("REPOMAP_LLM_BASE_URL", raising=False)   # "api:" segment can't build
+    llm = get_llm("api:x,ollama:llama3.1")
+    assert isinstance(llm.inner, OllamaLLM)            # not wrapped in FallbackLLM at all
+
+
+def test_chain_of_all_unconfigured_segments_is_null(monkeypatch):
+    monkeypatch.delenv("REPOMAP_LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("REPOMAP_LLM_API_KEY", raising=False)
+    assert get_llm("api:x,openai:y").name == "null"
+
+
+def test_fallback_llm_rank_and_summarise_also_use_the_success_signal(monkeypatch):
+    def fake(req, timeout=None):
+        if "11434" in req.full_url:
+            raise urllib.error.URLError("down")
+        return _FakeResponse({"choices": [{"message": {"content": "[1,0]"}}]})
+    monkeypatch.setattr("repomap.agent.llm.urllib.request.urlopen", fake)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-real")
+
+    llm = get_llm("ollama:llama3.1,openai:gpt-4o-mini")
+    assert llm.rank("obj", [{"a": 1}, {"a": 2}], 2) == [1, 0]
+    assert llm.inner.last_used == "openai:gpt-4o-mini"
