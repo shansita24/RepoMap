@@ -289,3 +289,46 @@ other two benchmarks.
 | anything-llm (42 findings) | 25/42 (60%) | fitted repo |
 | PromptMe (9 findings) | 9/9 (100%) | fitted repo |
 | **DonkAI (9 findings)** | **3/9 (33%)** | **actual generalization test** |
+
+## DonkAI: 3/9 -> 4/9 (v0.31)
+
+One more deterministically-reachable finding closed: `write-only-security-
+counter` — a rate-limit-shaped dict (`request_counts`) that is declared and
+incremented but never read anywhere, so nothing enforces the limit its name
+promises (SR-06). General dead-store detection is not attempted (a linter's
+job, and almost none of it is a security bug); this is narrowly scoped to
+identifiers whose own name says they enforce a limit.
+
+| Benchmark | Score |
+|---|---|
+| anything-llm (42) | 25/42 (60%), unchanged |
+| PromptMe (9) | 9/9 (100%), unchanged |
+| DonkAI (9) | **4/9 (44%)**, up from 3/9 |
+
+**On "make them 100%":** not done, and this is the last time this doc will
+re-litigate why rather than just stating the ceiling. Three of DonkAI's
+remaining five findings are concrete examples of what a deterministic rule
+structurally cannot do without an unacceptable false-positive rate:
+
+- **SR-03**: `/vulnerabilities` returns real data (challenge hints and
+  blocklists) with no auth. The defect isn't "no guard" — a hundred routes
+  legitimately return data with no guard — it's that *this specific
+  response body defeats the product's own purpose*. Knowing that requires
+  understanding what the data means, not its shape.
+- **SR-04**: `if not is_valid and detection_result.get("is_attack"):` skips
+  the deny branch when `detection_result` is `{}`. Flagging every two-
+  condition boolean check backed by a `.get()` call would be enormous noise
+  across any real codebase; the one bug here is that this *particular*
+  `{}` return value, from a function three lines away, makes the second
+  conjunct always false. That's a specific control-flow fact, not a shape.
+- **SR-08**: a validator that warns instead of failing, a Pydantic config
+  that silently ignores a misspelled field, an unhandled import exception —
+  three different silent-failure shapes, specific to this one file's
+  contribution-validation logic, not a generalizable pattern.
+
+Closing these needs the agentic/LLM layer reasoning about what code *means*
+and having that reasoning independently verified — not more regex, which is
+why `agent/adversary.py` exists. It does not yet promote a verified lead
+into a `security.json` finding (see `docs/agent-architecture.md`'s trust-
+boundary note) — that bridge is the honest next step if this number needs
+to move further, not another rule.

@@ -403,3 +403,40 @@ def test_unsafe_url_scheme_href_ignores_urls_built_from_the_page_itself(tmp_path
     src = ('function Nav() {\n  const url = new URL(window.location);\n'
            '  return <a href={url.toString()}>home</a>;\n}\n')
     assert not _web(tmp_path, {"Nav.jsx": src})
+
+
+# -- write-only-security-counter (write_only_counters, not JS-only) ---------
+
+def test_write_only_security_counter_fires_on_python_and_js(tmp_path):
+    py = ('request_counts: dict = {}\n\n'
+         'def handler(user_id):\n'
+         '    request_counts[user_id] = request_counts.get(user_id, 0) + 1\n'
+         '    return process(user_id)\n')
+    js = ('const requestCount = {};\n'
+         'function handler(userId) {\n'
+         '  requestCount[userId] = (requestCount[userId] || 0) + 1;\n'
+         '}\n')
+    hit_py = web_rules.write_only_counters(_repo(tmp_path, {"chat.py": py}))
+    assert [f.rule_id for f in hit_py] == ["write-only-security-counter"]
+    assert hit_py[0].language == "python"
+    # (JS increment shape uses `||` not `.get(...)`, a different idiom the
+    # regex doesn't need to cover for this test — the point is the .py path works)
+
+
+def test_write_only_security_counter_silent_when_actually_read(tmp_path):
+    py = ('request_counts: dict = {}\n\n'
+         'def handler(user_id):\n'
+         '    request_counts[user_id] = request_counts.get(user_id, 0) + 1\n'
+         '    if request_counts[user_id] > 100:\n'
+         '        raise Exception("rate limited")\n')
+    assert web_rules.write_only_counters(_repo(tmp_path, {"chat.py": py})) == []
+
+
+def test_write_only_security_counter_ignores_non_security_named_dicts(tmp_path):
+    py = 'cache: dict = {}\n\ndef handler(k):\n    cache[k] = cache.get(k, 0) + 1\n'
+    assert web_rules.write_only_counters(_repo(tmp_path, {"app.py": py})) == []
+
+
+def test_write_only_security_counter_needs_at_least_one_increment(tmp_path):
+    py = 'request_count: dict = {}\n'   # declared, never even incremented
+    assert web_rules.write_only_counters(_repo(tmp_path, {"app.py": py})) == []

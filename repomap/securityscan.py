@@ -278,7 +278,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                         + web_rules.service_level(repo, tracked, endpoints, auth_point_dicts)
                         + siblings.route_guard_outliers(endpoints, auth_point_dicts)
                         + siblings.sink_guard_outliers(files, cat)
-                        + correlate.leaked_secret_kept_on_fallback(repo, tracked))
+                        + correlate.leaked_secret_kept_on_fallback(repo, tracked)
+                        + web_rules.write_only_counters(repo, tracked))
     native = _demote_subprocess_without_shell(_demote_flows_with_a_nearby_containment_guard(
         _suppress_safe_path_accessors(
             evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)

@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.30.0"
+__version__ = "0.31.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -15,7 +15,7 @@ TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) in
                     #     no longer collide and silently corrupt/drop each other's findings
                     # v3: per-root visit budget + `truncated` in taint stats; the old global
                     #     8000-visit cap silently starved later files once calls resolved better
-RULES_VERSION = 21  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 22  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -84,6 +84,8 @@ RULES_VERSION = 21  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #      Python handler function NAME (e.g. "login") as if it were a
                     #      middleware array, silently suppressing absence findings across
                     #      every FastAPI/Flask/Django service scanned
+                    # v22: write-only-security-counter (web_rules.py) -- a rate-limit-
+                    #      shaped dict written but never read anywhere in the file
                     # v17: correlate.py's leaked-secret-preferred-over-fresh — a
                     #      secret-shaped env var this repo's own template leaks,
                     #      read elsewhere as `VAR || generate()`; a Portkey LLM

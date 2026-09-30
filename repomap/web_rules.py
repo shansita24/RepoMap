@@ -535,6 +535,86 @@ def _unsafe_url_scheme_href(rel: str, text: str) -> list[Finding]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# A security-named counter that is written but never read (a no-op limiter)
+# ---------------------------------------------------------------------------
+
+# General dead-store detection (a variable assigned but never used) is a
+# linter's job, not this one, and is not attempted generally — the search
+# space of "every unused variable in every file" is enormous and almost none
+# of it is a security bug. This is narrower and specific: the identifier's
+# own NAME says it enforces a limit (rate_limit/request_count/throttle/
+# attempt_count/...), it is only ever WRITTEN to (declared + incremented),
+# and it is never read in a comparison, a raise, or any other context — i.e.
+# nothing anywhere ever actually enforces the limit the name promises.
+_COUNTER_DECL = re.compile(
+    r"(?im)^[ \t]*(?:const\s+|let\s+|self\.)?"
+    r"(\w*(?:rate[_-]?limit|request[_-]?count|throttle|attempt[_-]?count)\w*)"
+    r"\s*(?::\s*[\w\[\], .]+)?\s*=\s*(?:\{\}|dict\(\))\s*$")
+_COUNTER_WRITE = re.compile(
+    r"\[[^\]]*\]\s*=\s*\w[\w.]*\.get\([^)]*\)\s*\+\s*1|\[[^\]]*\]\s*\+=\s*1|\+=\s*1\s*$")
+
+
+def _write_only_security_counter(rel: str, text: str) -> list[Finding]:
+    out = []
+    for m in _COUNTER_DECL.finditer(text):
+        name = m.group(1)
+        occurrences = [om for om in re.finditer(rf"\b{re.escape(name)}\b", text)]
+        if len(occurrences) < 2:
+            continue
+        other_use = False
+        for om in occurrences:
+            if om.start() == m.start(1):
+                continue          # the declaration itself
+            line_start = text.rfind("\n", 0, om.start()) + 1
+            line_end = text.find("\n", om.end())
+            line = text[line_start: line_end if line_end != -1 else len(text)]
+            if not _COUNTER_WRITE.search(line):
+                other_use = True
+                break
+        if other_use:
+            continue
+        ln = rk.line_of(text, m.start())
+        out.append(rk.make(
+            "write-only-security-counter",
+            "A rate-limit-shaped counter is written but never read",
+            "medium", 0.5, rel, ln,
+            f"`{name}` is declared and incremented, but this file never reads it in a "
+            f"comparison, a raise, or any other check — nothing anywhere enforces the "
+            f"limit the name promises.",
+            cwe="CWE-770", owasp="A04:2021-Insecure Design",
+            reasoning="File-scoped: every occurrence of this identifier in the file is "
+                      "either its declaration or an increment-shaped write. A real read "
+                      "elsewhere (a different file, a decorator) would not be seen here, "
+                      "so this is a lead, not a proof it's unused repo-wide.",
+            remediation="Either implement the check the name promises (compare against a "
+                        "limit and reject/429 over it, with eviction), or delete the dead "
+                        "counter — a no-op labelled as a safeguard is worse than no code "
+                        "at all.",
+            impact="Unbounded growth keyed by caller-supplied input, and a false sense "
+                   "that a limit exists where none is enforced.",
+            nist="SC-5", mitre="T1499",
+            evidence=[f"{rel}:{ln} — {rk.snippet(text, m.start())}"],
+            category="rate-limiting", language="python" if rel.endswith(".py") else "javascript"))
+    return out
+
+
+def write_only_counters(repo: Path, tracked: list[str] | None = None) -> list[Finding]:
+    """Not JS-only like `scan()` — this shape (a security-named dict/counter
+    declared and incremented, never read) is equally a Python idiom, and the
+    finding that motivated this rule was Python. Own small scan loop, own
+    extension list."""
+    out: list[Finding] = []
+    for rel in (tracked or rk.tracked_files(repo))[:60000]:
+        if not rel.lower().endswith((".py", ".js", ".jsx", ".ts", ".tsx")) or rk.is_non_prod(rel):
+            continue
+        text = rk.read_text(repo, rel)
+        if not text:
+            continue
+        out.extend(_write_only_security_counter(rel, text))
+    return out
+
+
 _FILE_RULES = [_bind_all, _cors, _text_parser, _port_forward, _key_write_no_mode,
                _opt_in_security_check, _unsafe_url_scheme_href,
                _multer_name, _vite_define, _prisma_predicate, _prisma_unscoped_mutation,
