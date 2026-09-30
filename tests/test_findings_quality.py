@@ -256,3 +256,61 @@ def test_basename_sanitizer_clears_a_real_upload_path_traversal_flow(tmp_path):
            if f["rule_id"] == "path-traversal" and f["file"] == "app/upload.js"
            and f["status"] == "reported" and f["severity"] in ("medium", "high", "critical")]
     assert hits == []
+
+
+# -- subprocess without shell=True demotion ----------------------------------
+
+def test_subprocess_run_without_shell_true_is_demoted(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app" / "svc.py").write_text(
+        'import subprocess\nfrom flask import Flask, request\napp = Flask(__name__)\n\n'
+        '@app.route("/query", methods=["POST"])\n'
+        'def query():\n'
+        '    prompt = request.json.get("message", "")\n'
+        '    result = subprocess.run(\n'
+        '        ["ollama", "run", "model"],\n'
+        '        input=prompt.encode(),\n'
+        '        stdout=subprocess.PIPE,\n'
+        '    )\n'
+        '    return str(result)\n', encoding="utf-8")
+    m = analyze_repo(repo, tmp_path / "cache", security=True, use_cache=False)
+    hits = [f for f in m["security"]["findings"]
+           if f["rule_id"] == "command-injection" and f["file"] == "app/svc.py"
+           and f["status"] == "reported"]
+    assert hits and all(f["severity"] == "low" and f["confidence"] <= 0.3 for f in hits)
+    assert "no shell" in hits[0]["reasoning"]
+
+
+def test_subprocess_run_with_shell_true_is_not_demoted(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app" / "svc.py").write_text(
+        'import subprocess\nfrom flask import Flask, request\napp = Flask(__name__)\n\n'
+        '@app.route("/query", methods=["POST"])\n'
+        'def query():\n'
+        '    name = request.args.get("name", "")\n'
+        '    subprocess.run("echo " + name, shell=True)\n'
+        '    return "ok"\n', encoding="utf-8")
+    m = analyze_repo(repo, tmp_path / "cache", security=True, use_cache=False)
+    hits = [f for f in m["security"]["findings"]
+           if f["rule_id"] == "command-injection" and f["file"] == "app/svc.py"
+           and f["status"] == "reported"]
+    assert hits and any(f["severity"] in ("high", "critical") for f in hits)
+
+
+def test_os_system_is_never_demoted_it_always_uses_a_shell(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app" / "svc.py").write_text(
+        'import os\nfrom flask import Flask, request\napp = Flask(__name__)\n\n'
+        '@app.route("/query", methods=["POST"])\n'
+        'def query():\n'
+        '    name = request.args.get("name", "")\n'
+        '    os.system("echo " + name)\n'
+        '    return "ok"\n', encoding="utf-8")
+    m = analyze_repo(repo, tmp_path / "cache", security=True, use_cache=False)
+    hits = [f for f in m["security"]["findings"]
+           if f["rule_id"] == "command-injection" and f["file"] == "app/svc.py"
+           and f["status"] == "reported"]
+    assert hits and any(f["severity"] in ("high", "critical") for f in hits)

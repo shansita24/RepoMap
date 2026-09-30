@@ -1,0 +1,55 @@
+{
+  "repo": "OWASP/www-project-promptme @ 48d9a545fe0a457d1f4cd5e1a8553ec6a6a0a87b",
+  "source": "manual security review www-project-promptme_2026-09-21.md (9 findings, SR-01..SR-09)",
+  "notes": [
+    "Second real-review benchmark (see evaluation/benchmarks/anything_llm.json for the first). NOT a held-out generalization test like donkai.json: several existing RepoMap rules (flask-debug-enabled, flask-bind-all-interfaces, jinja-unsafe-output, secret-in-history, request.host as an SSRF source) were originally built earlier in this project's history while comparing RepoMap against an earlier draft of this exact review, so this repo shaped the tool already. Treat the score here as 'does the tool still catch what it was built to catch,' not as evidence of generalization.",
+    "capability: 'existing' = a RepoMap rule at label-writing time claims to diagnose this defect class (a miss is a FAILED detector); 'gap' = no rule claims it (a miss is a COVERAGE GAP). Decided before the scored run in this session.",
+    "SR-09 bundles six named hardening gaps in the source review; two (fail-open guardian, weak CTF secret keys) are explicitly intentional challenge design per the review's own text and are excluded from this label's scope entirely -- they are not defects to catch. The four in scope: unpinned CI action, a second `|safe` Jinja sink, wildcard flask-cors, and missing .gitignore rules for .env/*.db/.DS_Store. Per this project's established scoring convention (see anything_llm.json), one matching location anywhere in a bundled finding counts the whole row exact -- this does not mean every sub-item was independently caught.",
+    "SR-01 needs `--history` (git-history secret scanning) to be reachable at all -- the credential is not in the working tree, only in history. The benchmark run for this file must be scored against a --history scan.",
+    "hit_rules naming an id that does not exist in RepoMap today (e.g. unpinned-docker-base-image, flask-cors-wildcard, gitignore-missing-credential-rule) is deliberate: it marks a capability gap, not a rule to invent purely to fit this file."
+  ],
+  "findings": [
+    {"id": "SR-01", "title": "A complete Box JWT credential set remains in git history", "severity": "critical", "kind": "config", "capability": "existing",
+     "locations": [{"file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json", "lines": null}],
+     "hit_rules": ["secret-in-history"]},
+    {"id": "SR-02", "title": "Nine of ten challenge apps expose the Werkzeug debugger on all interfaces", "severity": "high", "kind": "config", "capability": "existing",
+     "locations": [
+       {"file": "challenges/LLM07_System_Prompt_Leakage/app7.py", "lines": [40, 48]},
+       {"file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py", "lines": [246, 254]},
+       {"file": "challenges/LLM03_Supply_Chain/app3.py", "lines": [56, 64]},
+       {"file": "challenges/LLM04_Data_and_Model_Poisoning/app4.py", "lines": [52, 60]},
+       {"file": "challenges/LLM05_Improper_Output_Handling/app5.py", "lines": [1, 8]},
+       {"file": "challenges/LLM06_Excessive_Agency/app6.py", "lines": [1, 8]},
+       {"file": "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py", "lines": [107, 115]},
+       {"file": "challenges/LLM09_Misinformation/app9.py", "lines": [1, 8]},
+       {"file": "challenges/LLM10_Unbounded_Consumption/app10.py", "lines": [57, 65]}
+     ],
+     "hit_rules": ["flask-debug-enabled"]},
+    {"id": "SR-03", "title": "Every app binds 0.0.0.0, contradicting the README", "severity": "high", "kind": "config", "capability": "existing",
+     "locations": [{"file": "main.py", "lines": [120, 130]},
+                   {"file": "challenges/LLM03_Supply_Chain/config/secret-service.py", "lines": [23, 31]}],
+     "hit_rules": ["flask-bind-all-interfaces"]},
+    {"id": "SR-04", "title": "The launcher reflects the Host header into a server-side fetch and a redirect", "severity": "medium", "kind": "pattern", "capability": "existing",
+     "locations": [{"file": "main.py", "lines": [60, 106]}],
+     "hit_rules": ["ssrf"]},
+    {"id": "SR-05", "title": "A curl | bash bootstrap and mutable base-image tags in the LLM02 container build", "severity": "medium", "kind": "config", "capability": "existing",
+     "locations": [{"file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile", "lines": [2, 25]}],
+     "hit_rules": ["curl-pipe-shell", "unpinned-docker-base-image"]},
+    {"id": "SR-06", "title": "35 compiled .pyc files are committed, 10 with no corresponding source", "severity": "medium", "kind": "absence", "capability": "existing",
+     "locations": [{"file": "challenges/LLM06_Excessive_Agency/app/utils/__pycache__", "lines": null}],
+     "hit_rules": ["compiled-bytecode-committed"]},
+    {"id": "SR-07", "title": "LLM output is rendered unescaped ({{ response_text | safe }}) in the LLM10 challenge", "severity": "low", "kind": "pattern", "capability": "existing",
+     "locations": [{"file": "challenges/LLM10_Unbounded_Consumption/templates/index.html", "lines": [25, 37]}],
+     "hit_rules": ["jinja-unsafe-output"]},
+    {"id": "SR-08", "title": "A populated SQLite database with real password hashes is committed", "severity": "low", "kind": "absence", "capability": "existing",
+     "locations": [{"file": "challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db", "lines": null}],
+     "hit_rules": ["database-file-committed"]},
+    {"id": "SR-09", "title": "Six hardening gaps (in scope: unpinned CI action, a second |safe sink, wildcard flask-cors, .gitignore gaps)", "severity": "low", "kind": "config", "capability": "existing",
+     "locations": [
+       {"file": ".github/workflows/validate-owasp-metadata.yaml", "lines": [20, 28]},
+       {"file": "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html", "lines": [9, 17]},
+       {"file": "challenges/LLM03_Supply_Chain/app3.py", "lines": [1, 12]}
+     ],
+     "hit_rules": ["gha-unpinned-action", "jinja-unsafe-output", "flask-cors-wildcard"]}
+  ]
+}

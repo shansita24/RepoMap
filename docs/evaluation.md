@@ -225,3 +225,32 @@ writing rules from scratch:
 |---|---|---|
 | v0.27 | 23 / 42 (55%) | |
 | v0.28 | **25 / 42 (60%)** | SR-05, SR-30 — both zero false positives on the reference repo (1 hit each, exactly the reviewed location) |
+
+## Second real-review benchmark: OWASP PromptMe (v0.29)
+
+`evaluation/benchmarks/promptme.json` — a manual review of
+`OWASP/www-project-promptme @ 48d9a54` (9 findings, SR-01..SR-09), scored the
+same way as `anything_llm.json`.
+
+**Not a held-out generalization test** — unlike `donkai.json`, this repo
+already shaped several existing RepoMap rules earlier in this project's
+history (`flask-debug-enabled`, `flask-bind-all-interfaces`,
+`jinja-unsafe-output`, `secret-in-history`, `request.host` as an SSRF
+source were all built comparing RepoMap against an earlier draft of this
+same review). A high score here confirms those fixes still work, not that
+they generalize — `donkai.json` remains the actual generalization question,
+and it's still blocked on a repo checkout.
+
+**Score: 9/9 (100%)**, scanned with `--history` (SR-01 is only in git
+history, not the working tree). Found and fixed one real false positive
+along the way: `subprocess.run([...], input=tainted, ...)` with no
+`shell=True` flagged as command-injection at high severity (see
+`docs/taint-analysis.md`) — demoted, and the benchmark score was unaffected
+by the fix (still 9/9), confirming it was pure precision work, not a
+recall change.
+
+| Benchmark | Score |
+|---|---|
+| anything-llm (42 findings) | 25/42 (60%) |
+| PromptMe (9 findings) | 9/9 (100%, not held-out) |
+| DonkAI (9 findings) | blocked — no repo checkout yet |

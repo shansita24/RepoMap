@@ -266,9 +266,10 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                         + siblings.route_guard_outliers(endpoints, auth_point_dicts)
                         + siblings.sink_guard_outliers(files, cat)
                         + correlate.leaked_secret_kept_on_fallback(repo, tracked))
-    native = _demote_flows_with_a_nearby_containment_guard(_suppress_safe_path_accessors(
-        evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
-        + scan_templates(files, calls, cat, repo) + hygiene_findings, repo), repo)
+    native = _demote_subprocess_without_shell(_demote_flows_with_a_nearby_containment_guard(
+        _suppress_safe_path_accessors(
+            evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)
+            + scan_templates(files, calls, cat, repo) + hygiene_findings, repo), repo), repo)
 
     # -- external scanners (opt-in) ---------------------------------
     ext_findings: list = []
@@ -498,6 +499,51 @@ def _suppress_safe_path_accessors(findings: list, repo: Path) -> list:
 _CONTAINMENT_GUARD = re.compile(
     r"(?i)\bis[_-]?within\b|\bpath[_-]?contains?\b|\bwithin[_-]?directory\b|"
     r"\bis[_-]?safe[_-]?path\b|\bis[_-]?inside\b")
+
+
+#: `subprocess.run/call/Popen/check_output/check_call` **without** `shell=True`
+#: never invokes a shell — Python passes the argument list to `execve` directly, so
+#: no shell metacharacter (`;`, `|`, `` ` ``, `$(...)`) is ever interpreted. That is
+#: precisely why the list form is the documented-safe alternative to `os.system`, and
+#: is the same distinction Bandit itself draws (B602 `shell=True` vs. the much
+#: lower-severity B603 without it). Confirmed live: a real false positive where a
+#: value reached `subprocess.run([...], input=tainted.encode(), ...)` — the tainted
+#: data flows to the process's STDIN, not argv or a shell, and was flagged as
+#: "command-execution" regardless. `os.system`/`os.popen`/`commands.getoutput` are
+#: excluded from this demotion — those always invoke a shell, no `shell=True` to check.
+_SUBPROCESS_CALL = re.compile(r"subprocess\.(run|call|Popen|check_output|check_call)\s*\(")
+_SHELL_TRUE = re.compile(r"shell\s*=\s*True\b")
+
+
+def _demote_subprocess_without_shell(findings: list, repo: Path) -> list:
+    src_cache: dict[str, list[str] | None] = {}
+    for f in findings:
+        if f.rule_id != "command-injection" or f.status != "reported" or f.language != "python":
+            continue
+        if f.file not in src_cache:
+            try:
+                src_cache[f.file] = (repo / f.file).read_text("utf-8", "replace").splitlines()
+            except OSError:
+                src_cache[f.file] = None
+        lines = src_cache[f.file]
+        if not lines or not (1 <= f.line <= len(lines)):
+            continue
+        window = "\n".join(lines[f.line - 1: min(len(lines), f.line + 7)])
+        if not _SUBPROCESS_CALL.match(window.lstrip()) and not _SUBPROCESS_CALL.search(
+                lines[f.line - 1]):
+            continue          # os.system/os.popen/commands.getoutput — always a shell
+        if _SHELL_TRUE.search(window):
+            continue          # shell=True IS present — genuinely shell-reachable, leave it
+        if f.severity in ("critical", "high"):
+            f.severity = "low"
+        f.confidence = round(min(f.confidence, 0.3), 3)
+        f.reasoning = (f.reasoning + " " if f.reasoning else "") + (
+            "Demoted: subprocess.*() with no shell=True in this call never invokes a shell — "
+            "Python passes the argument list straight to execve, so no shell metacharacter "
+            "is interpreted. The tainted value may still reach one argv element (a narrower "
+            "risk than shell injection, or none at all if it only reaches input=/stdin=) — "
+            "confirm by hand.")
+    return findings
 
 
 def _demote_flows_with_a_nearby_containment_guard(findings: list, repo: Path) -> list:

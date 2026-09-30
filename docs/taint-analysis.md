@@ -111,6 +111,21 @@ Measured on the reference repo: 3 fabricated "high" hardcoded-secret findings
 further demoted to low). The manual-review benchmark score is unchanged
 (23/42) — these are precision fixes, not new true positives.
 
+## `subprocess.*` without `shell=True` demoted (v0.29)
+
+`subprocess.run/call/Popen/check_output/check_call` **without** `shell=True`
+never invokes a shell — Python hands the argument list straight to `execve`,
+so no shell metacharacter is ever interpreted. That is precisely why the
+list form is the documented-safe alternative to `os.system`, and is the
+same distinction Bandit draws (B602 `shell=True` vs. the much lower B603
+without it). Found as a real false positive: a value reaching
+`subprocess.run([...], input=tainted.encode(), ...)` flows to the process's
+STDIN, not argv or a shell, and was flagged `command-injection` at high
+severity regardless. Demoted (not suppressed — an argv-injection risk can
+still exist) to low/0.3 when no `shell=True` appears in the call.
+`os.system`/`os.popen`/`commands.getoutput` are excluded — those always use
+a shell.
+
 ## Known limitations
 
 - Intra-procedural precision only; inter-procedural is shallow and positional
