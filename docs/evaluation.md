@@ -200,3 +200,28 @@ correctly so, since none of these were recall gaps.
 |---|---|---|
 | Fabricated "high" hardcoded-secret findings | 3 | 0 |
 | path-traversal/file-write at medium+ | 10 | 7 (+1 demoted to low) |
+
+### Two more rules from the same source-of-truth review (v0.28)
+
+Continued reading the same manual review specifically for what its `logic`/
+`pattern`-kind findings had in common with rules already built, rather than
+writing rules from scratch:
+
+- `opt-in-security-check-fails-open`: the review names this pattern
+  explicitly — "a control whose unset state is permissive rather than
+  restrictive" — and it recurs across the report (SR-02's AUTH_TOKEN, SR-21's
+  approval transport, SR-30's embed allow-list). The syntactic tell is
+  narrow and deliberate: `"FLAG" in process.env` as a POSITIVE condition
+  gating a deny action. The negated form is NOT matched (see
+  `docs/limitations.md`) — checked against the real repo, it has both
+  polarities (`workspaceDeletionProtection.js`'s negated form IS the same
+  bug; `simpleSSOEnabled.js`'s negated form is correct, safe code), and
+  guessing would flag as much safe code as unsafe.
+- `unsafe-url-scheme-href`: `new URL(...)` accepts any scheme
+  (`javascript:`/`data:`), rendered into a React `href` with no `.protocol`
+  check anywhere in the file.
+
+| | exact | notes |
+|---|---|---|
+| v0.27 | 23 / 42 (55%) | |
+| v0.28 | **25 / 42 (60%)** | SR-05, SR-30 — both zero false positives on the reference repo (1 hit each, exactly the reviewed location) |

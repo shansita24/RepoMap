@@ -179,6 +179,8 @@ it cannot see (a gateway/WAF/CNI policy outside the repo is invisible).
 | `prisma-undefined-predicate` | med | `where: { col: user?.id }` — Prisma drops an `undefined` filter, so the predicate vanishes |
 | `prisma-unscoped-mutation` | med / low | `updateMany` (med) / `deleteMany` (low) whose `where` is a parameter defaulting to `{}` |
 | `html-parse-mode-unescaped` | med / low | `parse_mode: "HTML"` message interpolating a serialised payload (med) or bare identifier (low) with no escaper nearby |
+| `opt-in-security-check-fails-open` | high | `"FLAG" in process.env` as a positive condition gating a deny/abort — unset means no enforcement |
+| `unsafe-url-scheme-href` | high | `.jsx`/`.tsx`: `new URL(...)` rendered into `href={...}` with no `.protocol` check anywhere in the file |
 | `service-without-authentication` | med | a service with >=5 routes and none behind a detected guard |
 | `missing-rate-limiting` | med | login/recovery-shaped routes and no limiter *library or call* in the service |
 | `missing-security-headers` | med | Express service with no helmet/CSP/HSTS/X-Content-Type-Options |

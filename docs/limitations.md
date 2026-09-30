@@ -501,6 +501,18 @@ are stated in the evidence trail either way, so a human reading an
 investigation record sees exactly what was checked and can verify it
 themselves — the goal is a better-triaged lead list, not an infallible one.
 
+## `opt-in-security-check-fails-open` only matches the positive form
+
+`if (!("FLAG" in process.env)) return ...` (negated) is not matched — checked
+against a real repo, this shape has BOTH polarities: sometimes it is the same
+bug (an early return skips a protective middleware when the flag is unset),
+sometimes it is correct, safe code (deny by default, opt into a feature only
+when the flag is set). Telling those apart needs understanding what the
+branch's return value *means*, not just the shape of the condition, so this
+rule deliberately only matches the unambiguous positive form (`"FLAG" in
+process.env` directly gating a deny action) and accepts the recall loss on
+the negated form rather than risk flagging safe code as vulnerable.
+
 ## What's not attempted at all
 
 - No multi-repository correlation (cross-repo API/identity/data-flow

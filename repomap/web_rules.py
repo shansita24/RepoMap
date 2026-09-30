@@ -412,7 +412,131 @@ def _html_parse_mode(rel: str, text: str) -> list[Finding]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# An opt-in security check whose *absence* is permissive
+# ---------------------------------------------------------------------------
+
+# "a control whose 'unset' state is permissive rather than restrictive" is a
+# named, recurring pattern in manual security reviews of this shape (an
+# unset AUTH_TOKEN means no auth; an unset embed allow-list means allow-any-
+# origin) — this catches the specific syntactic tell: `"FLAG" in process.env`
+# as a POSITIVE (non-negated) guard on a deny/abort action. If the flag is
+# unset, the whole condition is false, the deny never runs — the hardening
+# is opt-in. The negated form (`if (!("FLAG" in process.env)) return ...`)
+# is deliberately NOT matched: its polarity depends on what the branch does
+# (an early `return next()` past a protective middleware IS this same bug;
+# an early deny when a feature is disabled is correct, safe code — telling
+# those apart needs understanding the return value's meaning, not just its
+# shape, so guessing would flag as much safe code as unsafe).
+_OPT_IN_ENV_CHECK = re.compile(r'"([A-Z][A-Z0-9_]*)"\s+in\s+process\.env')
+_SECURITY_SHAPED_VAR = re.compile(
+    r"(?i)ALLOWLIST|ALLOW_LIST|PROTECTION|REQUIRE|\bSSO\b|APPROV|VERIF|VALIDAT|"
+    r"SECURITY|PERMISSION|RESTRICT|\bAUTH\b|\bACL\b")
+_DENY_ACTION = re.compile(
+    r"(?i)\.status\(\s*40[13]\b|throw\s+new\s+\w*Error|\.sendStatus\(\s*40[13]\b|"
+    r"\bunauthorized\b|\bforbidden\b|access\s*denied")
+
+
+def _opt_in_security_check(rel: str, text: str) -> list[Finding]:
+    out = []
+    for m in _OPT_IN_ENV_CHECK.finditer(text):
+        var = m.group(1)
+        if not _SECURITY_SHAPED_VAR.search(var):
+            continue
+        # skip a negated form: `!(...)` or `!("X" in process.env)` immediately before
+        before = text[max(0, m.start() - 3): m.start()]
+        if "!" in before:
+            continue
+        brace = text.find("{", m.end())
+        if brace == -1 or brace - m.end() > 200:
+            continue
+        close = rk.matching_close(text, brace, "{", "}")
+        if close == -1:
+            continue
+        body = text[brace: close]
+        if not _DENY_ACTION.search(body):
+            continue
+        ln = rk.line_of(text, m.start())
+        out.append(rk.make(
+            "opt-in-security-check-fails-open",
+            "A security control only applies when an optional env var is set",
+            "high", 0.5, rel, ln,
+            f"The check that denies the request only runs when `{var}` is set in the "
+            f"environment — an operator who never sets it gets no enforcement at all, "
+            f"silently. The variable's own name says it is meant to harden something.",
+            cwe="CWE-1188", owasp="A05:2021-Security Misconfiguration",
+            reasoning="`\"X\" in process.env` as a positive condition guarding a deny/abort "
+                      "action means the deny is opt-in: unset the variable (the default on "
+                      "any fresh install) and the branch that denies never executes. Matched "
+                      "on the variable's own name containing a hardening-shaped word "
+                      "(allowlist/require/sso/approv/verify/auth/…) to avoid flagging an "
+                      "ordinary feature flag.",
+            remediation="Invert the default: treat an unset variable as the SAFE state "
+                        "(deny/require), and make explicitly opting OUT the thing that "
+                        "needs an environment variable, not opting in.",
+            impact="The hardening this code was written to provide is off by default on "
+                   "every fresh install until an operator discovers and sets this variable.",
+            nist="CM-6", mitre="T1562.001",
+            evidence=[f"{rel}:{ln} — {rk.snippet(text, m.start())}"],
+            category="security-misconfiguration", language="javascript"))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# React href rendered from an unchecked URL() — javascript:/data: XSS
+# ---------------------------------------------------------------------------
+
+# `new URL(x)` accepts ANY scheme — javascript:, data:, vbscript: — it only
+# validates that the string parses as a URL, not that it is safe to render as
+# a link. Rendered into `href={...}` (React does not sanitise attribute
+# values), a click executes the scheme's payload. File-scoped, not a real
+# taint trace (JSX has no taint model here), so this is deliberately
+# conservative: only a .jsx/.tsx file, and only when NO scheme check
+# (`.protocol`, an allowlist, a `startsWith("http")` guard) appears anywhere
+# in the file — a real check anywhere silences it, even if this specific
+# construction isn't the one doing it, trading recall for not flagging a
+# file that plainly does check.
+_NEW_URL = re.compile(r"\bnew\s+URL\s*\(\s*(?!window\.location|['\"])")
+_HREF_ATTR = re.compile(r"\bhref\s*=\s*\{|(?<![\w.])href\s*:")
+_SCHEME_CHECK = re.compile(
+    r"(?i)\.protocol\b|isSafeUrl|isAllowedProtocol|allowedProtocols|allowedSchemes|"
+    r"startsWith\(\s*[\"'`]https?:")
+
+
+def _unsafe_url_scheme_href(rel: str, text: str) -> list[Finding]:
+    if not rel.lower().endswith((".jsx", ".tsx")):
+        return []
+    if not _NEW_URL.search(text) or not _HREF_ATTR.search(text):
+        return []
+    if _SCHEME_CHECK.search(text):
+        return []
+    out = []
+    for m in _HREF_ATTR.finditer(text):
+        ln = rk.line_of(text, m.start())
+        out.append(rk.make(
+            "unsafe-url-scheme-href", "Link rendered from a URL with no scheme check",
+            "high", 0.45, rel, ln,
+            "This file builds a URL with `new URL(...)` and renders an `href` — `new URL()` "
+            "accepts any scheme (`javascript:`, `data:`, `vbscript:`), and nothing in this "
+            "file checks `.protocol` or otherwise restricts it before rendering.",
+            cwe="CWE-79", owasp="A03:2021-Injection",
+            reasoning="File-scoped co-occurrence, not a proven data-flow from this exact "
+                      "`new URL()` call to this exact `href` — a real taint trace through "
+                      "JSX isn't attempted here. Whoever controls the value passed to "
+                      "`new URL()` (a document's citation source, a redirect target) can "
+                      "make a click execute arbitrary script.",
+            remediation="Check `url.protocol === \"http:\" || url.protocol === \"https:\"` "
+                        "before using the value as an href, or use a vetted sanitiser.",
+            impact="A crafted `javascript:`/`data:` link runs in the clicking user's session.",
+            nist="SI-10", mitre="T1189",
+            evidence=[f"{rel}:{ln} — {rk.snippet(text, m.start())}"],
+            category="output-encoding", language="javascript"))
+        break     # one lead per file — every href in it shares the same missing file-wide check
+    return out
+
+
 _FILE_RULES = [_bind_all, _cors, _text_parser, _port_forward, _key_write_no_mode,
+               _opt_in_security_check, _unsafe_url_scheme_href,
                _multer_name, _vite_define, _prisma_predicate, _prisma_unscoped_mutation,
                _html_parse_mode]
 

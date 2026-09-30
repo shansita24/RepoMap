@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.27.0"
+__version__ = "0.28.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -15,7 +15,7 @@ TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) in
                     #     no longer collide and silently corrupt/drop each other's findings
                     # v3: per-root visit budget + `truncated` in taint stats; the old global
                     #     8000-visit cap silently starved later files once calls resolved better
-RULES_VERSION = 18  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 19  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -75,6 +75,9 @@ RULES_VERSION = 18  # v2: llm-excessive-agency; v3: llm-prompt-injection-surface
                     #      comparison, not a fixed pattern); catalog: sink.ssrf's
                     #      `requests.` fragment word-boundary-anchored (matched any
                     #      identifier merely ending in "Requests.delete")
+                    # v19: opt-in-security-check-fails-open ("FLAG" in process.env
+                    #      gating a deny, positive form only) + unsafe-url-scheme-href
+                    #      (new URL() rendered into a React href, no .protocol check)
                     # v17: correlate.py's leaked-secret-preferred-over-fresh — a
                     #      secret-shaped env var this repo's own template leaks,
                     #      read elsewhere as `VAR || generate()`; a Portkey LLM

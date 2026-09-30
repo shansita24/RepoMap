@@ -346,3 +346,60 @@ def test_absence_rules_anchor_where_the_express_app_is_assembled(tmp_path):
     s = analyze_repo(repo, tmp_path / "c", security=True, use_cache=False)["security"]
     hdr = [f for f in s["findings"] if f["rule_id"] == "missing-security-headers"]
     assert hdr and hdr[0]["file"] == "svc/index.js"
+
+
+# -- opt-in-security-check-fails-open ---------------------------------------
+
+def test_opt_in_security_check_fires_only_for_security_shaped_vars_gating_a_deny(tmp_path):
+    hit = ('if (allowedHosts === null && "EMBED_REQUIRE_ALLOWLIST" in process.env) {\n'
+           '  response.status(401).json({ error: "Invalid request." });\n'
+           '  return;\n}\n')
+    assert _ids(_web(tmp_path, {"a.js": hit})) == ["opt-in-security-check-fails-open"]
+
+
+def test_opt_in_security_check_skips_plain_feature_flags(tmp_path):
+    plain = ('if (!("LLMMAN_RESPONSE_TIMEOUT" in process.env)) return fetch;\n'
+             'if ("GENERIC_OPEN_AI_REPORT_USAGE" in process.env) {\n'
+             '  logUsage();\n}\n')
+    assert not _web(tmp_path, {"b.js": plain})
+
+
+def test_opt_in_security_check_skips_the_negated_form_entirely(tmp_path):
+    # ambiguous polarity (could be a safe fail-closed check) -- not attempted
+    negated = ('if (!("WORKSPACE_DELETION_PROTECTION" in process.env)) return next();\n'
+               'return response.status(403).json({ error: "blocked" });\n')
+    assert not _web(tmp_path, {"c.js": negated})
+
+
+def test_opt_in_security_check_requires_a_deny_action_in_the_body(tmp_path):
+    no_deny = 'if ("AUTH_STRICT_MODE" in process.env) {\n  logLevel = "strict";\n}\n'
+    assert not _web(tmp_path, {"d.js": no_deny})
+
+
+# -- unsafe-url-scheme-href --------------------------------------------------
+
+def test_unsafe_url_scheme_href_fires_on_jsx_with_new_url_and_href_and_no_scheme_check(tmp_path):
+    src = ('function Citation({ source }) {\n'
+           '  const url = new URL(source.chunkSource);\n'
+           '  return <a href={url.toString()} target="_blank">{url.host}</a>;\n}\n')
+    assert _ids(_web(tmp_path, {"Citation.jsx": src})) == ["unsafe-url-scheme-href"]
+
+
+def test_unsafe_url_scheme_href_silenced_by_a_protocol_check_anywhere_in_the_file(tmp_path):
+    src = ('function Citation({ source }) {\n'
+           '  const url = new URL(source.chunkSource);\n'
+           '  if (url.protocol !== "http:" && url.protocol !== "https:") return null;\n'
+           '  return <a href={url.toString()}>{url.host}</a>;\n}\n')
+    assert not _web(tmp_path, {"Citation.jsx": src})
+
+
+def test_unsafe_url_scheme_href_ignores_a_plain_js_file(tmp_path):
+    src = ('function build(source) {\n  const url = new URL(source);\n'
+           '  return { href: url.toString() };\n}\n')
+    assert not _web(tmp_path, {"build.js": src})
+
+
+def test_unsafe_url_scheme_href_ignores_urls_built_from_the_page_itself(tmp_path):
+    src = ('function Nav() {\n  const url = new URL(window.location);\n'
+           '  return <a href={url.toString()}>home</a>;\n}\n')
+    assert not _web(tmp_path, {"Nav.jsx": src})
