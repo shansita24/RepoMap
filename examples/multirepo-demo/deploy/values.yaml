@@ -2,6 +2,7 @@
 web:
   env:
     API_BASE_URL: http://api.platform.svc.cluster.local:8080
+    AI_WS_URL: ws://ai-services.platform.svc.cluster.local:8000
 api:
   env:
     SUPERSET_URL: http://superset.platform.svc.cluster.local:8088

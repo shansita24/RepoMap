@@ -33,10 +33,9 @@ def test_declared_service_edges_are_found_and_nothing_extra(with_chart):
     assert with_chart["found_not_declared"] == []
 
 
-def test_the_one_miss_is_reported_with_its_reason(with_chart):
-    """ad-service is ASP.NET Razor/minimal-API; no endpoints are extracted, and the linker says so."""
-    assert with_chart["missed"] == [("frontend-nextjs", "ad-service")]
-    assert with_chart["missed_because"] == {"frontend-nextjs->ad-service": ["target-has-no-endpoints"]}
+def test_every_declared_edge_is_found(with_chart):
+    """ad-service is ASP.NET Razor Pages: routes come from the file layout and the OnGet/OnPost handlers."""
+    assert with_chart["missed"] == [] and with_chart["edge_recall"] == 1.0
 
 
 def test_hand_verified_endpoint_links(with_chart):
@@ -57,7 +56,9 @@ def test_same_origin_frontend_calls_are_not_linked_to_services_by_filename(with_
     assert not [l for l in links if l["caller_file"] == "services/LikeService.ts"]
     assert not [l for l in links if l["target_how"] == "lexical"]
     same = [u for u in with_chart["model"]["unlinked"] if u["reason"] == "same-origin"]
-    assert len(same) >= 30
+    # the frontend's own `/ui/api/...` calls now resolve to its Next.js route handlers (intra-repo);
+    # what stays same-origin is the load generator, whose host is given at run time on the command line
+    assert {u["caller"] for u in same} == {"malicious-load-generator"}
 
 
 def test_microblog_routes_are_not_prefixed_by_a_method_level_request_mapping(with_chart):
@@ -71,3 +72,13 @@ def test_microblog_routes_are_not_prefixed_by_a_method_level_request_mapping(wit
 def test_aspnet_controller_route_includes_the_controller_name(with_chart):
     eps = {l["effective_path"] for l in with_chart["model"]["links"] if l["callee"] == "membership-service"}
     assert "/membership-service/add/{}" in eps
+
+
+def test_go_group_prefix_and_nextjs_file_routes_are_composed(with_chart):
+    links = with_chart["model"]["links"]
+    status = {l["effective_path"] for l in links if l["callee"] == "status-service"}
+    assert {"/status-service/deployments", "/status-service/users"} <= status       # `server.Group(apiPath)`
+    intra = with_chart["model"]["intra"]
+    assert len(intra) >= 30 and all(l["caller"] == l["callee"] == "frontend-nextjs" or l["caller"] == l["callee"]
+                                    for l in intra)
+    assert any(l["effective_path"] == "/ui/api/like/{}" for l in intra)             # app/api/like/[postId]/route.ts

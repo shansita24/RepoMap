@@ -59,7 +59,7 @@ class LangSpec:
 
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
-    version = 9   # v9: a one-argument `x.get('/p')` is not a route; v8: HTTP-client receivers (axios.create) are not routes; v7: Spring method-level @RequestMapping + ASP.NET [controller]; v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
+    version = 10  # v10: Next.js route files are endpoints; v9: a one-argument `x.get('/p')` is not a route; v8: HTTP-client receivers (axios.create) are not routes; v7: Spring method-level @RequestMapping + ASP.NET [controller]; v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
                   #     and Endpoint.handler keeps 160 chars (middleware arrays like
                   #     `[validatedRequest, flexUserRoleValid([...])]` were cut at 60)
 

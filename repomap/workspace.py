@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .linker import LinkResult, ServiceFacts, link
+from .openapi import merge_spec_endpoints
 
 DEFAULT_TIER = "prod"
 _SKIP_DIRS = {".git", "node_modules", "dist", "build", "target", "venv", ".venv", "__pycache__",
@@ -318,9 +319,16 @@ def _facts_from_model(m: Member, model: dict | None, *, analyzed: bool) -> Servi
     if model:
         langs = {l["language"]: l["files"] for l in model.get("languages", [])
                  if l.get("language") not in (None, "(unknown)") and l.get("files")}
+    endpoints = (model or {}).get("endpoints", [])
+    if analyzed:
+        endpoints, spec_info = merge_spec_endpoints(endpoints, m.path)      # a shipped OpenAPI contract
+        if spec_info["specs"] or spec_info["skipped"]:
+            m_info = {"openapi_specs": spec_info["specs"], "openapi_endpoints_added": spec_info["added"],
+                      "openapi_yaml_skipped": spec_info["skipped"]}
+            (model or {}).setdefault("_openapi", m_info)
     return ServiceFacts(
         name=m.name, aliases=tuple(m.aliases), tier=m.tier, analyzed=analyzed, base_path=m.base_path,
-        endpoints=(model or {}).get("endpoints", []), imports=(model or {}).get("imports", []),
+        endpoints=endpoints, imports=(model or {}).get("imports", []),
         http_calls=(model or {}).get("http_calls", []), mounts=(model or {}).get("mounts", []),
         languages=langs)
 
@@ -351,7 +359,8 @@ def analyze_workspace(ws: Workspace, out_dir: Path, *, tiers: tuple[str, ...] | 
         timing[m.name] = {
             "analyzed": True, "tier": m.tier, "seconds": round(time.time() - t0, 2),
             "files": model["statistics"]["files"], "loc": model["statistics"]["loc"],
-            "endpoints": len(model["endpoints"]), "http_calls": len(model["http_calls"])}
+            "endpoints": len(model["endpoints"]), "http_calls": len(model["http_calls"]),
+            **model.get("_openapi", {})}
         if security and model.get("security"):
             findings[m.name] = [f for f in model["security"].get("findings", [])
                                 if f.get("status") == "reported"]

@@ -57,6 +57,20 @@ def _js_endpoints(ctx: _Ctx) -> None:
     _routes_from_calls(ctx, frameworks={"app": "express", "router": "express",
                                         "fastify": "fastify", "*": "express/koa/fastify"})
     _decorator_endpoints_ts(ctx)
+    _next_route_file(ctx)
+
+
+def _next_route_file(ctx: _Ctx) -> None:
+    """Next.js `app/**/route.ts` and `pages/api/**` files are HTTP handlers by their path alone."""
+    from ..nextroutes import exported_methods, route_file
+    rf = route_file(ctx.fa.path)
+    if rf is None:
+        return
+    kind, url, _root = rf
+    text = ctx.src.decode("utf-8", "replace")
+    for method, line in exported_methods(text, kind):
+        ctx.fa.endpoints.append(_mk_endpoint(ctx, method, url, "nextjs", "route" if kind == "app" else "handler",
+                                             line))
 
 
 def _decorator_endpoints_ts(ctx: _Ctx) -> None:

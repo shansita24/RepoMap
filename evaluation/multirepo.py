@@ -59,6 +59,9 @@ GOLDEN: dict[tuple[str, str, str], tuple[str, str]] = {
     ("frontend-nextjs", "POST", "/user/{}/bio"): ("profile-service", "BioController.java"),
     ("frontend-nextjs", "GET", "/image"): ("proxy-service", "ProxyController.java"),
     ("frontend-nextjs", "GET", "/"): ("proxy-service", "ProxyController.java"),
+    ("frontend-nextjs", "POST", "/ads/upload"): ("ad-service", "Pages/ads/upload.cshtml.cs"),      # Razor OnPostAsync
+    ("frontend-nextjs", "GET", "/ads"): ("ad-service", "Pages/ads.cshtml.cs"),                      # Razor OnGet
+    ("frontend-nextjs", "POST", "/ads/delete"): ("ad-service", "Pages/ads/delete.cshtml.cs"),       # Razor OnPostAsync
     ("frontend-nextjs", "GET", "/deployments"): ("status-service", "server.go"),
     ("frontend-nextjs", "GET", "/users"): ("status-service", "server.go"),
 }

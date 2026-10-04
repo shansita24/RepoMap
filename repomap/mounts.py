@@ -35,6 +35,8 @@ class Mount:
     target: str | None = None       # the viewset / router expression, for evidence
     framework: str = ""
     evidence: list[str] = field(default_factory=list)
+    methods: list[str] = field(default_factory=list)      # `route` only; empty = any method
+    detail: bool = False            # `route` only: also serve `<prefix>/{}` (a DRF list + detail pair)
 
 
 _ROUTER_DECL = re.compile(
@@ -203,5 +205,8 @@ def _extract(files: list[FileAnalysis], read_text) -> list[Mount]:
             view = args[1].strip() if len(args) > 1 else "?"
             ev = [f"{var}.register({args[0].strip()}, {view})"]
             out.append(Mount(fa.path, line, "route", normalize_path(base), target=view, framework="drf",
-                             evidence=ev))
+                             evidence=ev, detail=True))
+    from .mounts_more import drf_action_routes, extra_mounts
+    out += drf_action_routes([m for m in out if m.framework == "drf"], files, read_text)
+    out += extra_mounts(files, read_text)
     return out

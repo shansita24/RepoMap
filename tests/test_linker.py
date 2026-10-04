@@ -186,13 +186,10 @@ def test_calls_made_by_an_unanalyzed_member_are_not_invented():
     assert link([poc, svc("api", [ep("GET", "/x")])], {"API_URL": {"api"}}).stats()["http_calls"] == 0
 
 
-def test_dynamic_and_non_http_channels_have_reasons():
-    web = svc("web", calls=[
-        call("GET", None, dynamic=True),
-        call(None, None, channel="websocket", host_literal="live.example.com", line=2),
-        call(None, None, channel="supabase-realtime", line=3)])
-    r = link([web])
-    assert sorted(u.reason for u in r.unlinked) == ["channel-not-modeled", "channel-not-modeled", "dynamic-target"]
+def test_dynamic_urls_and_unknown_channels_have_reasons():
+    web = ServiceFacts("web", http_calls=[call("GET", None, dynamic=True),
+                                          call(None, None, channel="carrier-pigeon", line=2)])
+    assert sorted(u.reason for u in link([web]).unlinked) == ["channel-not-modeled", "dynamic-target"]
 
 
 def test_target_without_extractable_endpoints_says_so():

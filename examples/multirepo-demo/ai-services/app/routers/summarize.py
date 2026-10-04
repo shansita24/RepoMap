@@ -1,7 +1,7 @@
 import os
 
 import requests
-from fastapi import APIRouter
+from fastapi import APIRouter, WebSocket
 
 router = APIRouter(prefix="/v1")
 
@@ -15,3 +15,8 @@ def summarize(payload: dict):
 @router.get("/models")
 def models():
     return []
+
+
+@router.websocket("/stream")
+async def stream(ws: WebSocket):
+    await ws.accept()

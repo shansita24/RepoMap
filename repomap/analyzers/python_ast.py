@@ -29,7 +29,8 @@ class PythonAstAnalyzer(LanguageAnalyzer):
     name = "python-ast"
     # v3: Assign + Call.args; v4: f-string interpolation markers kept;
     # v5: LangChain/agent `Tool(...)`/`StructuredTool(...)`/`@tool` -> Endpoint
-    version = 5
+    # v6: `@router.websocket(...)` and FastAPI `@router.api_route(...)` are endpoints
+    version = 6
 
     def languages(self) -> set[str]:
         return {"python"}
@@ -228,7 +229,13 @@ class _Walker:
                              file=self.fa.path, line=node.lineno,
                              language="python").finalize()
                 )
-            elif attr == "route":
+            elif attr in ("websocket", "websocket_route"):
+                self.fa.endpoints.append(
+                    Endpoint(method="WEBSOCKET", path=path or "?", framework="fastapi/starlette",
+                             handler=node.name, file=self.fa.path, line=node.lineno,
+                             language="python").finalize()
+                )
+            elif attr == "route" or attr == "api_route":
                 for m in _methods_kw(dec) or ["GET"]:
                     self.fa.endpoints.append(
                         Endpoint(method=m.upper(), path=path or "?",

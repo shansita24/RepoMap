@@ -17,7 +17,8 @@ _REASON_TEXT = {
     "target-not-analyzed": "the target is in a tier that was not analysed — add `--tier` to include it",
     "dynamic-target": "the URL is only known at runtime",
     "ambiguous-target": "more than one member fits the evidence equally well",
-    "channel-not-modeled": "GraphQL / WebSocket / Supabase traffic — detected, not yet linked",
+    "channel-not-modeled": "a channel this tool does not know how to link",
+    "external-service": "a managed service outside the workspace (e.g. a hosted Supabase project)",
 }
 
 
@@ -71,12 +72,16 @@ def build_workspace_markdown(model: dict[str, Any], *, limit: int = 40) -> str:
     if links:
         out += ["## Linked calls", "",
                 "| caller | → | callee endpoint | match | conf | how |", "|---|---|---|---|---:|---|"]
+        if any(l.get("channel", "http") != "http" for l in links):
+            out[-2] = "| caller | → | callee endpoint | channel | match | conf | how |"
+            out[-1] = "|---|---|---|---|---|---:|---|"
         for l in links[:limit * 4]:
             tgt = (f"{l['endpoint_method']} `{l['effective_path']}`" if l["effective_path"]
                    else "*(service only)*")
             amb = " ⚠ ambiguous" if l["ambiguous"] else ""
+            chan = f" {l.get('channel', 'http')} |" if any(x.get("channel", "http") != "http" for x in links) else ""
             out.append(f"| `{l['caller_file']}:{l['caller_line']}` {l['method'] or ''} `{l['call_path'] or ''}` "
-                       f"| {l['callee']} | {tgt} | {l['match']}{amb} | {l['confidence']:.2f} | {l['target_how']} |")
+                       f"| {l['callee']} | {tgt} |{chan} {l['match']}{amb} | {l['confidence']:.2f} | {l['target_how']} |")
         if len(links) > limit * 4:
             out.append(f"\n*…{len(links) - limit * 4} more in workspace.json*")
         out.append("")
@@ -116,8 +121,10 @@ def build_workspace_markdown(model: dict[str, Any], *, limit: int = 40) -> str:
         out.append("")
 
     out += ["## Coverage and limits", "",
-            "- Only HTTP/REST is linked. GraphQL, WebSocket and Supabase-realtime traffic is *counted* "
-            "(`channel-not-modeled`), not connected.",
+            "- HTTP/REST is linked route by route. WebSocket and GraphQL calls are linked to a matching route "
+            "when one is extracted, otherwise to the service (`service-only`); Supabase realtime is a managed "
+            "service and is reported as `external-service`. Message-level matching (which event, which "
+            "GraphQL operation) is not attempted.",
             "- Endpoints come from the per-language extractors; a service whose framework is not modeled shows "
             "up as `target-has-no-endpoints`, never as a silent miss.",
             "- Service identity needs evidence: a host literal, an env var bound in a deployment file, or an "

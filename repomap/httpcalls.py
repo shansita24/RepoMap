@@ -706,7 +706,7 @@ class _Index:
                 for line, rhs in lst:
                     if not _CREATE_CLIENT.search(rhs):
                         continue
-                    bm = re.search(r"(?:baseURL|prefixUrl|baseUrl)\s*:\s*([^,}]+)|base_url\s*=\s*([^,)]+)", rhs)
+                    bm = re.search(r"(?:baseURL|prefixUrl|baseUrl)\s*:\s*([^,}]+)|\bbase_url\s*=\s*([^,)]+)", rhs)
                     # the IR keeps a call's argument values (not keyword names) but renders an assigned
                     # call as `f()`, so a constructor's arguments come from the call fact on that line
                     ctor_args = next((c.args for c in calls_at.get(line, ())
@@ -1307,13 +1307,18 @@ def _channel_calls(fa: FileAnalysis, text: str, index: _Index) -> list[HttpCall]
                 continue
             arg = _first_arg(text, m.end() - 1)
             if urlkey and arg.startswith("{"):
-                km = re.search(r"\b" + urlkey + r"\s*:\s*([^,}]+)", arg)
-                arg = km.group(1).strip() if km else ""
+                arg = _obj_get(arg, urlkey) or ""             # bracket-aware: the value may hold `${...}`
             elif urlkey:                          # python: url=... keyword
                 km = re.search(r"\b" + urlkey + r"\s*=\s*([^,)]+)", text[m.end():m.end() + 300])
                 arg = km.group(1).strip() if km else arg
             symbol = _symbol_at(fa, line)
-            u = parse_url_expr(arg, fa.language or "", index.resolver(fa.path, symbol, line)) if arg else UrlParts()
+            if channel == "supabase-realtime":
+                # the argument is a channel name; the project URL is what `createClient(url, key)` was given
+                cm = re.search(r"\b(?:createClient|create_client)\s*\(", text)
+                host_arg = _first_arg(text, cm.end() - 1) if cm else ""
+                u = parse_url_expr(host_arg, fa.language or "", index.resolver(fa.path, symbol, line))                     if host_arg else UrlParts()
+            else:
+                u = parse_url_expr(arg, fa.language or "", index.resolver(fa.path, symbol, line)) if arg else UrlParts()
             h = _make(fa, line, symbol, client, None, arg, u, index, lib=True,
                       evidence=[f"{client} ({channel})"])
             h.channel = channel

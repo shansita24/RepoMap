@@ -73,8 +73,17 @@ become `{}`), after composing the server's route prefixes and the client's base 
 * FastAPI `APIRouter(prefix=…)` + `include_router(…, prefix=…)`; Flask `Blueprint(url_prefix=…)` +
   `register_blueprint(…, url_prefix=…)`; Django `path('api/', include('app.urls'))`; DRF
   `router.register(...)` (expanded to a list and a detail route, method `ALL`)
-* ASP.NET `[Route("[controller]-service")]`; Spring class-level `@RequestMapping`
+  and `@action` methods on a registered viewset (`/quotas/{}/approve`, `/quotas/summary`)
+* ASP.NET `[Route("[controller]-service")]`, minimal APIs (`MapGet`, `MapGroup`, `MapMethods`) and Razor
+  Pages (route from `Pages/…` and the `OnGet`/`OnPost` handlers); Spring class-level `@RequestMapping`
+* Go `server.Group(prefix)` in gin/echo/fiber, including nested groups and a prefix read from an env default
+* Next.js file-system routes: `app/**/route.ts` (the exported `GET`/`POST`…), `pages/api/**`, `[id]` and
+  `[...slug]` segments, route groups — read by the analyzer as ordinary endpoints (so the single-repo security
+  scan counts them as attack surface too) — plus `basePath` from `next.config.js` as a prefix fact
+* FastAPI/Starlette `@router.websocket(...)`
 * client base paths from a bound `…_BASE_PATH` env var
+* an `openapi.json` / `swagger.yaml` shipped by a member: its operations are added as endpoints (a service
+  whose framework is not extracted still links); an operation the source already yields is not duplicated
 
 A client call sends the full path; the match is segment-wise (`exact` / `mounted` / `suffix` /
 `catch-all`). A partial (`suffix`) overlap needs a literal segment — `/{}` is a suffix of
@@ -102,7 +111,8 @@ Every outbound call lands in exactly one bucket, and `workspace.md` lists them w
 | `no-matching-endpoint` / `method-mismatch` | the target exists, the route does not — often a genuine bug (a dead client call) |
 | `dynamic-target` | the URL, or its whole path, is only known at runtime |
 | `ambiguous-target` | two members fit equally; both are named, neither is picked |
-| `channel-not-modeled` | GraphQL (Apollo, graphql-request, `gql`), WebSocket, Supabase realtime: **detected and counted**, not yet joined to a server |
+| `external-service` | Supabase realtime (a managed project outside the workspace) |
+| `channel-not-modeled` | a channel the tool does not know how to link (none of the built-in ones) |
 
 `--security` additionally joins each reported finding that sits on an endpoint with the repos
 that call that endpoint (`reachability` in `workspace.json`).
@@ -114,12 +124,16 @@ a helm chart. `python -m evaluation.multirepo <checkout>`:
 
 | | with the chart's env bindings | env-var names only |
 |---|---|---|
-| declared service edges found | 14 / 15 | 14 / 15 |
+| declared service edges found | 15 / 15 | 15 / 15 |
 | edges found that the chart does not declare | 0 | 0 |
-| hand-verified endpoint links correct | 30 / 30 | 30 / 30 |
+| hand-verified endpoint links correct | 33 / 33 | 33 / 33 |
 
-The one miss (`frontend-nextjs → ad-service`) is reported as `target-has-no-endpoints`: the ad
-service is an ASP.NET Razor app the extractors read no routes from.
+Of Unguard's 89 outbound calls, 79 resolve (43 to another service, 36 to the caller's own Next.js route
+handlers); the rest are the load generator's relative URLs (its host is a command-line argument) and one
+proxy that fetches a caller-supplied URL. Earlier in this work the same run found 14 of 15: the
+`frontend → ad-service` edge was missing because ASP.NET Razor Pages were not read. Writing the Razor,
+Go-group and Next.js producers closed it, and moved the status-service links from `/deployments` to their
+true `/status-service/deployments`.
 
 How much that proves: the chart is both the ground truth and (in the first column) the linker's
 source of env bindings, so the second column is the more independent number. The 30 endpoint links were
@@ -129,18 +143,25 @@ drove the fixes below, so it is not a held-out benchmark.
 
 ## Limitations
 
-* **HTTP/REST only.** GraphQL, WebSocket and Supabase-realtime calls are inventoried, not joined.
-  For a system that leans on them the graph under-reports until those channels get their own linkers.
+* **Channels are linked to a server, not to a message.** A WebSocket call links to a `WEBSOCKET` route
+  when one is extracted (FastAPI/Starlette only today) and otherwise to the service (`service-only`); a
+  GraphQL call links to `POST/GET /graphql` or to the service. Which event, subscription or GraphQL
+  operation is not matched, and a Socket.IO server (no path) is only ever a service-level link. Supabase
+  realtime is a managed service and is reported as `external-service`, unless a member *is* the
+  Supabase deployment.
 * **Endpoint coverage is the ceiling.** If the framework's routes are not extracted, calls to it cannot
-  link. Known gaps: ASP.NET Razor pages and minimal APIs, Next.js route handlers (`app/api/**`),
-  Go router *groups* (`server.Group(prefix)` — the link is found but the effective path lacks the group
-  prefix), DRF viewset `@action`s, Spring/JAX-RS beyond mapping annotations.
+  link (an OpenAPI file in the member rescues that). Not extracted: Express `ws`/Socket.IO paths, Spring
+  `@RequestMapping` with `method=` arrays beyond the common forms, JAX-RS sub-resources, Ruby/Rails,
+  Laravel route files beyond what the PHP extractor reads, gRPC/Thrift services, and routes registered by
+  reflection or generated at build time.
 * **Identity needs evidence.** A call whose target is only a runtime value is reported, never guessed.
   A service reachable only through an API gateway's path rewriting needs `base_path`.
 * **Static, not observed.** A link is "this code can call that route", not "it does". Feature flags,
   dead code and service-mesh routing are invisible.
-* Same-origin frontend calls to the frontend's *own* server routes appear as `same-origin`; the hop
-  from there to a backend is found where the server route's own outbound call is extracted.
+* A same-origin call (relative URL, no host) is matched against the caller's *own* routes, so a Next.js
+  page calling its `/ui/api/...` handler is an intra-repo link; the hop from that handler to a backend is
+  the handler's own outbound call. What stays `same-origin` is a relative URL that matches no route in the
+  repository (typically a client whose host is supplied at run time).
 * In `process.env.X || 'http://svc:5000'` the env var is the evidence and the literal default is ignored; a
   fallback with no env var on either side (`a ?? 'http://svc:1/p'`) does use the literal.
 * Env bindings come from line scanners over helm values / compose / k8s / `.env`, not a YAML or
@@ -166,6 +187,7 @@ tests/test_mounts.py tests/test_multirepo_*.py tests/test_workspace.py tests/tes
 | module | covered |
 |---|---:|
 | `linker.py` | 98% |
+| `mounts_more.py`, `openapi.py` | 96%, 97% |
 | `mounts.py` | 98% |
 | `workspace.py` | 98% |
 | `report_workspace.py`, `servicenames.py` | 100% |

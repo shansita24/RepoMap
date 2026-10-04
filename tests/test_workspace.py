@@ -24,7 +24,7 @@ def demo_model(tmp_path_factory):
 
 def _links(model):
     return {(l["caller"], l["method"], l["call_path"], l["callee"], l["endpoint_method"], l["effective_path"])
-            for l in model["links"]}
+            for l in model["links"] if l["channel"] == "http"}
 
 
 # ---------------------------------------------------------------------------
@@ -148,11 +148,12 @@ def test_demo_links_every_hop_across_five_repos(demo_model):
 
 def test_demo_service_graph(demo_model):
     assert {(e["caller"], e["callee"]) for e in demo_model["edges"]} == {
-        ("web", "api"), ("api", "ai-services"), ("api", "superset"), ("ai-services", "api")}
+        ("web", "api"), ("web", "ai-services"), ("api", "ai-services"), ("api", "superset"),
+        ("ai-services", "api")}
 
 
 def test_demo_fastapi_router_prefix_and_include_prefix_are_composed(demo_model):
-    lk = next(l for l in demo_model["links"] if l["callee"] == "ai-services")
+    lk = next(l for l in demo_model["links"] if l["callee"] == "ai-services" and l["channel"] == "http")
     assert lk["endpoint_path"] == "/summarize"                  # as declared on the router
     assert lk["effective_path"] == "/ai/v1/summarize"           # APIRouter(prefix="/v1") + include_router(prefix="/ai")
     assert lk["match"] == "mounted"
@@ -169,12 +170,17 @@ def test_demo_hosts_come_from_deployment_values_not_guesses(demo_model):
     assert all(l["confidence"] >= 0.85 for l in demo_model["links"])
 
 
-def test_demo_dangling_call_and_non_rest_traffic_are_accounted_for(demo_model):
+def test_demo_dangling_call_and_external_traffic_are_accounted_for(demo_model):
     reasons = {(u["file"], u["reason"]) for u in demo_model["unlinked"]}
-    assert reasons == {("src/api.ts", "no-matching-endpoint"),
-                       ("src/realtime.ts", "channel-not-modeled")}
-    channels = {u["channel"] for u in demo_model["unlinked"]}
-    assert channels == {"http", "websocket", "supabase-realtime"}
+    assert reasons == {("src/api.ts", "no-matching-endpoint"), ("src/realtime.ts", "external-service")}
+    assert {u["channel"] for u in demo_model["unlinked"]} == {"http", "supabase-realtime"}
+
+
+def test_demo_websocket_and_graphql_are_linked_to_their_servers(demo_model):
+    by = {l["channel"]: l for l in demo_model["links"] if l["channel"] != "http"}
+    assert (by["websocket"]["callee"], by["websocket"]["endpoint_method"], by["websocket"]["effective_path"])         == ("ai-services", "WEBSOCKET", "/ai/v1/stream")          # APIRouter(prefix="/v1") + include prefix "/ai"
+    assert (by["graphql"]["callee"], by["graphql"]["endpoint_method"], by["graphql"]["effective_path"])         == ("api", "POST", "/graphql")
+    assert demo_model["stats"]["linked_by_channel"] == {"graphql": 1, "http": 7, "websocket": 1}
 
 
 def test_demo_routes_nobody_calls_are_listed(demo_model):
@@ -238,8 +244,8 @@ def test_a_finding_on_an_endpoint_is_attributed_to_the_repos_that_call_it():
 
 def test_markdown_report_has_graph_links_and_reasons(demo_model):
     md = build_workspace_markdown(demo_model)
-    for needle in ("```mermaid", "web -->|4| api", "## Linked calls", "no-matching-endpoint",
-                   "channel-not-modeled", "## Endpoints nothing in the workspace calls"):
+    for needle in ("```mermaid", "web -->|5| api", "## Linked calls", "no-matching-endpoint",
+                   "external-service", "| channel |", "## Endpoints nothing in the workspace calls"):
         assert needle in md, needle
 
 

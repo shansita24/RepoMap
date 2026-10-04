@@ -25,17 +25,18 @@ endpoints the extractors could not read) instead of disappearing.
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Iterable
 
 from .httpcalls import normalize_path
+from .model import CHANNELS
 from .servicenames import core_tokens, host_labels, is_public_host, split_words
 
 REASONS = (
     "channel-not-modeled", "dynamic-target", "same-origin", "target-unresolved",
     "target-not-analyzed", "target-has-no-endpoints", "no-matching-endpoint",
-    "method-mismatch", "ambiguous-target",
+    "method-mismatch", "ambiguous-target", "external-service",
 )
 
 
@@ -78,6 +79,7 @@ class HttpLink:
     confidence: float
     ambiguous: bool = False
     evidence: list[str] = field(default_factory=list)
+    channel: str = "http"                   # http | graphql | websocket | supabase-realtime
 
 
 @dataclass
@@ -114,6 +116,7 @@ class LinkResult:
             "unlinked": len(self.unlinked),
             "unlinked_by_reason": dict(sorted(reasons.items(), key=lambda kv: -kv[1])),
             "service_edges": len(self.edges),
+            "linked_by_channel": dict(sorted(Counter(l.channel for l in self.links).items())),
         }
 
 
@@ -311,10 +314,11 @@ def compose_endpoints(svc: ServiceFacts) -> list[EffEndpoint]:
         elif m.get("kind") == "include" and m.get("target_file"):
             mounts.append((m["file"], normalize_path(m["prefix"]) or "/", m["target_file"]))
         elif m.get("kind") == "route":
-            for suffix in ("", "/{}"):
-                endpoints.append({"method": "ALL", "path": (m["prefix"] or "") + suffix, "file": m["file"],
-                                  "line": m["line"], "handler": m.get("target") or "?",
-                                  "framework": "drf", "_synthetic": True})
+            for method in (m.get("methods") or ["ALL"]):
+                for suffix in (("", "/{}") if m.get("detail") else ("",)):
+                    endpoints.append({"method": method, "path": (m["prefix"] or "") + suffix, "file": m["file"],
+                                      "line": m["line"], "handler": m.get("target") or "?",
+                                      "framework": m.get("framework") or "route", "_synthetic": True})
     for i, e in enumerate(endpoints):
         if e.get("framework") == "express" and e.get("method") == "ALL":
             h = (e.get("handler") or "").strip()
@@ -390,7 +394,7 @@ def path_match(call_path: str, ep_path: str) -> tuple[float, str] | None:
     lit = lambda segs: any(x != "{}" for x in segs)                    # noqa: E731
     if len(c) > len(e) and lit(e) and all(seg_ok(a, b) for a, b in zip(c[-len(e):], e)):
         return 0.75, "suffix"            # the client path carries a prefix the server did not declare
-    if len(e) > len(c) and lit(c) and all(seg_ok(a, b) for a, b in zip(c, e[-len(c):])):
+    if len(e) > len(c) and lit(c) and lit(e[-len(c):]) and all(seg_ok(a, b) for a, b in zip(c, e[-len(c):])):
         return 0.6, "suffix"             # the server declared a prefix the client did not state
     return None
 
@@ -412,7 +416,13 @@ def _call_variants(call: dict, env: dict[str, set[str]]) -> list[tuple[str, str]
     return [(p, k) for p, k in out if not (p in seen or seen.add(p))]
 
 
-def _method_ok(call_m: str | None, ep_m: str) -> bool:
+_CHANNEL_METHODS = {"websocket": ("WEBSOCKET", "WS", "ALL", "ANY", "GET", "*", ""),
+                    "graphql": ("POST", "GET", "ALL", "ANY", "*", "")}
+
+
+def _method_ok(call_m: str | None, ep_m: str, channel: str = "http") -> bool:
+    if channel in _CHANNEL_METHODS:
+        return ep_m in _CHANNEL_METHODS[channel]
     return not call_m or ep_m in ("ALL", "ANY", "*", "") or call_m.upper() == ep_m.upper()
 
 
@@ -431,7 +441,8 @@ def match_endpoint(call: dict, eps: list[EffEndpoint], env: dict[str, set[str]]
                 if not m:
                     continue
                 score, kind = m
-                if kind == "suffix" and ekind == "raw" and has_mounted:
+                if ekind == "raw" and has_mounted and (
+                        kind == "suffix" or not any(x not in ("", "{}") for x in ep.split("/"))):
                     continue          # the router-relative path of a mounted route is not its address
                 if kind == "exact":
                     # a base path that resolved and matched is the strongest evidence; a
@@ -444,7 +455,7 @@ def match_endpoint(call: dict, eps: list[EffEndpoint], env: dict[str, set[str]]
                     best = (score, kind, ep)
         if best is None:
             continue
-        if not _method_ok(call.get("method"), e.method):
+        if not _method_ok(call.get("method"), e.method, call.get("channel", "http")):
             method_conflict = True
             continue
         hits.append((e, best[0], best[1], best[2]))
@@ -476,8 +487,9 @@ def link(services: list[ServiceFacts], env: dict[str, set[str]] | None = None,
                 unlinked.append(Unlinked(caller.name, call["file"], call["line"], call.get("method"),
                                          call.get("path"), reason, detail, call.get("channel", "http")))
 
-            if call.get("channel", "http") != "http":
-                drop("channel-not-modeled", call.get("channel", ""))
+            channel = call.get("channel", "http")
+            if channel not in CHANNELS:
+                drop("channel-not-modeled", channel)
                 continue
             if call.get("dynamic"):
                 drop("dynamic-target", "the URL is supplied by the caller at runtime")
@@ -486,12 +498,18 @@ def link(services: list[ServiceFacts], env: dict[str, set[str]] | None = None,
             if tgt.service is None:
                 if call.get("local"):
                     tgt = Target(caller, "localhost", 0.6, ["localhost: the service itself or a sidecar"])
+                elif channel == "supabase-realtime" and not (call.get("host_envs") or call.get("host_literal")):
+                    drop("external-service", "a managed Supabase project (no project URL visible)")
+                    continue
                 elif not (call.get("host_envs") or call.get("host_literal")):
                     # relative URL, no host anywhere: the browser (or the process) talks to its own origin
                     tgt = Target(caller, "same-origin", 0.5, ["relative URL with no host evidence"])
                 else:
                     detail = ", ".join(call.get("host_envs") or [call.get("host_literal") or ""])
-                    drop("target-unresolved", f"no workspace member matches {detail}")
+                    if channel == "supabase-realtime":
+                        drop("external-service", f"{detail}: a managed service outside the workspace")
+                    else:
+                        drop("target-unresolved", f"no workspace member matches {detail}")
                     continue
             svc = tgt.service
             if tgt.ambiguous and tgt.how != "same-origin":
@@ -508,13 +526,15 @@ def link(services: list[ServiceFacts], env: dict[str, set[str]] | None = None,
                 if tgt.how == "same-origin":
                     drop("same-origin", "no path to match")
                     continue
-                links.append(_service_link(caller, call, svc, tgt))
+                links.append(_service_link(caller, call, svc, tgt, channel))
                 continue
             eps = eff.get(svc.name, [])
             if not eps:
                 if tgt.how == "same-origin":
                     drop("same-origin", "no extracted endpoints in this repository")
-                else:
+                elif channel != "http":
+                    links.append(_service_link(caller, call, svc, tgt, channel))      # a socket / GraphQL
+                else:                                                                 # endpoint we cannot read
                     drop("target-has-no-endpoints",
                          f"{svc.name} exposes no endpoints the extractors could read "
                          f"(languages: {', '.join(sorted(svc.languages)) or 'unknown'})")
@@ -523,6 +543,8 @@ def link(services: list[ServiceFacts], env: dict[str, set[str]] | None = None,
             if not hits:
                 if tgt.how == "same-origin":
                     drop("same-origin", "no matching endpoint in this repository")
+                elif channel != "http":
+                    links.append(_service_link(caller, call, svc, tgt, channel))      # the service, not a route
                 else:
                     drop("method-mismatch" if method_conflict else "no-matching-endpoint",
                          f"{(call.get('method') or '?')} {call.get('path')} on {svc.name}")
@@ -538,7 +560,7 @@ def link(services: list[ServiceFacts], env: dict[str, set[str]] | None = None,
                     callee_line=e.line, callee_handler=e.handler, method=call.get("method"),
                     call_path=call.get("path"), endpoint_method=e.method, endpoint_path=e.raw_path,
                     effective_path=eff_path, match=kind, target_how=tgt.how,
-                    confidence=round(conf, 2), ambiguous=ambiguous,
+                    confidence=round(conf, 2), ambiguous=ambiguous, channel=channel,
                     evidence=[*tgt.evidence, *call.get("evidence", []),
                               f"{call.get('method') or '?'} {call.get('path')} ~ {e.method} {eff_path} ({kind})"])
                 if svc.name == caller.name:
@@ -560,13 +582,15 @@ def link(services: list[ServiceFacts], env: dict[str, set[str]] | None = None,
         links=links, intra=intra, unlinked=unlinked, edges=_edges(links), unreached=unreached)
 
 
-def _service_link(caller: ServiceFacts, call: dict, svc: ServiceFacts, tgt: Target) -> HttpLink:
+def _service_link(caller: ServiceFacts, call: dict, svc: ServiceFacts, tgt: Target,
+                  channel: str = "http") -> HttpLink:
     return HttpLink(
         caller=caller.name, caller_file=call["file"], caller_line=call["line"],
         caller_symbol=call.get("symbol"), callee=svc.name, callee_file=None, callee_line=None,
         callee_handler=None, method=call.get("method"), call_path=None, endpoint_method=None,
         endpoint_path=None, effective_path=None, match="service-only", target_how=tgt.how,
-        confidence=round(tgt.confidence * 0.7, 2), evidence=[*tgt.evidence, *call.get("evidence", [])])
+        confidence=round(tgt.confidence * 0.7, 2), channel=channel,
+        evidence=[*tgt.evidence, *call.get("evidence", [])])
 
 
 def _edges(links: Iterable[HttpLink]) -> list[dict]:
@@ -574,16 +598,18 @@ def _edges(links: Iterable[HttpLink]) -> list[dict]:
     for lk in links:
         e = agg.setdefault((lk.caller, lk.callee), {
             "caller": lk.caller, "callee": lk.callee, "links": 0, "endpoints": set(),
-            "how": set(), "min_confidence": 1.0, "max_confidence": 0.0})
+            "how": set(), "channels": set(), "min_confidence": 1.0, "max_confidence": 0.0})
         e["links"] += 1
         if lk.endpoint_path:
             e["endpoints"].add(f"{lk.endpoint_method} {lk.effective_path}")
         e["how"].add(lk.target_how)
+        e["channels"].add(lk.channel)
         e["min_confidence"] = min(e["min_confidence"], lk.confidence)
         e["max_confidence"] = max(e["max_confidence"], lk.confidence)
     out = []
     for e in agg.values():
         e["endpoints"] = sorted(e["endpoints"])
         e["how"] = sorted(e["how"])
+        e["channels"] = sorted(e["channels"])
         out.append(e)
     return sorted(out, key=lambda e: (e["caller"], e["callee"]))
