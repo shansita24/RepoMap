@@ -101,16 +101,8 @@ def test_one_finding_per_line_and_overlong_patterns_are_skipped(tmp_path):
 # defect_rules corners
 # ---------------------------------------------------------------------------
 
-def test_fail_open_ignores_error_shaped_first_values(tmp_path):
-    assert _scan(tmp_path, {"a.py": (
-        "err, msg = validate(x)\nif not err and msg:\n    raise E\n")}) == []
 
 
-def test_unbounded_field_ignores_files_without_models_and_routes_without_a_def(tmp_path):
-    assert _scan(tmp_path, {"a.py": "class Plain:\n    message: str\n"}) == []
-    assert _scan(tmp_path, {"b.py": (
-        "from pydantic import BaseModel\nclass Chat(BaseModel):\n    message: str\n\n"
-        "@router.post('/x')\n" + "\n" * 8 + "async def far(request: Chat):\n    db.save(request.message)\n")}) == []
 
 
 def test_swallowed_exception_needs_a_matching_try_at_the_same_indent(tmp_path):
@@ -143,11 +135,6 @@ def test_jwt_expiry_expressions_that_do_not_parse_are_ignored(tmp_path):
             if f.rule_id == "jwt-long-lived-token"] == []
 
 
-def test_health_handler_shapes(tmp_path):
-    far = "@app.get('/health')\n" + "\n" * 6 + "def health():\n    return {'database': 'connected'}\n"
-    assert _scan(tmp_path, {"a.py": far}) == []
-    other_key = "@app.get('/health')\ndef health():\n    return {'version': 'connected'}\n"
-    assert _scan(tmp_path / "x", {"b.py": other_key}) == []
 
 
 # ---------------------------------------------------------------------------
@@ -170,3 +157,15 @@ def test_compose_port_forms_ranges_and_non_service_sections():
     assert [f.line for f in fs] == [9, 10]
     assert docker_rules.compose_ports("c.yml", "services:\n") == []
     assert docker_rules.compose_ports("c.yml", "image: x\nports:\n  - 5432:5432\n") == []         # no `services:`
+
+
+def test_a_scanner_does_not_hang_on_adversarial_comment_runs(tmp_path):
+    """The first `catch {}` regex backtracked exponentially on runs of `//` (found by running `redos`
+    over this repository). A crafted file must not be able to stall the scan."""
+    import time
+    body = "try { fetch(u) } catch {" + "//" * 20000 + "\n}\n" + "try { fetch(u) } catch {" + "/* */ " * 20000 + "}\n"
+    t = time.time()
+    fs = _scan(tmp_path, {"evil.js": body})
+    assert time.time() - t < 5 and fs == []           # huge comment-only bodies are skipped, not scanned
+    short = _scan(tmp_path / "ok", {"a.js": "try { verifyToken(t) } catch { // ignore\n /* x */ }\n"})
+    assert [f.rule_id for f in short] == ["swallowed-exception"]

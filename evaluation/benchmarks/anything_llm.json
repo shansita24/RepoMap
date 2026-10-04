@@ -65,7 +65,7 @@
     {"id": "SR-21", "title": "Agent approval gate is opt-in and fails open", "severity": "medium", "kind": "logic",
      "locations": [{"file": "server/utils/helpers/agents.js", "lines": null}], "hit_rules": []},
     {"id": "SR-22", "title": "Scheduled jobs auto-approve every tool call", "severity": "medium", "kind": "logic",
-     "locations": [{"file": "server/jobs/run-scheduled-job.js", "lines": [70, 90]}], "hit_rules": ["agent-approval-auto-granted"]},
+     "locations": [{"file": "server/jobs/run-scheduled-job.js", "lines": [70, 90]}], "hit_rules": []},
     {"id": "SR-23", "title": "Vector namespace normalisation is not injective", "severity": "medium", "kind": "logic",
      "locations": [{"file": "server/utils/helpers/camelcase.js", "lines": null}], "hit_rules": []},
     {"id": "SR-24", "title": "Retrieved content enters the system prompt behind a forgeable delimiter", "severity": "medium", "kind": "logic",

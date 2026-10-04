@@ -19,7 +19,7 @@
      "hit_rules": ["missing-authorization"]},
     {"id": "SR-04", "title": "Prompt-injection detector fails open on payloads over 5000 characters", "severity": "medium", "kind": "logic", "capability": "gap",
      "locations": [{"file": "ml-service/routers/chat.py", "lines": [55, 100]}, {"file": "ml-service/challenges/detector.py", "lines": [120, 135]}],
-     "hit_rules": ["fail-open-validation-guard"]},
+     "hit_rules": []},
     {"id": "SR-05", "title": "/chat accepts unbounded message bodies and stores them before validating", "severity": "medium", "kind": "absence", "capability": "gap",
      "locations": [{"file": "ml-service/routers/chat.py", "lines": [30, 70]}],
      "hit_rules": ["missing-input-limit"]},

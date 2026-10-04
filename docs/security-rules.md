@@ -303,57 +303,56 @@ surface` when present) into one end-to-end hypothesis — see
 
 ## Rules added after the DonkAI and anything-llm reviews (v0.33)
 
-Twelve rules in three modules, each written as a *shape* a reviewer reported, gated so that it does
-not fire on the near-misses, and measured for noise on six other repositories (table below). All are
-leads with a stated confidence and a `reasoning` field that names what was not checked.
+Seven rules in three modules, each a general shape (a misconfiguration or a code construct) rather than
+a match for one repository, gated so it does not fire on the near-misses, and measured for noise on six
+repositories. All are leads with a stated confidence and a `reasoning` field naming what was not checked.
 
 | rule | module | fires on | does not fire on |
 |---|---|---|---|
 | `redos` | `redos.py` | a regex with an exponential shape (`(a+)+`, `(\w\|\d)+`, nested unbounded loops with nothing mandatory between iterations) or ≥3 adjacent unbounded atoms with overlapping classes (`\s*[^>]*?\s*`, O(n³)) | a lone `.*`, atoms separated by a literal or a disjoint class, `(?:\d+,)*`, atomic/possessive groups, lookarounds; quadratic shapes are below the bar |
-| `fail-open-validation-guard` | `defect_rules.py` | `ok, msg, detail = validate(x)` then `if not ok and <other>:` | `if not ok:` alone; a first value named `err`/`_`; a conjunction on anything but the unpacked verdict |
-| `missing-input-limit` | `defect_rules.py` | a POST/PUT/PATCH handler storing `body.<free-text field>` whose Pydantic field is a bare `str` | bounded fields, fields never persisted, GET handlers, `username`/`password`/`email` |
 | `swallowed-exception` | `defect_rules.py` | `except Exception: pass` / empty `catch {}` whose try body touches a database, network, token or crypto call | the same handler around `int(s)`; a handler that logs or re-raises |
 | `cors-credentials-wildcard` | `defect_rules.py` | `allow_origins=["*"]` (or a catch-all regex) with `allow_credentials=True`; flask-cors `supports_credentials=True` with no origin list | a wildcard without credentials; an explicit origin list |
 | `jwt-long-lived-token` | `defect_rules.py` | `expiresIn: '30d'`, a `makeJWT(info, expiry = '30d')` default, `timedelta(days≥7)`, `TOKEN_EXPIRE_DAYS = 30` next to a JWT signing call | minutes/hours lifetimes |
-| `agent-approval-auto-granted` | `defect_rules.py` | `x.requestToolApproval = async () => ({ approved: true })` and `def request_approval(): return True` | a conditional approver; UI click handlers (`handleApprove`); `.jsx`/`.tsx` |
-| `static-health-check` | `defect_rules.py` | `/health` returning `{"database": "connected"}` with no query, ping or awaited call in the handler | a handler that probes the dependency |
-| `unused-raw-sql-helper` | `defect_rules.py` | a function that executes its own `query`/`sql` parameter and is referenced nowhere in the repository's Python | a helper with any caller |
 | `compose-port-published-all-interfaces` | `docker_rules.py` | a datastore image or well-known datastore port published with compose's short syntax (binds `0.0.0.0`, bypasses `ufw`); *high* when the same service sets literal DB credentials | `127.0.0.1:` / `[::1]:` mappings; ordinary app/web ports |
 | `docker-root-user` | `docker_rules.py` | the final image stage has no `USER` (or switches back to root) and has a CMD/ENTRYPOINT | distroless/nonroot bases, build-only stages, any non-root `USER` |
 | `docker-dev-server-in-image` | `docker_rules.py` | `--reload`, `nodemon`, `FLASK_DEBUG=1`, `npm run dev`, `--inspect` in CMD/ENTRYPOINT/ENV | the same flag in a compose `command:` (not followed) |
 
-**What the noise looks like.** New findings on repositories that were *not* used to write the rules
-(`unguard`, `shopflow`, this repository) and on the two fitted ones:
+**Rules that were added and then removed.** A first pass also shipped `fail-open-validation-guard`,
+`missing-input-limit`, `agent-approval-auto-granted`, `static-health-check` and `unused-raw-sql-helper`.
+Each matched one shape from one reviewed repository (a tuple-unpacked `validate()` verdict tested as
+`not ok and …`; a Pydantic free-text field stored by its handler; a hook named `request…Approval` that always
+approves; a literal `"database": "connected"`; an unreferenced function executing its own `query`
+argument). None of them fired on any other repository, so their precision on unseen code was unmeasurable,
+and the benchmark points they bought were a fit. They were removed (`RULES_VERSION` 24). The checked-in
+label that names `missing-input-limit` (DonkAI SR-05) therefore scores as missed again.
 
-| repository | new findings | breakdown |
+**What the noise looks like.** Findings from these seven rules:
+
+| repository | findings | breakdown |
 |---|---:|---|
-| anything-llm | 20 | 12 swallowed-exception, 5 redos, 1 each: approval auto-granted, long-lived JWT, root container |
-| PromptMe | 3 | 1 swallowed-exception, 2 root container |
-| DonkAI | 10 | one each of 8 rules, 2 root containers |
+| anything-llm | 19 | 12 swallowed-exception, 5 redos, 1 long-lived JWT, 1 root container |
+| PromptMe | 3 | 1 swallowed-exception, 2 root containers |
+| DonkAI | 6 | one each of cors, swallowed-exception, compose port, dev server; 2 root containers |
 | Unguard (16 services, 7 languages) | 15 | all `docker-root-user` |
 | shopflow | 1 | `docker-root-user` |
 | RepoMap itself | 5 | `swallowed-exception` |
 
-Everything outside DonkAI and anything-llm is low severity. Unguard's and shopflow's 16 are real (containers
-that run as root). RepoMap's own 5 `swallowed-exception` hits are best-effort `status`/`serve` queries against
-optional tables, where `except Exception: pass` is a deliberate choice: that is the rule's known noise (it
-cannot tell a best-effort display from a lost audit record) and is why it is `low`, confidence 0.4.
-The three rules that only fire on a shape this
-specific (`fail-open-validation-guard`, `static-health-check`, `unused-raw-sql-helper`) produced zero
-findings on every other repository, which is the intent and also means their precision on unseen code
-is unmeasured.
+Unguard's and shopflow's 16 are real (containers that run as root). RepoMap's own 5 are best-effort
+`status`/`serve` queries against optional tables, where `except Exception: pass` is a deliberate choice: that
+is the rule's known noise (it cannot tell a best-effort display from a lost audit record), which is why it is
+`low`, confidence 0.4.
 
-**How `redos` works and where it stops.** `redos.py` parses the pattern (Python `re` and JavaScript
-syntax: classes, escapes, counted quantifiers, named/atomic groups, lookarounds) into atoms with
-character classes, then looks for the two shapes above. It reads the *pattern*, never the data: a
-regex only ever run on a short trusted string is not exploitable, and the finding says so. It does not
-model backreferences, lookaround interaction, or engine-specific optimisations (V8 and `re` both
-memoise some cases).
+**How `redos` works and where it stops.** `redos.py` parses the pattern (Python `re` and JavaScript syntax:
+classes, escapes, counted quantifiers, named/atomic groups, lookarounds) into atoms with character classes,
+then looks for the two shapes above. It reads the *pattern*, never the data: a regex only ever run on a short
+trusted string is not exploitable, and the finding says so. It does not model backreferences, lookaround
+interaction, or engine-specific optimisations.
 
-A bug found by testing it on a real repository, worth recording: the first version of
-`swallowed-exception` located its `try:` with a regex anchored at end-of-string over the whole file
-prefix, which is quadratic and did not finish on anything-llm's largest file. A ReDoS rule that
-hangs on a real repo is exactly the failure it exists to find; it now walks up at most 120 lines.
+Two bugs found by running these rules on real code, worth recording: the first `swallowed-exception` located
+its `try:` with a regex anchored at end-of-string over the whole file prefix, which did not finish on
+anything-llm's largest file; and `redos`, run over this repository, flagged the first version of the
+JS empty-`catch` regex as exponential (a crafted run of `//` could have stalled the scan). Both are fixed
+and have regression tests.
 
 ## Confidence factors (`confidence.py`)
 

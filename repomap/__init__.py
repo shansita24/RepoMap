@@ -15,7 +15,7 @@ TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) in
                     #     no longer collide and silently corrupt/drop each other's findings
                     # v3: per-root visit budget + `truncated` in taint stats; the old global
                     #     8000-visit cap silently starved later files once calls resolved better
-RULES_VERSION = 23# v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
+RULES_VERSION = 24# v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,
                     #     never actually produced; business-logic leads sharpened to name
@@ -84,6 +84,9 @@ RULES_VERSION = 23# v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     #      Python handler function NAME (e.g. "login") as if it were a
                     #      middleware array, silently suppressing absence findings across
                     #      every FastAPI/Flask/Django service scanned
+                    # v24: removed the five repo-shaped rules added in v23 (fail-open-validation-guard,
+                    #      missing-input-limit, agent-approval-auto-granted, static-health-check,
+                    #      unused-raw-sql-helper): they fired only on the reviewed repositories
                     # v23: redos.py (static regex shape analysis), defect_rules.py (fail-open
                     #      validation guard, unbounded request field, swallowed exception, CORS
                     #      credentials wildcard, long-lived JWT), docker_rules.py (root user,
