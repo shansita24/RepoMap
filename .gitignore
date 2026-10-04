@@ -9,3 +9,6 @@ dist/
 .env
 .env.local
 *.local.env
+
+# coverage.py data
+.coverage

@@ -81,9 +81,10 @@ A client call sends the full path; the match is segment-wise (`exact` / `mounted
 everything and is not evidence.
 
 **Client detection** covers `fetch`, `axios` (including an instance exported from another module),
-`got`/`ky`, Python `requests`/`httpx`/`aiohttp`/`urllib`, Go `net/http`, Java
-`RestTemplate`/`WebClient`/OkHttp/Apache/`java.net.http`, C# `HttpClient`, PHP Guzzle/Laravel
-`Http::`. URLs are followed through concatenation, template literals, f-strings,
+`got`/`ky`, Python `requests`/`httpx`/`aiohttp`/`urllib` (including `s = requests.Session()` and
+`c = httpx.Client(base_url=…)` under any variable name), Go `net/http`, Java
+`RestTemplate`/`WebClient`/OkHttp/Apache/`java.net.http`, C# `HttpClient` (any receiver name, when the URL is
+unmistakable), PHP Guzzle/Laravel `Http::`. URLs are followed through concatenation, template literals, f-strings,
 `%`/`.format`/`Sprintf`, `path.join`, env accessors, module constants, `config.services.users`
 objects, client factories (`getUserApi()`), and constructor injection (`new Client(System.getenv("X"))`).
 Test, mock and example paths are skipped.
@@ -140,7 +141,8 @@ drove the fixes below, so it is not a held-out benchmark.
   dead code and service-mesh routing are invisible.
 * Same-origin frontend calls to the frontend's *own* server routes appear as `same-origin`; the hop
   from there to a backend is found where the server route's own outbound call is extracted.
-* Fallback hosts in `process.env.X || 'http://svc:5000'` are not used as evidence; the env var is.
+* In `process.env.X || 'http://svc:5000'` the env var is the evidence and the literal default is ignored; a
+  fallback with no env var on either side (`a ?? 'http://svc:1/p'`) does use the literal.
 * Env bindings come from line scanners over helm values / compose / k8s / `.env`, not a YAML or
   Helm-template renderer; templated values (`{{ ... }}`, `${VAR}` without default) bind nothing.
 
@@ -154,3 +156,25 @@ drove the fixes below, so it is not a held-out benchmark.
 | manifest, discovery, env bindings, orchestration | `workspace.py` |
 | report | `report_workspace.py` |
 | CLI | `repomap workspace init|link` in `cli.py` |
+
+## Test coverage
+
+`python -m coverage run --branch --source=repomap -m pytest tests/test_httpcalls*.py tests/test_linker.py
+tests/test_mounts.py tests/test_multirepo_*.py tests/test_workspace.py tests/test_unguard_multirepo.py` then
+`coverage report`, statement + branch, for the multi-repo modules:
+
+| module | covered |
+|---|---:|
+| `linker.py` | 98% |
+| `mounts.py` | 98% |
+| `workspace.py` | 98% |
+| `report_workspace.py`, `servicenames.py` | 100% |
+| `httpcalls.py` | 93% |
+
+What is left in `httpcalls.py` is almost entirely defensive `return None` guards inside per-language matchers and
+two Java source-window fallbacks; it is not hiding untested logic, but it is also not exercised. The Unguard
+integration tests skip when no checkout is present (`UNGUARD_DIR`), so a machine without it measures lower.
+Tests that found bugs while being written (each is now a regression test): URI-template literals truncated by
+the query-string split, a `requests.Session()` under an arbitrary name, C# receivers not named like a client,
+a base-path variable read as a second host, protocol-relative `//host/path` read as a path, one-line route
+handlers hiding their outbound call, public domains matching a member by first label.

@@ -267,7 +267,7 @@ def _literal_parts(prefix: str, quote: str, body: str, lang: str, resolve: Resol
             out.append(("lit", body[pos:m.start()]))
         inner = next((g for g in m.groups() if g), "") if m.groups() else ""
         if rx is _FMT_HOLE or not inner:
-            out.append(("var", "?"))
+            out.append(("var", _UNKNOWN))
         else:
             out.extend(_hole_part(inner if rx is not _PHP_HOLE else "$" + inner.lstrip("$"),
                                   lang, resolve, depth, seen))
@@ -326,7 +326,7 @@ def _operand_parts(op: str, lang: str, resolve: Resolver | None, depth: int,
         return sub
     # a call / member chain we cannot read: still a hole, but keep its last identifier
     tail = re.findall(r"[A-Za-z_]\w*", op)
-    return [("var", tail[-1] if tail else "?")]
+    return [("var", tail[-1] if tail else _UNKNOWN)]
 
 
 def _format_subst(fmt_tok: str, args: list[str], lang: str, resolve: Resolver | None,
@@ -347,7 +347,7 @@ def _format_subst(fmt_tok: str, args: list[str], lang: str, resolve: Resolver | 
         if idx < len(args):
             out.extend(_hole_part(args[idx], lang, resolve, depth, seen))
         else:
-            out.append(("var", "?"))
+            out.append(("var", _UNKNOWN))
         pos = m.end()
     if pos < len(body):
         out.append(("lit", body[pos:]))
@@ -357,12 +357,16 @@ def _format_subst(fmt_tok: str, args: list[str], lang: str, resolve: Resolver | 
 def _parts(expr: str, lang: str, resolve: Resolver | None, depth: int,
            seen: frozenset[str]) -> list[tuple[str, str]]:
     e = _strip_parens(_squash(expr))
+    e = re.sub(r"\.(?:toString\(\)|href|toURL\(\)|toExternalForm\(\)|toASCIIString\(\))$", "", e)
     if not e or depth > 6:
         return []
     # `process.env.X || 'http://localhost'` / `a ?? b`: prefer the alternative that reads config
     alts = [a for a in split_top(e, ("||", "??", " or ")) if a.strip()]
     if len(alts) > 1:
-        pick = next((a for a in alts if env_names(a)), alts[0])
+        # prefer the alternative that reads config; else a literal default that names a host or path
+        pick = next((a for a in alts if env_names(a)),
+                    next((a for a in alts if _literal_body(a.strip()) and re.search(r"://|^['\"`]/", a.strip())),
+                         alts[0]))
         return _parts(pick, lang, resolve, depth + 1, seen)
     # fmt.Sprintf / String.format / "…".format(…)
     args = _balanced_call(e, _FMT_FN)
@@ -405,6 +409,9 @@ def _parts(expr: str, lang: str, resolve: Resolver | None, depth: int,
     return out
 
 
+#: name of the placeholder for a variable whose name is unknown; must not contain URL-significant
+#: characters (`?` would be taken for a query string and cut the placeholder in half)
+_UNKNOWN = "_unknown"
 _PH = re.compile(r"\x00([EV])([^\x00]*)\x00")
 
 
@@ -418,12 +425,15 @@ def _only_hostish(prefix: str) -> bool:
 
 def _assemble(parts: list[tuple[str, str]]) -> UrlParts:
     raw = "".join(v if k == "lit" else f"\x00{'E' if k == 'env' else 'V'}{v}\x00" for k, v in parts)
+    scheme_relative = bool(re.match(r"^//[A-Za-z0-9]", raw))       # `//cdn.example.com/a.js`: a host, not a path
+    if scheme_relative:
+        raw = "https:" + raw
     s = re.sub(r"(?<!:)/{2,}", "/", raw)
-    s = re.sub(r"^\x00[EV][^\x00]*\x00(?=://)", "", s)        # `${scheme}://host`
+    s = re.sub(r"^\x00[EV][^\x00]*\x00(?=://)", "http", s)    # `${scheme}://host`: the scheme is a variable
     out = UrlParts()
     m = re.match(r"^(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*):/{1,2}(?P<rest>.*)$", s, re.S)
     if m:
-        out.scheme = m.group("scheme").lower()
+        out.scheme = None if scheme_relative else m.group("scheme").lower()
         rest = m.group("rest")
         slash = rest.find("/")
         auth, path = (rest, "") if slash < 0 else (rest[:slash], rest[slash:])
@@ -442,11 +452,17 @@ def _assemble(parts: list[tuple[str, str]]) -> UrlParts:
         auth = re.sub(r":(?:\d+|\x00[EV][^\x00]*\x00)$", "", auth)
         for kind, name in _PH.findall(auth):
             if kind == "E":
-                if not re.search(r"(?i)port$", name) and name not in out.host_envs:
+                if re.search(r"(?i)port$", name):
+                    continue
+                if looks_like_base_path_env(name) and (out.host_envs or _PH.sub("", auth).strip(" .:")):
+                    # `HOST + BASE_PATH`: the second variable is a path prefix, not another host
+                    if name not in out.base_path_envs:
+                        out.base_path_envs.append(name)
+                elif name not in out.host_envs:
                     out.host_envs.append(name)
             else:
                 v = re.sub(r"^(?:this|self)\.", "", name)
-                if v != "?" and v not in out.host_vars:
+                if v != _UNKNOWN and v not in out.host_vars:
                     out.host_vars.append(v)
         lit_host = _PH.sub("", auth).strip(" .:").lower()
         if lit_host and lit_host in LOCAL_HOSTS:
@@ -508,7 +524,8 @@ _CONFIG_CALL = re.compile(r"(?:\?Config::get|config)\(\s*['\"]([\w.\-]+)['\"][^)
 _FACTORY = re.compile(r"^(?P<fn>[A-Za-z_$][\w$]*)\((?P<fargs>[^()]*)\)$")
 _CREATE_CLIENT = re.compile(
     r"(?:axios\.create|createAxiosInstance|ky\.create|got\.extend|new\s*HttpClient|"
-    r"axios\.default\.create|wretch)\s*\(")
+    r"axios\.default\.create|wretch|requests\.Session|requests\.session|httpx\.(?:Async)?Client|"
+    r"aiohttp\.ClientSession|urllib3\.PoolManager)\s*\(")
 _CS_VERB = {"GetAsync": "GET", "GetStringAsync": "GET", "GetByteArrayAsync": "GET",
             "GetStreamAsync": "GET", "GetFromJsonAsync": "GET", "PostAsync": "POST",
             "PostAsJsonAsync": "POST", "PutAsync": "PUT", "PutAsJsonAsync": "PUT",
@@ -680,13 +697,33 @@ class _Index:
             return self._instance_cache[file]
         self._instance_cache[file] = {}            # import cycles resolve to "nothing found"
         out: dict[str, UrlParts] = {}
+        fa = self.files.get(file)
+        calls_at: dict[int, list] = defaultdict(list)
+        for c in (fa.calls if fa else ()):
+            calls_at[c.line].append(c)
         for scope in self.assigns[file].values():
             for target, lst in scope.items():
-                for _, rhs in lst:
-                    if _CREATE_CLIENT.search(rhs):
-                        base = re.search(r"(?:baseURL|prefixUrl|baseUrl)\s*:\s*([^,}]+)", rhs)
-                        arg = base.group(1) if base else (split_args(rhs[rhs.find("(") + 1:])[:1] or [""])[0]
-                        out[target] = parse_url_expr(arg, "", None)
+                for line, rhs in lst:
+                    if not _CREATE_CLIENT.search(rhs):
+                        continue
+                    bm = re.search(r"(?:baseURL|prefixUrl|baseUrl)\s*:\s*([^,}]+)|base_url\s*=\s*([^,)]+)", rhs)
+                    # the IR keeps a call's argument values (not keyword names) but renders an assigned
+                    # call as `f()`, so a constructor's arguments come from the call fact on that line
+                    ctor_args = next((c.args for c in calls_at.get(line, ())
+                                      if _CREATE_CLIENT.search(c.callee_expr + "(")), [])
+                    pylike = bool(re.search(r"requests\.|httpx\.|aiohttp\.|urllib3\.|os\.environ|getenv", rhs))
+                    if bm:
+                        arg = (bm.group(1) or bm.group(2)).strip()
+                    elif pylike:
+                        arg = ""
+                        for cand in (ctor_args or split_args(rhs[rhs.find("(") + 1: rhs.rfind(")")])):
+                            p0 = parse_url_expr(cand, "python", None)
+                            if p0.host_envs or p0.host_literal or p0.scheme:
+                                arg = cand
+                                break
+                    else:
+                        arg = (split_args(rhs[rhs.find("(") + 1:])[:1] or [""])[0]
+                    out[target] = parse_url_expr(arg, "python" if pylike else "", None)
         # `const { internal } = require('../clients/http')`: the instance lives in the module it came from
         for name, tf in list(self.imports[file].items()):
             if name not in out and tf != file:
@@ -863,9 +900,12 @@ def _py_call(fa: FileAnalysis, c: Call, ce: str, index: _Index) -> HttpCall | No
         recv, verb = m.group("recv"), m.group("verb")
         lib = bool(_PY_LIB_RECV.match(recv))
         tail = _tail(recv)
-        if not lib and not (_CLIENT_RECV.match(tail) and tail not in _GENERIC_TAILS):
+        inst = None if lib else index.client_instances(fa.path).get(_clean_target(recv))
+        if inst is not None:
+            lib = True                      # `s = requests.Session(); s.get(...)`
+        elif not lib and not (_CLIENT_RECV.match(tail) and tail not in _GENERIC_TAILS):
             return None
-        client = recv.split(".")[0] if lib else "http-client"
+        client = recv.split(".")[0] if lib and inst is None else "http-client"
         if verb == "request":
             vlit = _literal_text(args[0])
             if not vlit or vlit.lower() not in _VERB_NAMES:
@@ -876,9 +916,13 @@ def _py_call(fa: FileAnalysis, c: Call, ce: str, index: _Index) -> HttpCall | No
     if not raw:
         return None
     u = parse_url_expr(raw, "python", res)
-    if not _urlish(u, raw):
+    base = index.client_instances(fa.path).get(_clean_target(recv)) if "recv" in locals() and not _PY_LIB_RECV.match(recv)         else None
+    if base is not None:
+        u.host_literal = u.host_literal or base.host_literal
+    if not _urlish(u, raw) and not (base and (base.host_envs or base.host_literal)):
         return None
     return _make(fa, c.line, c.caller, client, method, raw, u, index, lib=lib,
+                 extra_hosts=base.host_envs if base else None, extra_base=base.base_path_envs if base else None,
                  evidence=[f"{ce}()"], resolved=not _literal_body(raw.strip()))
 
 
@@ -887,15 +931,16 @@ def _cs_call(fa: FileAnalysis, c: Call, ce: str, index: _Index) -> HttpCall | No
     if not m or m.group("name") not in _CS_VERB or not c.args:
         return None
     recv = m.group("recv")
-    if not re.search(r"(?i)client|http", _tail(recv)):
-        return None
+    named = bool(re.search(r"(?i)client|http", _tail(recv)))
     res = index.resolver(fa.path, c.caller, c.line)
     raw = c.args[0]
     u = parse_url_expr(raw, "csharp", res)
-    if not _urlish(u, raw):
+    # `GetAsync/PostAsync/...` are HttpClient's own verbs, so any receiver is accepted when the URL
+    # itself is unmistakable (a host or a leading-slash path); a name hint is not required
+    if not _urlish(u, raw) or (not named and not (u.host_literal or u.host_envs or u.scheme)):
         return None
     return _make(fa, c.line, c.caller, "httpclient", _CS_VERB[m.group("name")], raw, u, index,
-                 lib=True, evidence=[f"{recv}.{m.group('name')}()"],
+                 lib=named, evidence=[f"{recv}.{m.group('name')}()"],
                  resolved=not _literal_body(raw.strip()))
 
 

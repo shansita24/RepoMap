@@ -22,6 +22,7 @@ import json
 import re
 from pathlib import Path
 
+from . import docker_rules
 from . import rulekit as rk
 from .model import Finding
 
@@ -53,7 +54,8 @@ def scan(repo: Path, tracked: list[str] | None = None) -> list[Finding]:
         if kind == "yaml" and "NetworkPolicy" in text:
             has_netpol = True
         if kind == "docker":
-            out += _docker_unlocked(rel, text) + _shell_auth(rel, text) + _curl_pipe(rel, text)
+            out += (_docker_unlocked(rel, text) + _shell_auth(rel, text) + _curl_pipe(rel, text)
+                    + docker_rules.docker_user(rel, text) + docker_rules.docker_dev_server(rel, text))
         elif kind == "package":
             out += _git_dependency(rel, text)
         elif kind == "json":
@@ -69,8 +71,10 @@ def scan(repo: Path, tracked: list[str] | None = None) -> list[Finding]:
                     out += _k8s_secret_env(rel, text)
                     if re.search(r"(?m)^kind\s*:\s*(Deployment|StatefulSet|DaemonSet)\b", text):
                         workloads.append((rel, text))
-                elif re.search(r"(?m)^services\s*:", text) and "environment" in text:
-                    out += _compose_secret_env(rel, text)
+                elif re.search(r"(?m)^services\s*:", text):
+                    out += docker_rules.compose_ports(rel, text)
+                    if "environment" in text:
+                        out += _compose_secret_env(rel, text)
         elif kind == "terraform":
             out += _tf_ingress(rel, text) + _tf_user_data_env(rel, text)
         elif kind == "shell":

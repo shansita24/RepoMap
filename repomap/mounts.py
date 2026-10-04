@@ -81,10 +81,6 @@ def _bindings(fa: FileAnalysis, text: str) -> dict[str, str]:
             for orig, alias in _AS_PAIR.findall(line):
                 if orig in bind:
                     bind[alias] = bind[orig]
-                else:
-                    tail = orig.lstrip(".")
-                    if tail in bind:
-                        bind[alias] = bind[tail]
     return bind
 
 

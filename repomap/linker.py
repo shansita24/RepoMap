@@ -172,10 +172,8 @@ class ServiceIndex:
             if len(key) < 3:
                 continue
             if first.endswith("-" + key) or first.endswith("_" + key):
-                if len(key) > best_len:
+                if len(key) > best_len:                 # the longest matching suffix wins
                     best, best_len = list(svcs), len(key)
-                elif len(key) == best_len:
-                    best += [s for s in svcs if s not in best]
         if best:
             return best
         toks = core_tokens(first)

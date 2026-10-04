@@ -59,7 +59,7 @@ class LangSpec:
 
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
-    version = 8   # v8: HTTP-client receivers (axios.create) are not routes; v7: Spring method-level @RequestMapping + ASP.NET [controller]; v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
+    version = 9   # v9: a one-argument `x.get('/p')` is not a route; v8: HTTP-client receivers (axios.create) are not routes; v7: Spring method-level @RequestMapping + ASP.NET [controller]; v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
                   #     and Endpoint.handler keeps 160 chars (middleware arrays like
                   #     `[validatedRequest, flexUserRoleValid([...])]` were cut at 60)
 
@@ -488,6 +488,10 @@ def _routes_from_calls(ctx: _Ctx, frameworks: dict[str, str], lang_default: str 
         # `.get("key")` on some object — confirmed live: ~166 of 518
         # "endpoints" on a real Express repo were `.get("page")`-style noise.
         if not (path.startswith("/") or path.startswith("*")):
+            continue
+        # a route registration always has a handler after the path; `client.get("/x")` with a
+        # single argument is an outbound request (and `use`/`all` mounts carry a router)
+        if _second_arg_text(ctx, node) == "?":
             continue
         fw = frameworks.get(obj or "", frameworks.get("*", lang_default or "http"))
         ctx.fa.endpoints.append(

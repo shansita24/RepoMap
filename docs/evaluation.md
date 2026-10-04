@@ -332,3 +332,47 @@ why `agent/adversary.py` exists. It does not yet promote a verified lead
 into a `security.json` finding (see `docs/agent-architecture.md`'s trust-
 boundary note) — that bridge is the honest next step if this number needs
 to move further, not another rule.
+
+## v0.33: native detectors for the DonkAI and anything-llm reviews
+
+Scores below are **native only** (no `--external` scanners), the same three checkouts, same label files.
+
+| Benchmark | v0.31 native | v0.33 native | notes |
+|---|---|---|---|
+| anything-llm (42) | 25/42 (60%) | **27/42 (64%)** | + `redos` (SR-39), + `agent-approval-auto-granted` (SR-22) |
+| PromptMe (9) | 9/9 (100%) | 9/9 (100%) | unchanged |
+| DonkAI (9) | 1/9 (11%) | **7/9 (78%)** | with Bandit + Checkov it was 4/9 at v0.31; now 7/9 with or without them |
+
+DonkAI by finding: SR-01 (compose port on 0.0.0.0), SR-05 (unbounded `/chat` body), SR-07 (root
+container) and SR-09 (swallowed exception) moved from "needs an external scanner or unreachable" to
+native; SR-04 (fail-open guard) became exact once a rule claimed it. SR-03 (`/vulnerabilities` serves
+the answers) and SR-08 (silent-failure modes in a registry) remain missed.
+
+**Read this honestly.**
+
+1. **DonkAI is no longer held out.** It was this project's generalization test because no rule had
+   been shaped by it. These rules were written after reading its review, so 7/9 is a *fit*, the same
+   status anything-llm has. The label file still records the original `capability: gap` predictions
+   (they were frozen before the first scored run and are not rewritten); the by-capability table now
+   shows those "gap" findings as exact, which is the visible record of that.
+2. **One label changed.** SR-04's `hit_rules` was `[]` ("no rule claims this"); it now lists
+   `fail-open-validation-guard`. SR-22 in anything-llm likewise gained `agent-approval-auto-granted`.
+   The reviewer's findings are untouched; only the finding→detector mapping moved.
+3. **The generalization evidence is the false-positive census** in `docs/security-rules.md`: on three
+   repositories no rule was written against (Unguard, shopflow, RepoMap itself) the new rules produced
+   21 findings, all low severity: 16 real root containers and 5 `swallowed-exception` hits on best-effort
+   status queries in this repository's own CLI (defensible code the rule cannot distinguish from a lost
+   audit record). That says the rules are not noisy; it does not say they would *find* something on an
+   unseen repository.
+4. **The earlier argument that SR-04 is unreachable still holds for the general case.** The old text
+   above says flagging "every two-condition boolean check backed by a `.get()`" would be noise. The rule
+   shipped here is much narrower: a *tuple-unpacked verdict from a validate/check/verify-named call*
+   tested as `not <verdict> and <other>`. It matched once across six repositories. It does not know that
+   `detection_result` is `{}` on the oversized path; it flags the shape that makes that bug possible.
+5. **What still needs the agentic layer.** anything-llm's 15 remaining misses are cross-file business
+   logic (an imported skill choosing its own approval identity, a mobile token bypassing middleware, a
+   forgeable prompt delimiter) and sibling inconsistencies that depend on what a helper *means*
+   (`validURL` is a syntax check, not an SSRF guard). None of those has a shape a regex can carry.
+
+Reproduce: `python -m repomap security <checkout> -o out.json` then
+`python -m evaluation.benchmark out.json --labels evaluation/benchmarks/<name>.json`.
