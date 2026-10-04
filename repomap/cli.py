@@ -213,6 +213,30 @@ def main(argv: list[str] | None = None) -> int:
                          "reading GITHUB_REPOSITORY")
     scan_knobs(ci)
 
+    wsp = sub.add_parser("workspace", help="analyse several repositories / monorepo packages "
+                         "together and link their HTTP calls (docs/multi-repo.md)")
+    wsub = wsp.add_subparsers(dest="ws_cmd", required=True)
+    wi = wsub.add_parser("init", help="draft a repomap.workspace.json from a monorepo or a "
+                         "folder of cloned repositories")
+    wi.add_argument("root", type=Path)
+    wi.add_argument("--depth", type=int, default=1, help="how many directory levels to look for "
+                    "services (default 1: root/*)")
+    wi.add_argument("--experimental", action="append", default=[], metavar="GLOB",
+                    help="member names matching this glob get tier=experimental (repeatable)")
+    wi.add_argument("--name", default=None)
+    wi.add_argument("--out", type=Path, default=None, help="default: <root>/repomap.workspace.json")
+    wi.add_argument("--force", action="store_true", help="overwrite an existing manifest")
+    wl = wsub.add_parser("link", help="analyse the members and link calls to endpoints")
+    wl.add_argument("manifest", type=Path, help="repomap.workspace.json (or the directory holding it)")
+    wl.add_argument("--out", type=Path, default=None, help="output directory (default: <manifest dir>/.repomap-workspace)")
+    wl.add_argument("--tier", action="append", default=None, metavar="TIER",
+                    help="tiers to analyse (repeatable; default: prod). `--tier all` analyses everything")
+    wl.add_argument("--security", action="store_true",
+                    help="also run the security scan per member and report findings other repos can reach")
+    wl.add_argument("--no-cache", action="store_true")
+    wl.add_argument("--jobs", type=int, default=1, metavar="N")
+    wl.add_argument("-q", "--quiet", action="store_true")
+
     ir = sub.add_parser("investigation", help="show a stored investigation record")
     ir.add_argument("id")
     ir.add_argument("--cache-dir", type=Path, default=None)
@@ -234,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "investigation":
         return _cmd_investigation(args)
+    if args.cmd == "workspace":
+        return _cmd_workspace(args)
 
     try:
         repo = resolve_repo_source(args.path)
@@ -278,6 +304,56 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # ===========================================================================
+
+def _cmd_workspace(args) -> int:
+    from . import workspace as W
+    from .report_workspace import write_workspace_json, write_workspace_markdown
+
+    if args.ws_cmd == "init":
+        root = args.root.resolve()
+        if not root.is_dir():
+            print(f"error: {root} is not a directory", file=sys.stderr)
+            return 2
+        out = args.out or (root / "repomap.workspace.json")
+        if out.exists() and not args.force:
+            print(f"error: {out} exists (use --force to overwrite)", file=sys.stderr)
+            return 2
+        data = W.init_manifest(root, depth=args.depth, experimental=tuple(args.experimental),
+                               name=args.name)
+        if not data["members"]:
+            print(f"error: no service directories found under {root} (try --depth 2)", file=sys.stderr)
+            return 2
+        out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        tiers: dict[str, int] = {}
+        for m in data["members"]:
+            tiers[m["tier"]] = tiers.get(m["tier"], 0) + 1
+        print(f"wrote {out}: {len(data['members'])} members "
+              f"({', '.join(f'{n} {t}' for t, n in tiers.items())}), "
+              f"{len(data['manifests'])} deployment files bound")
+        print("review it: member names double as service names, so rename or add `aliases` where a "
+              "deployment file calls a service something else.")
+        return 0
+
+    try:
+        ws = W.load_workspace(args.manifest)
+    except W.WorkspaceError as e:
+        for problem in e.args[0]:
+            print(f"error: {problem}", file=sys.stderr)
+        return 2
+    out_dir = (args.out or (ws.root / ".repomap-workspace")).resolve()
+    tiers = None if args.tier and "all" in args.tier else tuple(args.tier or (W.DEFAULT_TIER,))
+    model = W.analyze_workspace(
+        ws, out_dir, tiers=tiers, security=args.security, use_cache=not args.no_cache, jobs=args.jobs,
+        progress=(lambda *_: None) if args.quiet else (lambda a, b: print(f"[{a}] {b}", file=sys.stderr)))
+    write_workspace_json(model, out_dir / "workspace.json")
+    write_workspace_markdown(model, out_dir / "workspace.md")
+    st = model["stats"]
+    print(f"{st['analyzed']}/{st['services']} members analysed, {st['http_calls']} http calls: "
+          f"{st['linked']} linked, {st['intra_repo']} intra-repo, {st['unlinked']} unlinked; "
+          f"{st['service_edges']} service edges")
+    print(f"wrote {out_dir / 'workspace.md'} and {out_dir / 'workspace.json'}")
+    return 0
+
 
 def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
     if not repo.is_dir():

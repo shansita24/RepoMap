@@ -515,8 +515,10 @@ the negated form rather than risk flagging safe code as vulnerable.
 
 ## What's not attempted at all
 
-- No multi-repository correlation (cross-repo API/identity/data-flow
-  reasoning) — this build is scoped to a single repository end-to-end.
+- Multi-repository correlation is limited to **HTTP/REST service-to-service links** (`repomap
+  workspace`, `docs/multi-repo.md`). There is no cross-repo data-flow/taint, identity, or
+  GraphQL/WebSocket/Supabase linking, and every single-repo scan (`analyze`, `security`) is
+  still scoped to one repository.
 - No production-only context (live traffic, feature-flag state, real
   credentials/secrets values, infrastructure topology beyond what's declared
   in-repo).

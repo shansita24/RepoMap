@@ -24,6 +24,7 @@ source of truth.
 | `repomap analyze <repo>` | yes | repository intelligence: symbols, imports, call graph, cycles, endpoints, security-relevant locations (Markdown + JSON + Mermaid) |
 | `repomap security <repo>` | yes | SAST: tainted source→sink data-flow paths, evidence-backed findings (SQLi, command/code injection, path traversal, SSRF, open redirect, XSS, template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization/IDOR, **LLM-agent tools with no identity check — OWASP LLM08:2025-Excessive Agency**, **LLM-agent executors with no injected-content protection — OWASP LLM01:2025-Prompt Injection**), attack surface, dependencies, security knowledge graph. Each finding also carries an **impact** statement and, where a clean fit exists, **NIST SP 800-53** / **MITRE ATT&CK** mappings alongside CWE/OWASP (see `docs/security-rules.md`). `--external [semgrep,bandit,gitleaks,checkov]` folds in local-scanner findings, deduplicated and confidence-corroborated against the native ones. `--osv` checks declared dependencies against osv.dev for known CVE/GHSA/PYSEC advisories, off by default — one of three opt-in network calls in RepoMap, see the network-access note in `docs/limitations.md`. `--history` scans git history (not just the working tree) for credential-shaped files added in any past commit, even ones later deleted — local only, no network, see `docs/limitations.md` for scope. |
 | `repomap ci <repo> --base <ref>` | yes | **advisory PR security review, GitHub Actions ready**: runs `security --since <base>` (cache fast-path), filters findings to changed files, emits workflow annotations + a `$GITHUB_STEP_SUMMARY` — exit 0 by default (`--fail-on <severity>` to block). `--post-comment` optionally posts that summary to the PR directly via the GitHub API (needs `GITHUB_TOKEN`, off by default). See `docs/ci-integration.md`. |
+| `repomap workspace init|link <dir>` | yes | **multi-repo**: analyse a monorepo's packages / several repositories together and link each outbound HTTP call to the endpoint it reaches in another repo (service graph, per-call evidence, unlinked calls by reason, optional cross-repo finding reachability). See `docs/multi-repo.md`. |
 | `repomap findings / attack-surface / dependencies / trace` | yes | focused queries over the last security run |
 | `repomap ask <repo> "<question>"` | yes (LLM optional) | repository-grounded answer with evidence; adds a semantic top-up when a memory index exists |
 | `repomap recall <repo> "<query>"` | yes | semantic search over the memory index (symbols / endpoints / findings); needs a prior `analyze --memory` |
@@ -96,6 +97,9 @@ repomap investigate ./myrepo "..." --llm ollama:llama3.1 --dynamic  # LLM picks 
 
 repomap ci        ./myrepo --base origin/main            # advisory PR review, changed files only
 repomap ci        ./myrepo --base origin/main --fail-on high  # opt-in: block on high/critical
+
+repomap workspace init ./platform --experimental 'poc-*'   # draft repomap.workspace.json
+repomap workspace link ./platform                          # link calls across the prod-tier members
 ```
 
 `repomap serve` is a single-file, dependency-free dashboard (stdlib `http.server`)
@@ -191,7 +195,7 @@ invalidation; memory rows are hash-gated per item; multi-repo, multi-run.
 `external-scanners.md` · `agent-architecture.md` · `agent-tools.md` ·
 `dependency-analysis` (in `security-engine.md`) · `evaluation.md` ·
 `performance.md` · `ai-memory-tools-survey.md` · `memory.md` ·
-`ci-integration.md` · `limitations.md`.
+`ci-integration.md` · `multi-repo.md` · `limitations.md`.
 
 ## Layout
 

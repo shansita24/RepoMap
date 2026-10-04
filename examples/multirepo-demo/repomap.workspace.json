@@ -1,0 +1,12 @@
+{
+  "name": "demo-platform",
+  "members": [
+    {"name": "web",        "path": "monorepo/apps/web", "role": "frontend",  "tier": "prod"},
+    {"name": "api",        "path": "monorepo/apps/api", "role": "backend",   "tier": "prod"},
+    {"name": "superset",   "path": "superset-analytics", "role": "analytics", "tier": "prod",
+     "aliases": ["analytics"]},
+    {"name": "ai-services", "path": "ai-services",      "role": "ai",        "tier": "prod"},
+    {"name": "poc-agent",  "path": "experimental/poc-agent", "tier": "experimental"}
+  ],
+  "manifests": ["deploy/values.yaml"]
+}

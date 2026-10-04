@@ -104,9 +104,21 @@ _JAVA_CALLS = r"""
 def _java_endpoints(ctx: _Ctx) -> None:
     text = ctx.src.decode("utf-8", "replace")
     base = ""
-    bm = re.search(r"@RequestMapping\(\s*(?:path\s*=\s*)?['\"]([^'\"]*)['\"]", text)
+    # only a class-level @RequestMapping is a prefix; one sitting on a method is an endpoint
+    bm = re.search(
+        r"@RequestMapping\(\s*(?:(?:path|value)\s*=\s*)?['\"]([^'\"]*)['\"][^)]*\)"
+        r"(?:\s*@\w+(?:\([^)]*\))?)*\s*(?:(?:public|abstract|final)\s+)*(?:class|interface)\b", text)
     if bm:
         base = bm.group(1)
+    for m in re.finditer(r"@RequestMapping\(\s*(?:(?:path|value)\s*=\s*)?['\"]([^'\"]*)['\"]([^)]*)\)", text):
+        if bm and m.start() == bm.start():
+            continue
+        vm = re.search(r"RequestMethod\.(GET|POST|PUT|DELETE|PATCH)", m.group(2))
+        line = text.count("\n", 0, m.start()) + 1
+        hm = re.search(r"\b([A-Za-z_]\w*)\s*\(", text[m.end():m.end() + 300])
+        path = "/" + "/".join(p for p in (base.strip("/"), m.group(1).strip("/")) if p)
+        ctx.fa.endpoints.append(_mk_endpoint(ctx, vm.group(1) if vm else "ALL", path, "spring",
+                                             hm.group(1) if hm else "?", line))
     pat = re.compile(
         r"@(Get|Post|Put|Delete|Patch)Mapping\(\s*"
         r"(?:path\s*=\s*|value\s*=\s*)?['\"]([^'\"]*)['\"]")
@@ -243,7 +255,8 @@ _CS_CALLS = r"""
 def _cs_endpoints(ctx: _Ctx) -> None:
     text = ctx.src.decode("utf-8", "replace")
     rm = re.search(r'\[Route\(\s*"([^"]*)"', text)
-    base = rm.group(1).replace("[controller]", "").strip("/") if rm else ""
+    cm = re.search(r"class\s+(\w+?)(?:Controller)?\s*(?::|\{|$)", text[rm.end():]) if rm else None
+    base = rm.group(1).replace("[controller]", cm.group(1).lower() if cm else "").strip("/") if rm else ""
     for m in re.finditer(r'\[Http(Get|Post|Put|Delete|Patch)\(\s*(?:"([^"]*)")?\s*\)', text):
         verb, sub = m.group(1).upper(), (m.group(2) or "")
         line = text.count("\n", 0, m.start()) + 1

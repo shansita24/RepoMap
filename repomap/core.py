@@ -17,6 +17,7 @@ import os
 import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable
 
@@ -203,6 +204,20 @@ def analyze_repo(
         "changed_files": sorted(changed) if changed is not None else None,
     }
     model = build_model(repo, results, graphs, stats, sec)
+    # outbound HTTP requests: the client half of a cross-repo link (see linker.py).
+    # Derived from the IR just built, never cached per file, never able to fail an analysis.
+    from .httpcalls import extract_http_calls
+
+    def _read(rel: str) -> str | None:
+        try:
+            return (repo / rel).read_text("utf-8", "replace")
+        except OSError:
+            return None
+
+    model["http_calls"] = [asdict(h) for h in extract_http_calls(results, read_text=_read)]
+    model["statistics"]["http_calls"] = len(model["http_calls"])
+    from .mounts import extract_mounts
+    model["mounts"] = extract_mounts(results, read_text=_read)      # route prefixes (see mounts.py)
     if security_model is not None:
         for k in ("_lang_by_file", "_handlers_reaching_db", "_handler_params",
                   "_agent_executors"):

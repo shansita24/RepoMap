@@ -1,0 +1,15 @@
+# deployment values: this is where env vars get bound to services
+web:
+  env:
+    API_BASE_URL: http://api.platform.svc.cluster.local:8080
+api:
+  env:
+    SUPERSET_URL: http://superset.platform.svc.cluster.local:8088
+    AI_SERVICE_URL: http://ai-services.platform.svc.cluster.local:8000
+ai-services:
+  env:
+    EVERSTAGE_API_URL: http://api.platform.svc.cluster.local:8080
+poc-agent:
+  env:
+    API_BASE_URL: http://api.platform.svc.cluster.local:8080
+    AI_SERVICE_URL: http://ai-services.platform.svc.cluster.local:8000

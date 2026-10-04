@@ -1,0 +1,156 @@
+# Multi-repo analysis (`repomap workspace`)
+
+RepoMap analyses one repository at a time. A *workspace* analyses several — a monorepo's
+frontend and backend, a separately-deployed analytics service, an AI service, experimental
+repos — and links **outbound HTTP calls in one member to endpoints in another**. The result
+is a service dependency graph in which every edge carries the file and line on both ends.
+
+```bash
+repomap workspace init ~/code/platform --experimental "poc-*" --experimental "exp-*"
+$EDITOR ~/code/platform/repomap.workspace.json          # review members, tiers, aliases
+repomap workspace link ~/code/platform                  # prod tier
+repomap workspace link ~/code/platform --tier all       # everything, experimental included
+repomap workspace link ~/code/platform --security       # + findings other repos can reach
+```
+
+Outputs, in `<manifest dir>/.repomap-workspace/`: `workspace.md` (graph, tables, unlinked
+calls by reason) and `workspace.json` (everything, machine-readable). A runnable example is in
+[`examples/multirepo-demo`](../examples/multirepo-demo/).
+
+## The manifest
+
+```json
+{
+  "name": "platform",
+  "members": [
+    {"name": "web",      "path": "monorepo/apps/web", "role": "frontend", "tier": "prod"},
+    {"name": "api",      "path": "monorepo/apps/api", "role": "backend",  "tier": "prod"},
+    {"name": "superset", "path": "../superset",       "aliases": ["analytics"], "tier": "prod"},
+    {"name": "ai-poc",   "path": "../ai-poc",         "tier": "experimental"}
+  ],
+  "manifests": ["deploy/values.yaml"],
+  "domains": ["example.com"],
+  "env": {"SUPERSET_URL": "https://analytics.example.com"}
+}
+```
+
+| key | meaning |
+|---|---|
+| `members[].name` | the service's identity. Deployment files and env-var names are matched against it |
+| `members[].aliases` | other names the service goes by (`user-service` for `shopflow-users`; `analytics` for Superset) |
+| `members[].tier` | `prod` is analysed by default; `--tier experimental` / `--tier all` widen it. A prod call into an unanalysed tier is *reported*, not dropped |
+| `members[].base_path` | a prefix the whole service is mounted under behind a gateway |
+| `manifests` | extra deployment files (helm values, compose, k8s, `.env`) for env-var → service bindings. Files under the workspace root and each member are discovered automatically |
+| `domains` | public domains that are *yours*. `api.example.com` then resolves to the member `api`; without this it would not (see below) |
+| `env` | hand-written bindings; win over scanned ones and are labelled in the evidence |
+
+`init` finds directories with a project marker (`package.json`, `pyproject.toml`, `pom.xml`,
+`go.mod`, `*.csproj`, …) or a `.git`; `--depth 2` reaches `apps/*` in a monorepo. Members that
+share a leading word (`shopflow-users`, `shopflow-gateway`, `shopflow-orders`) are also known
+by the short name (`users`), because a deployment calls them that.
+
+Each member is analysed independently with its own cache (`<out>/cache/<member>/`), so a change in
+one repository re-analyses only that repository; linking is a join over the stored results.
+
+## What gets linked, and on what evidence
+
+**1. Which service is called?** The target is rarely a literal URL. Evidence, strongest first:
+
+| `target_how` | evidence | confidence |
+|---|---|---|
+| `host-literal` | `https://analytics.example.com/...` matches a member name or alias | 0.92 |
+| `manifest-env` | `USER_AUTH_SERVICE_ADDRESS` is bound to `unguard-user-auth-service` in a helm/compose/k8s/`.env` file | 0.95 |
+| `env-convention` | the env var's *name* spells the service (`USER_AUTH_SERVICE_ADDRESS` → `user-auth-service`) | 0.80 |
+| `lexical` | a host *variable* named for a service (`likeServiceUrl`). Never used for relative URLs | 0.50 |
+
+A public domain (`api.stripe.com`) does **not** match a member called `api` by its first label;
+only an explicit alias or a declared `domains` entry makes it internal.
+
+**2. Which endpoint?** Method + templated path (`/users/{id}`, `:id`, `<int:id>`, `${x}` all
+become `{}`), after composing the server's route prefixes and the client's base path:
+
+* Express `app.use('/api', router)` (including inline `require('./router')`)
+* FastAPI `APIRouter(prefix=…)` + `include_router(…, prefix=…)`; Flask `Blueprint(url_prefix=…)` +
+  `register_blueprint(…, url_prefix=…)`; Django `path('api/', include('app.urls'))`; DRF
+  `router.register(...)` (expanded to a list and a detail route, method `ALL`)
+* ASP.NET `[Route("[controller]-service")]`; Spring class-level `@RequestMapping`
+* client base paths from a bound `…_BASE_PATH` env var
+
+A client call sends the full path; the match is segment-wise (`exact` / `mounted` / `suffix` /
+`catch-all`). A partial (`suffix`) overlap needs a literal segment — `/{}` is a suffix of
+everything and is not evidence.
+
+**Client detection** covers `fetch`, `axios` (including an instance exported from another module),
+`got`/`ky`, Python `requests`/`httpx`/`aiohttp`/`urllib`, Go `net/http`, Java
+`RestTemplate`/`WebClient`/OkHttp/Apache/`java.net.http`, C# `HttpClient`, PHP Guzzle/Laravel
+`Http::`. URLs are followed through concatenation, template literals, f-strings,
+`%`/`.format`/`Sprintf`, `path.join`, env accessors, module constants, `config.services.users`
+objects, client factories (`getUserApi()`), and constructor injection (`new Client(System.getenv("X"))`).
+Test, mock and example paths are skipped.
+
+## What is reported instead of linked
+
+Every outbound call lands in exactly one bucket, and `workspace.md` lists them with examples:
+
+| reason | meaning |
+|---|---|
+| `same-origin` | relative URL with no host: the caller's own origin (e.g. a Next.js app calling its own `/ui/api/...` routes). Matched against the caller's own endpoints → `intra_repo`, otherwise listed |
+| `target-unresolved` | a host that matches no member — third party, or a repo not in the workspace |
+| `target-not-analyzed` | the target is in a tier that was not analysed |
+| `target-has-no-endpoints` | the target was found but the extractors read no routes from it (unsupported framework) |
+| `no-matching-endpoint` / `method-mismatch` | the target exists, the route does not — often a genuine bug (a dead client call) |
+| `dynamic-target` | the URL, or its whole path, is only known at runtime |
+| `ambiguous-target` | two members fit equally; both are named, neither is picked |
+| `channel-not-modeled` | GraphQL (Apollo, graphql-request, `gql`), WebSocket, Supabase realtime: **detected and counted**, not yet joined to a server |
+
+`--security` additionally joins each reported finding that sits on an endpoint with the repos
+that call that endpoint (`reachability` in `workspace.json`).
+
+## Measured on Unguard
+
+[Unguard](https://github.com/dynatrace-oss/unguard): 16 services, 7 languages, dependencies declared in
+a helm chart. `python -m evaluation.multirepo <checkout>`:
+
+| | with the chart's env bindings | env-var names only |
+|---|---|---|
+| declared service edges found | 14 / 15 | 14 / 15 |
+| edges found that the chart does not declare | 0 | 0 |
+| hand-verified endpoint links correct | 30 / 30 | 30 / 30 |
+
+The one miss (`frontend-nextjs → ad-service`) is reported as `target-has-no-endpoints`: the ad
+service is an ASP.NET Razor app the extractors read no routes from.
+
+How much that proves: the chart is both the ground truth and (in the first column) the linker's
+source of env bindings, so the second column is the more independent number. The 30 endpoint links were
+selected from the tool's output and each checked by hand against the callee source, so that figure
+measures **precision of what was linked**, not recall of every endpoint-level call. Unguard also
+drove the fixes below, so it is not a held-out benchmark.
+
+## Limitations
+
+* **HTTP/REST only.** GraphQL, WebSocket and Supabase-realtime calls are inventoried, not joined.
+  For a system that leans on them the graph under-reports until those channels get their own linkers.
+* **Endpoint coverage is the ceiling.** If the framework's routes are not extracted, calls to it cannot
+  link. Known gaps: ASP.NET Razor pages and minimal APIs, Next.js route handlers (`app/api/**`),
+  Go router *groups* (`server.Group(prefix)` — the link is found but the effective path lacks the group
+  prefix), DRF viewset `@action`s, Spring/JAX-RS beyond mapping annotations.
+* **Identity needs evidence.** A call whose target is only a runtime value is reported, never guessed.
+  A service reachable only through an API gateway's path rewriting needs `base_path`.
+* **Static, not observed.** A link is "this code can call that route", not "it does". Feature flags,
+  dead code and service-mesh routing are invisible.
+* Same-origin frontend calls to the frontend's *own* server routes appear as `same-origin`; the hop
+  from there to a backend is found where the server route's own outbound call is extracted.
+* Fallback hosts in `process.env.X || 'http://svc:5000'` are not used as evidence; the env var is.
+* Env bindings come from line scanners over helm values / compose / k8s / `.env`, not a YAML or
+  Helm-template renderer; templated values (`{{ ... }}`, `${VAR}` without default) bind nothing.
+
+## Where it lives
+
+| piece | file |
+|---|---|
+| `HttpCall` fact | `model.py`; extractor `httpcalls.py` (derived after parsing, not cached per file) |
+| route-composition facts | `mounts.py` |
+| linker | `linker.py` |
+| manifest, discovery, env bindings, orchestration | `workspace.py` |
+| report | `report_workspace.py` |
+| CLI | `repomap workspace init|link` in `cli.py` |

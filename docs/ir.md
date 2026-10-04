@@ -36,6 +36,17 @@ dynamically" survives into the IR.
 | `ExternalService` | kind, file, line, language, target, method, symbol, evidence |
 | `TestCase` | kind (`unit`/`integration`/`security`/`api`/`auth`), name, file, line, language, covers[] |
 
+## Multi-repo entities (derived after parsing, not per-file cached)
+
+| Entity | Purpose |
+|---|---|
+| `HttpCall` | an outbound request: file, line, language, client, method, path (templated, `{}` for params), channel (`http`/`graphql`/`websocket`/`supabase-realtime`), host_literal, host_envs[], base_path_envs[], hints[], local, dynamic, confidence, evidence[] — `model["http_calls"]` |
+| `Mount` | a route-composition fact (`own` prefix, `include` prefix + target file, `route` synthetic endpoint) — `model["mounts"]` |
+
+Like the security entities these are computed from the IR plus a little source text each time
+`analyze` runs, so they never invalidate the parse cache. `linker.py` joins them across repositories;
+see `docs/multi-repo.md`.
+
 ## Rules
 
 - Never fabricate a `file`/`line` — every entity points at real IR.

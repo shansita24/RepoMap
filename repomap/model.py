@@ -338,6 +338,53 @@ class ExternalService:
         return self
 
 
+#: how a service-to-service call travels. Only "http" is linked to endpoints today;
+#: the others are recorded as an inventory so a multi-repo report can say which
+#: communication it does NOT model, instead of silently drawing an incomplete graph.
+CHANNELS = {"http", "graphql", "websocket", "supabase-realtime"}
+
+
+@dataclass
+class HttpCall:
+    """An outbound request one repository makes — the *client half* of a
+    cross-repo link (`Endpoint` is the server half).
+
+    Derived, not parsed: `httpcalls.extract_http_calls` builds it from the IR
+    (`Call` / `Assign` / `Import`) plus a source window where the IR loses
+    information (Java builder chains), so it is never part of the per-file parse
+    cache and adding it invalidates nothing.
+
+    The target is deliberately kept as *evidence*, not a resolved service: in a
+    real microservice system the host is an environment variable
+    (`USER_AUTH_SERVICE_ADDRESS`) that only a deployment manifest binds to a
+    service, so naming the callee is the linker's job (`linker.py`), which has
+    the whole workspace in view.
+    """
+    file: str
+    line: int
+    language: str
+    client: str                         # axios|fetch|okhttp|httpclient|requests|laravel-http|net/http|...
+    method: str | None = None           # GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS; None = not statically known
+    path: str | None = None             # normalised template, e.g. /users/{}/posts; None = host only / dynamic
+    channel: str = "http"
+    url_expr: str = ""                  # the raw expression the target was read from (evidence)
+    host_literal: str | None = None     # a literal host in the URL (`http://user-auth-service:8080/..`)
+    host_envs: list[str] = field(default_factory=list)       # env vars that supply host / base URL
+    base_path_envs: list[str] = field(default_factory=list)  # env vars that supply a path prefix
+    hints: list[str] = field(default_factory=list)           # lexical tokens (class / variable / file names)
+    symbol: str | None = None           # qualified name of the enclosing function / method
+    local: bool = False                 # target is localhost: the service itself or a sidecar
+    dynamic: bool = False               # target is caller-supplied at runtime (cannot be linked)
+    confidence: float = 0.0             # confidence this IS the described request (not link confidence)
+    evidence: list[str] = field(default_factory=list)
+    id: str = ""
+
+    def finalize(self) -> "HttpCall":
+        self.id = make_id("http", self.file, self.line, self.channel, self.method,
+                          self.path, self.url_expr[:80])
+        return self
+
+
 @dataclass
 class TestCase:
     kind: str                          # unit|integration|security|api|auth

@@ -32,6 +32,14 @@ _KINDS = {
 
 _HTTP = {"get", "post", "put", "delete", "patch", "head", "options", "all", "use"}
 
+# receivers that *send* requests: `axios.get("/x")` is an outbound call, not a route.
+_CLIENT_NAMES = frozenset({"axios", "got", "ky", "superagent", "request", "$http", "http", "https",
+                           "fetch", "needle", "undici", "wretch"})
+_CLIENT_ASSIGN = re.compile(
+    r"(?<![\w$.])([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?"
+    r"(?:(?:axios|ky|got|superagent|wretch|needle)\s*\.\s*(?:create|extend|default)\b|"
+    r"new\s+(?:Axios|HttpClient|ApiClient|RestClient)\b|ky\s*\(|got\s*\(|wretch\s*\()")
+
 
 @dataclass
 class LangSpec:
@@ -51,7 +59,7 @@ class LangSpec:
 
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
-    version = 6   # v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
+    version = 8   # v8: HTTP-client receivers (axios.create) are not routes; v7: Spring method-level @RequestMapping + ASP.NET [controller]; v4: Call.args + Assign facts; v5: routes must start with "/" or "*",
                   #     and Endpoint.handler keeps 160 chars (middleware arrays like
                   #     `[validatedRequest, flexUserRoleValid([...])]` were cut at 60)
 
@@ -459,6 +467,8 @@ def _routes_from_calls(ctx: _Ctx, frameworks: dict[str, str], lang_default: str 
     if q is None:
         return
     verb_re = re.compile(r"(?:([\w$]+)\.)?([a-zA-Z]+)$")
+    clients = set(_CLIENT_NAMES)
+    clients.update(m.group(1) for m in _CLIENT_ASSIGN.finditer(ctx.src.decode("utf-8", "replace")))
     for _pat, caps in QueryCursor(q).matches(ctx.tree.root_node):
         node = (caps.get("call") or [None])[0]
         callee = (caps.get("callee") or [None])[0]
@@ -468,7 +478,7 @@ def _routes_from_calls(ctx: _Ctx, frameworks: dict[str, str], lang_default: str 
         if not m:
             continue
         obj, verb = m.group(1), m.group(2).lower()
-        if verb not in _HTTP:
+        if verb not in _HTTP or (obj and obj in clients):
             continue
         path = _first_string_arg(ctx, node)
         if path is None:
