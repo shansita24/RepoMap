@@ -101,6 +101,40 @@ def main(argv: list[str] | None = None) -> int:
                         "set, the Markdown report gains an Executive-summary narrative "
                         "and an Attack chains section, generated strictly from the "
                         "findings already in the report — never from anything else.")
+    ag = s.add_argument_group("agentic SAST (an AI security researcher investigates through RepoMap's tools; "
+                              "docs/agentic-sast.md)")
+    ag.add_argument("--agentic", action="store_true",
+                    help="run the agentic engine instead of the deterministic report. Needs an AI provider "
+                         "(Ollama, OpenAI or Anthropic); it never silently degrades to a non-AI scan")
+    ag.add_argument("--provider", choices=["ollama", "openai", "anthropic"], default=None,
+                    help="default: REPO_MAP_AI_PROVIDER, else Ollama if reachable, else a configured cloud key")
+    ag.add_argument("--model", default=None, help="e.g. gpt-5.6-sol, gpt-6-sol, claude-opus, or an Ollama model "
+                    "(default: REPO_MAP_AI_MODEL)")
+    ag.add_argument("--fast-model", default=None, help="cheaper model for planning/deduplication "
+                    "(REPO_MAP_AI_FAST_MODEL); defaults to --model")
+    ag.add_argument("--reasoning-model", default=None, help="stronger model for authorization, business logic and "
+                    "verification (REPO_MAP_AI_REASONING_MODEL); defaults to --model")
+    ag.add_argument("--max-steps", type=int, default=60, metavar="N", help="model turns per investigator (default 60); "
+                    "at the limit open questions are reported UNCERTAIN")
+    ag.add_argument("--severity", default="low", choices=["low", "medium", "high", "critical"],
+                    help="lowest severity to report")
+    ag.add_argument("--confidence", default="confirmed", choices=["confirmed", "likely", "uncertain", "all"],
+                    help="lowest verdict to report (default: confirmed only; 'all' includes rejected hypotheses)")
+    ag.add_argument("--multi-repo", metavar="MANIFEST", type=Path, default=None,
+                    help="investigate a workspace (repomap.workspace.json): all members plus the service graph")
+    ag.add_argument("--blind", action="store_true",
+                    help="evaluation mode: no rule-engine hints reach the agent, only structural facts")
+    ag.add_argument("--analysts", default=None, metavar="LIST",
+                    help="comma list of investigators (authentication,authorization,injection,error_handling,dataflow,"
+                         "business_logic,configuration,llm,supply_chain,multi_repo); default: planned from the repo")
+    ag.add_argument("--rounds", type=int, default=2, metavar="N",
+                    help="passes over each investigator's work queue (default 2: a later pass takes what is still open)")
+    ag.add_argument("--no-coverage", action="store_true",
+                    help="skip surface enumeration, the work queue and the coverage ledger (the agent decides what to read)")
+    ag.add_argument("--parallel", type=int, default=1, metavar="N", help="run N investigators at once")
+    ag.add_argument("--json", dest="agentic_json", action="store_true", help="write agentic findings as JSON")
+    ag.add_argument("--sarif", action="store_true", help="write agentic findings as SARIF 2.1.0")
+    ag.add_argument("--html", action="store_true", help="write the agentic report as HTML")
     scan_knobs(s)
 
     pl = sub.add_parser("plan", help="show the read/skip triage decision (reads nothing)")
@@ -237,6 +271,25 @@ def main(argv: list[str] | None = None) -> int:
     wl.add_argument("--jobs", type=int, default=1, metavar="N")
     wl.add_argument("-q", "--quiet", action="store_true")
 
+    bm = sub.add_parser("benchmark", help="evaluate the agentic SAST engine against the reviewed benchmark findings")
+    bsub = bm.add_subparsers(dest="bench_cmd", required=True)
+    bs = bsub.add_parser("sast", help="DonkAI 9 + PromptMe 9 + anything-llm 42 findings, scored semantically")
+    bs.add_argument("--blind", action="store_true", help="evaluation mode: the agent gets only the repository")
+    bs.add_argument("--repos", default="donkai,promptme,anything-llm")
+    bs.add_argument("--path", action="append", default=[], metavar="NAME=DIR", help="checkout location override")
+    bs.add_argument("--checkouts", type=Path, default=None, help="folder holding the checkouts (default ~/.repomap/repos)")
+    bs.add_argument("--provider", choices=["ollama", "openai", "anthropic"], default=None)
+    bs.add_argument("--model", default=None)
+    bs.add_argument("--fast-model", default=None)
+    bs.add_argument("--reasoning-model", default=None)
+    bs.add_argument("--max-steps", type=int, default=60)
+    bs.add_argument("--rounds", type=int, default=2)
+    bs.add_argument("--no-coverage", action="store_true", help="no surface queue / ledger")
+    bs.add_argument("--blind-findings", action="append", default=[], metavar="NAME=FILE",
+                    help="findings-<repo>.json from an earlier --blind run, to fill the 'Blind AI' column of the comparison")
+    bs.add_argument("--parallel", type=int, default=1)
+    bs.add_argument("--out", type=Path, default=None, help="write results (JSON) and per-repo reports here")
+
     ir = sub.add_parser("investigation", help="show a stored investigation record")
     ir.add_argument("id")
     ir.add_argument("--cache-dir", type=Path, default=None)
@@ -260,6 +313,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_investigation(args)
     if args.cmd == "workspace":
         return _cmd_workspace(args)
+    if args.cmd == "benchmark":
+        return _cmd_benchmark(args)
 
     try:
         repo = resolve_repo_source(args.path)
@@ -282,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
         from .server import serve
         return serve(repo, cache_dir, host=args.host, port=args.port,
                      open_browser=not args.no_browser)
+    if args.cmd == "security" and getattr(args, "agentic", False):
+        return _cmd_agentic(args, repo, cache_dir)
     if args.cmd in ("analyze", "security"):
         return _cmd_scan(args, repo, cache_dir)
     if args.cmd == "findings":
@@ -304,6 +361,121 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # ===========================================================================
+
+def _build_router(args):
+    from .sast.providers import ProviderUnavailable, build_router
+    try:
+        return build_router(provider=args.provider, model=args.model, fast_model=getattr(args, "fast_model", None),
+                            reasoning_model=getattr(args, "reasoning_model", None))
+    except ProviderUnavailable as e:
+        print(f"error: {e}", file=sys.stderr)
+        return None
+
+
+def _cmd_agentic(args, repo: Path, cache_dir: Path) -> int:
+    from .sast.agent import Budget
+    from .sast.lead import LeadAgent, build_contexts
+    from .sast.report import render_text, to_html, to_json, to_sarif
+    from .sast.schema import CONFIRMED, LIKELY, REJECTED, UNCERTAIN
+    built = _build_router(args)
+    if built is None:
+        return 2
+    router, notes = built
+    say = (lambda m: None) if getattr(args, "quiet", False) else (lambda m: print(f"[agentic] {m}", file=sys.stderr))
+    for n in notes:
+        say(n)
+    say(f"models: {router.describe()}")
+    contexts, workspace = build_contexts(repo, cache_dir, blind=args.blind, use_cache=not args.no_cache,
+                                         manifest=args.multi_repo, progress=say)
+    only = [x.strip() for x in args.analysts.split(",")] if args.analysts else None
+    try:
+        result = LeadAgent(router, contexts, workspace=workspace,
+                           budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds),
+                           analysts=only, parallel=args.parallel, progress=say, coverage=not args.no_coverage).run()
+    except Exception as e:                                         # ProviderUnavailable mid-run, etc.
+        print(f"error: agentic scan failed: {e}", file=sys.stderr)
+        return 2
+    floor = {"confirmed": (CONFIRMED,), "likely": (CONFIRMED, LIKELY), "uncertain": (CONFIRMED, LIKELY, UNCERTAIN),
+             "all": (CONFIRMED, LIKELY, UNCERTAIN, REJECTED)}[args.confidence]
+    shown = result.reportable(include=floor, min_severity=args.severity)
+    out = (args.output or (repo / ".repomap")).resolve()
+    out = out.parent if out.suffix else out
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "agentic-sast.txt").write_text(render_text(result, shown), encoding="utf-8")
+    written = ["agentic-sast.txt"]
+    if args.agentic_json or "json" in args.format:
+        (out / "agentic-sast.json").write_text(to_json(result, shown), encoding="utf-8")
+        written.append("agentic-sast.json")
+    if args.sarif:
+        (out / "agentic-sast.sarif").write_text(to_sarif(result, shown), encoding="utf-8")
+        written.append("agentic-sast.sarif")
+    if args.html:
+        (out / "agentic-sast.html").write_text(to_html(result, shown), encoding="utf-8")
+        written.append("agentic-sast.html")
+    m = result.metrics
+    print(f"agentic SAST: {len(shown)} reported ({m['confirmed']} confirmed, {m['likely']} likely, {m['uncertain']} "
+          f"uncertain, {m['rejected']} rejected), {m['steps']} model turns, {m['tokens_in'] + m['tokens_out']} tokens, "
+          f"{m['seconds']}s -> {', '.join(str(out / w) for w in written)}")
+    if "native_candidates" in m:
+        print(f"native candidates {m['native_candidates']} (agent-confirmed {m['native_confirmed']}, dismissed "
+              f"{m['native_dismissed']}, not settled {m['native_unreviewed']}); agent-discovered {m['ai_discovered']}; "
+              f"surfaces {m['surfaces']} ({m['items_investigated']} investigated, {m['items_unresolved']} unresolved)")
+    return 0
+
+
+def _cmd_benchmark(args) -> int:
+    import json as _json
+    from .sast.agent import Budget
+    from .sast.benchmark import BENCHMARKS, run_benchmark
+    built = _build_router(args)
+    if built is None:
+        return 2
+    router, notes = built
+    paths = {k: Path(v) for k, v in (x.split("=", 1) for x in args.path)}
+    which = tuple(x.strip() for x in args.repos.split(",") if x.strip())
+    bad = [w for w in which if w not in BENCHMARKS]
+    if bad:
+        print(f"error: unknown benchmark(s) {bad}; choose from {', '.join(BENCHMARKS)}", file=sys.stderr)
+        return 2
+    runs, text = run_benchmark(router, which=which, blind=args.blind,
+                               budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds),
+                               parallel=args.parallel, paths=paths, checkout_root=args.checkouts,
+                               progress=lambda m: print(f"[benchmark] {m}", file=sys.stderr),
+                               coverage=not args.no_coverage)
+    from .sast.benchmark import evaluate, format_comparison, load_findings, load_truth
+    from .sast.schema import CONFIRMED as _C
+    blind_files = {k: Path(v) for k, v in (x.split("=", 1) for x in args.blind_findings)}
+    truth = load_truth()
+    comparisons = []
+    for r in runs:
+        if r.error:
+            continue
+        bm = None
+        if r.name in blind_files:
+            bm = evaluate([t for t in truth if t["benchmark"] == r.name], load_findings(blind_files[r.name]), router, counted=(_C,))
+        comparisons.append(format_comparison(r, bm))
+    if comparisons:
+        text += "\n" + "\n\n".join(comparisons) + "\n"
+    print(text)
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "benchmark.txt").write_text(text, encoding="utf-8")
+        for r, c in zip([r for r in runs if not r.error], comparisons):
+            (args.out / f"comparison-{r.name}.txt").write_text(c + "\n", encoding="utf-8")
+        from .sast.report import to_json as _agent_json
+        for r in runs:                                   # what the agent actually reported, for gap analysis
+            (args.out / f"findings-{r.name}.json").write_text(_agent_json(r.result), encoding="utf-8")
+            (args.out / f"transcripts-{r.name}.json").write_text(_json.dumps(r.result.analysts, indent=1), encoding="utf-8")
+        (args.out / "benchmark.json").write_text(_json.dumps({
+            "blind": args.blind, "models": router.describe(),
+            "repos": {r.name: {"total": r.total, "confirmed": r.detected("confirmed"),
+                               "likely_or_better": r.detected("likely_or_better"), "metrics": r.result.metrics,
+                               "matches": {k: [m.__dict__ for m in v] for k, v in r.matches.items()},
+                               "native_matches": [m.__dict__ for m in r.native_matches], "mode": r.mode,
+                               "ledger": r.result.ledger, "native_candidates": r.result.candidates,
+                               "error": r.error} for r in runs}}, indent=1), encoding="utf-8")
+    return 0
+
 
 def _cmd_workspace(args) -> int:
     from . import workspace as W
