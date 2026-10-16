@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict
 
-from .catalog import Catalog
+from .catalog import Catalog, MARKUP_SINKS
 from .model import DataFlowPath, DataFlowStep, FileAnalysis
 
 _IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
@@ -141,8 +141,8 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                     base_cat, steps, san = tainted[next(iter(hit))]
                 else:
                     base_cat, steps, san = src_pat.subcategory, [], False
-                san_pat = (cat.match_sanitizer(a.rhs_call or "", fn.language)
-                           or cat.match_sanitizer(a.rhs, fn.language))
+                san_pat = (_real_sanitizer(cat.match_sanitizer(a.rhs_call or "", fn.language), a.rhs)
+                           or _real_sanitizer(cat.match_sanitizer(a.rhs, fn.language), a.rhs))
                 new_steps = list(steps)
                 if not steps and src_pat:
                     new_steps.append(DataFlowStep("source", a.rhs[:120], fn.file,
@@ -166,6 +166,8 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             sink_pat = cat.match_sink(c.callee_expr, fn.language)
             if not sink_pat:
                 continue
+            if sink_pat.id in MARKUP_SINKS and not any(_MARKUP.search(arg) for arg in c.args):
+                continue
             arg_ids: set[str] = set()
             for arg in c.args:
                 arg_ids |= _idents(arg)
@@ -182,7 +184,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             # a sanitiser applied *at the call site* (e.g. execute("... ?", (int(x),)))
             arg_sanitizer = None
             for arg in c.args:
-                sp = cat.match_sanitizer(arg, fn.language)
+                sp = _real_sanitizer(cat.match_sanitizer(arg, fn.language), arg)
                 if sp:
                     arg_sanitizer = sp
                     break
@@ -268,6 +270,23 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             "inter_procedural": sum(1 for p in paths if p.hops > 0),
         },
     }
+
+
+# A "placeholder" (`?`, `%s`, `:name`) only parameterises a query when the VALUES travel separately. `"... '%s'" % name`, `"...{}".format(name)`
+# and an f-string contain the same placeholder text yet splice the value into the SQL, which is the classic injection.
+_MARKUP = re.compile(r"""<\s*[A-Za-z!/][^<>]{0,200}>|<\s*[A-Za-z]+\s*["'`]""")
+_SPLICED = re.compile(r"""["']\s*%\s*[\w(\[{]|\.format\s*\(|(?<![\w])[fF]["']|["']\s*\+|\+\s*["']""")
+
+
+def _spliced(text: str) -> bool:
+    return bool(_SPLICED.search(text or ""))
+
+
+def _real_sanitizer(pat, text: str):
+    """A sanitizer match, discarding the SQL-placeholder one when the text builds the query by string formatting."""
+    if pat is not None and pat.id == "san.sql-param" and _spliced(text):
+        return None
+    return pat
 
 
 def _clean_params(params) -> list[str]:

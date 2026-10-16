@@ -1,0 +1,405 @@
+{
+ "description": "Synthetic detection-coverage fixtures: invented small repositories, each with an expected label. Not derived from any benchmark repository.",
+ "cases": [
+  {
+   "id": "SEC-001",
+   "category": "secrets",
+   "expected": true,
+   "match": "hardcoded-secret|secret",
+   "detector": "secrets scan (native) / Gitleaks / Bandit B105",
+   "note": "",
+   "file": "settings.py"
+  },
+  {
+   "id": "SEC-002",
+   "category": "secrets",
+   "expected": true,
+   "match": "private-key|committed-private-key|hardcoded-secret",
+   "detector": "private-key material (native secrets + hygiene)",
+   "note": "",
+   "file": "deploy/server.key"
+  },
+  {
+   "id": "SEC-003",
+   "category": "secrets",
+   "expected": true,
+   "match": "env-file|hardcoded-secret|committed-env",
+   "detector": "committed environment file (hygiene) / secrets scan",
+   "note": "",
+   "file": ".env"
+  },
+  {
+   "id": "SEC-004",
+   "category": "secrets",
+   "expected": false,
+   "match": "env-file|hardcoded-secret|committed-env",
+   "detector": "placeholder template must not be flagged",
+   "note": "",
+   "file": ".env.example"
+  },
+  {
+   "id": "HIS-001",
+   "category": "history-secrets",
+   "expected": true,
+   "match": "secret-in-history|history",
+   "detector": "history secret scan",
+   "note": "",
+   "file": "credentials.json",
+   "history": [
+    {
+     "write": "credentials.json",
+     "content": "{\"client_id\": \"abc123\", \"client_secret\": \"Zk3pQ9xV7mN2bT5wL8rY1cH4dF6gJ0aS\", \"private_key\": \"-----BEGIN RSA PRIVATE KEY-----\\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun\\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun\\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun\\n-----END RSA PRIVATE KEY-----\\n\"}",
+     "commit": "add creds"
+    },
+    {
+     "delete": "credentials.json",
+     "commit": "remove creds"
+    }
+   ]
+  },
+  {
+   "id": "HIS-002",
+   "category": "history-secrets",
+   "expected": false,
+   "match": "secret-in-history|history",
+   "detector": "a placeholder in history must not be flagged",
+   "note": "",
+   "file": "credentials.json",
+   "history": [
+    {
+     "write": "credentials.json",
+     "content": "{\"client_id\": \"changeme\", \"client_secret\": \"changeme\"}",
+     "commit": "add template"
+    },
+    {
+     "delete": "credentials.json",
+     "commit": "remove template"
+    }
+   ]
+  },
+  {
+   "id": "SQLI-001",
+   "category": "injection",
+   "expected": true,
+   "match": "sqli|sql",
+   "detector": "taint rule sqli / Bandit B608",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "SQLI-002",
+   "category": "injection",
+   "expected": true,
+   "match": "sqli|sql",
+   "detector": "taint rule sqli (JS)",
+   "note": "",
+   "file": "server.js"
+  },
+  {
+   "id": "SQLI-003",
+   "category": "injection",
+   "expected": false,
+   "match": "sqli|sql",
+   "detector": "parameterised query must not be flagged",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "SSRF-001",
+   "category": "ssrf",
+   "expected": true,
+   "match": "ssrf|server-side-request",
+   "detector": "taint rule ssrf",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "SSRF-002",
+   "category": "ssrf",
+   "expected": true,
+   "match": "ssrf|server-side-request",
+   "detector": "taint rule ssrf (JS)",
+   "note": "",
+   "file": "server.js"
+  },
+  {
+   "id": "SSRF-003",
+   "category": "ssrf",
+   "expected": false,
+   "match": "ssrf|server-side-request",
+   "detector": "a constant destination must not be flagged",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "CMD-001",
+   "category": "injection",
+   "expected": true,
+   "match": "command-injection|code-injection|B60[25]|os-system|shell-injection",
+   "detector": "taint rule command-injection / Bandit B605",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "CMD-002",
+   "category": "injection",
+   "expected": true,
+   "match": "command-injection|code-injection|B60[25]|os-system|shell-injection",
+   "detector": "taint rule command-injection (JS)",
+   "note": "",
+   "file": "server.js"
+  },
+  {
+   "id": "CMD-003",
+   "category": "injection",
+   "expected": false,
+   "match": "command-injection|code-injection|B60[25]|os-system|shell-injection",
+   "detector": "argument list with validated input must not be flagged as injection",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "PATH-001",
+   "category": "injection",
+   "expected": true,
+   "match": "path-traversal|path",
+   "detector": "taint rule path-traversal",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "PATH-002",
+   "category": "injection",
+   "expected": false,
+   "match": "path-traversal|path",
+   "detector": "send_from_directory confinement must not be flagged",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "XSS-001",
+   "category": "injection",
+   "expected": true,
+   "match": "xss|unsafe-output|unsafe",
+   "detector": "template rule jinja-unsafe-output",
+   "note": "",
+   "file": "templates/c.html"
+  },
+  {
+   "id": "XSS-002",
+   "category": "injection",
+   "expected": true,
+   "match": "xss",
+   "detector": "taint rule xss (JS)",
+   "note": "",
+   "file": "server.js"
+  },
+  {
+   "id": "XSS-003",
+   "category": "injection",
+   "expected": false,
+   "match": "xss|unsafe-output|unsafe",
+   "detector": "an auto-escaped template must not be flagged",
+   "note": "",
+   "file": "templates/c.html"
+  },
+  {
+   "id": "DESER-001",
+   "category": "injection",
+   "expected": true,
+   "match": "deserial|pickle",
+   "detector": "taint rule insecure-deserialization / Bandit B301",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "DESER-002",
+   "category": "injection",
+   "expected": false,
+   "match": "deserial|pickle",
+   "detector": "json.loads must not be flagged",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "AUTH-001",
+   "category": "authn-authz",
+   "expected": true,
+   "match": "missing-authorization|route-guard|unguarded|missing-guard",
+   "detector": "sibling route-guard outlier (native)",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "AUTHZ-001",
+   "category": "authn-authz",
+   "expected": true,
+   "match": "missing-authorization|idor|ownership",
+   "detector": "missing-authorization (IDOR) rule",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "AUTHZ-002",
+   "category": "authn-authz",
+   "expected": false,
+   "match": "missing-authorization|idor|ownership",
+   "detector": "an ownership check must not be flagged",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "DOCK-001",
+   "category": "iac-config",
+   "expected": true,
+   "match": "curl-pipe|container-root|root-user|missing-user|unpinned|latest|CKV_DOCKER",
+   "detector": "Docker rules (native) / Checkov",
+   "note": "",
+   "file": "Dockerfile"
+  },
+  {
+   "id": "DOCK-002",
+   "category": "iac-config",
+   "expected": true,
+   "match": "privileged|all-interfaces|bind-all|CKV_DOCKER|CKV_.*priv",
+   "detector": "compose rules (native) / Checkov",
+   "note": "",
+   "file": "docker-compose.yml"
+  },
+  {
+   "id": "DOCK-003",
+   "category": "iac-config",
+   "expected": false,
+   "match": "curl-pipe|container-root|root-user|missing-user|privileged",
+   "detector": "a non-root pinned image must not be flagged for root/curl",
+   "note": "",
+   "file": "Dockerfile"
+  },
+  {
+   "id": "K8S-001",
+   "category": "iac-config",
+   "expected": true,
+   "match": "privileged|hostnetwork|host-network|CKV_K8S|runasuser|root",
+   "detector": "Kubernetes rules (native) / Checkov",
+   "note": "",
+   "file": "deploy.yaml"
+  },
+  {
+   "id": "K8S-002",
+   "category": "iac-config",
+   "expected": false,
+   "match": "privileged|hostnetwork|host-network|runasuser",
+   "detector": "a hardened pod must not be flagged for privilege",
+   "note": "",
+   "file": "deploy.yaml"
+  },
+  {
+   "id": "TF-001",
+   "category": "iac-config",
+   "expected": true,
+   "match": "CKV_AWS|public|0\\.0\\.0\\.0|open|s3|ingress",
+   "detector": "Terraform rules (native) / Checkov",
+   "note": "",
+   "file": "main.tf"
+  },
+  {
+   "id": "TF-002",
+   "category": "iac-config",
+   "expected": false,
+   "match": "public-read|0\\.0\\.0\\.0|open-ingress",
+   "detector": "a private CIDR must not be flagged as public",
+   "note": "",
+   "file": "main.tf"
+  },
+  {
+   "id": "CI-001",
+   "category": "iac-config",
+   "expected": true,
+   "match": "unpinned|mutable|permissions|pull-request-target|pull_request_target|CKV.*GHA|CKV2_GHA",
+   "detector": "CI rules (native) / Checkov / Semgrep",
+   "note": "",
+   "file": ".github/workflows/ci.yml"
+  },
+  {
+   "id": "CI-002",
+   "category": "iac-config",
+   "expected": false,
+   "match": "unpinned|mutable|permissions|pull-request-target",
+   "detector": "a pinned, least-privilege workflow must not be flagged",
+   "note": "",
+   "file": ".github/workflows/ci.yml"
+  },
+  {
+   "id": "CFG-001",
+   "category": "iac-config",
+   "expected": true,
+   "match": "flask-debug|debug",
+   "detector": "flask-debug-enabled (native) / Bandit B201",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "CFG-002",
+   "category": "iac-config",
+   "expected": true,
+   "match": "cors|permissive-cors",
+   "detector": "CORS rule (native cors-credentials-wildcard)",
+   "note": "",
+   "file": "app.py"
+  },
+  {
+   "id": "HYG-001",
+   "category": "repository-hygiene",
+   "expected": true,
+   "match": "database-file|committed-database",
+   "detector": "repository-hygiene: committed database",
+   "note": "",
+   "file": "data/app.sqlite3"
+  },
+  {
+   "id": "HYG-002",
+   "category": "repository-hygiene",
+   "expected": true,
+   "match": "bytecode|committed-bytecode|pyc",
+   "detector": "repository-hygiene: committed bytecode",
+   "note": "",
+   "file": "pkg/__pycache__/mod.cpython-311.pyc"
+  },
+  {
+   "id": "HYG-003",
+   "category": "repository-hygiene",
+   "expected": true,
+   "match": "bytecode|committed-bytecode|class",
+   "detector": "repository-hygiene: committed compiled Java",
+   "note": "",
+   "file": "build/App.class"
+  },
+  {
+   "id": "HYG-004",
+   "category": "repository-hygiene",
+   "expected": true,
+   "match": "backup|committed-backup|dump",
+   "detector": "repository-hygiene: committed backup / dump",
+   "note": "",
+   "file": "config.php.bak"
+  },
+  {
+   "id": "HYG-005",
+   "category": "repository-hygiene",
+   "expected": false,
+   "match": "database-file|committed-database",
+   "detector": "an ignored (untracked) database must not be flagged",
+   "note": "",
+   "file": "data/app.sqlite3"
+  },
+  {
+   "id": "HYG-006",
+   "category": "repository-hygiene",
+   "expected": true,
+   "match": "committed-private-key|private-key|key-material",
+   "detector": "repository-hygiene: committed private key",
+   "note": "",
+   "file": "certs/id_ed25519"
+  }
+ ]
+}

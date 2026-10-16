@@ -1,0 +1,580 @@
+{
+  "tool": "repomap-triage",
+  "run": {
+    "run_id": "promptme_v2",
+    "repository": "C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783",
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "config_fingerprint": null
+  },
+  "metrics": {
+    "scanner": {
+      "raw": 57,
+      "unique": 57,
+      "duplicates_removed": 0,
+      "per_scanner": {
+        "bandit": 57
+      },
+      "errors": {},
+      "diagnostics": {
+        "bandit": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 36,
+          "findings_raw": 57,
+          "findings_normalized": 57,
+          "suspicious": false,
+          "seconds": 1.4
+        }
+      }
+    },
+    "qwen_prefilter": {
+      "filtered": 0,
+      "kept": 18,
+      "model_dropped": 0,
+      "signal_dropped": 0,
+      "duplicates_removed": 0,
+      "function_summaries": 0,
+      "schema_failures": 0,
+      "kept_without_model_answer": 0,
+      "incorrectly_removed": "needs labelled data: see the prefilter audit in docs/triage.md"
+    },
+    "clef": {
+      "scored": 2,
+      "errors": 0,
+      "high": 1,
+      "medium": 0,
+      "low": 1,
+      "exploitable_yes": 1,
+      "exploitable_no": 1,
+      "calibrated": false,
+      "to_hypothesis": 2,
+      "direct": 0,
+      "low_priority": 0,
+      "backend": "cloudflare:@cf/cloudflare/clef-flash"
+    },
+    "hypothesis": {
+      "created": 0,
+      "failed": 0,
+      "tool_calls": 0,
+      "invalid_tool_args": 0,
+      "schema_failures": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "qwen_served": 0,
+      "qwen_fallbacks_for_outage": 0,
+      "luna_escalations": 0,
+      "primary_served": 0
+    },
+    "verification": {
+      "confirmed": 0,
+      "refuted": 0,
+      "inconclusive": 1,
+      "rounds": {
+        "2": 1
+      },
+      "tool_calls": 2,
+      "downgraded_verdicts": 1,
+      "verifier_unavailable": 0,
+      "attempt_retries": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "findings_with_verifier_failures": 0
+    },
+    "precision": {
+      "removed_before_models": {
+        "GROUPED": 16
+      },
+      "repo_context": {
+        "kind": "intentionally_vulnerable",
+        "signals": [
+          "README.md says: \"hands-on challenges\"",
+          "project.owasp.yaml says: \"hands-on challenges\"",
+          "index.md says: \"security training\"",
+          "repository name 'www-project-promptme-2c8093d783'",
+          "lab directories: challenges"
+        ],
+        "lab_paths": [
+          "challenges"
+        ]
+      }
+    },
+    "final": {
+      "by_design": 0,
+      "confirmed_vulnerabilities": 0,
+      "confirmed_incl_by_design": 0,
+      "false_positives_refuted": 0,
+      "inconclusive": 1,
+      "unverified": 0,
+      "needs_review": 1,
+      "stale_verdicts": 0,
+      "not_investigated_cap": 0,
+      "inconclusive_after_investigation": 1,
+      "inconclusive_for_infrastructure": 0,
+      "inconclusive_genuine": 1,
+      "direct_reports": 0,
+      "low_priority_logged": 0,
+      "dropped_by_prefilter": 55
+    },
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "cost": {
+      "stage_seconds": {
+        "scan": 1.41,
+        "prefilter": 51.54,
+        "confidence": 2.57,
+        "investigation": 428.51,
+        "report": 0.0
+      },
+      "tokens": {
+        "prefilter": {
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "models": {},
+          "unavailable_calls": 0
+        },
+        "hypothesis": {
+          "calls": 1,
+          "tokens_in": 12,
+          "tokens_out": 5,
+          "models": {
+            "gemini-3.8-flash": 1
+          },
+          "unavailable_calls": 0
+        },
+        "verifier": {
+          "calls": 3,
+          "tokens_in": 5376,
+          "tokens_out": 326,
+          "models": {
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast": 3
+          },
+          "unavailable_calls": 0
+        }
+      }
+    },
+    "states": {
+      "DROPPED": 55,
+      "INCONCLUSIVE": 1,
+      "NEEDS_REVIEW": 1
+    },
+    "stack": {
+      "languages": {
+        "ruby": 1,
+        "python": 36,
+        "javascript": 2
+      },
+      "frameworks": [
+        "flask"
+      ],
+      "iac": {
+        "ci": 2,
+        "docker": 2
+      },
+      "dependencies": 48,
+      "scanner_plan": {
+        "mode": "explicit",
+        "run": [
+          "bandit"
+        ],
+        "skipped": {},
+        "why": {}
+      }
+    },
+    "dependencies": {
+      "packages": 48,
+      "direct": 48,
+      "transitive": 0,
+      "by_ecosystem": {
+        "pypi": 48
+      },
+      "by_version_kind": {
+        "unspecified": 8,
+        "exact": 33,
+        "range": 7
+      },
+      "resolved_exactly": 33,
+      "unresolved": 15,
+      "manifests": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt",
+        "challenges/LLM09_Misinformation/requirements.txt",
+        "challenges/LLM10_Unbounded_Consumption/requirements.txt",
+        "requirements.txt"
+      ],
+      "lockfiles": [],
+      "manifests_without_lockfile": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt",
+        "challenges/LLM09_Misinformation/requirements.txt",
+        "challenges/LLM10_Unbounded_Consumption/requirements.txt",
+        "requirements.txt"
+      ],
+      "version_conflicts": [],
+      "osv": {
+        "state": "not_run"
+      }
+    },
+    "usage": {
+      "stages": {
+        "qwen": {
+          "findings": 18,
+          "model_calls": 6,
+          "tool_calls": 0,
+          "tokens": 1902,
+          "local": true
+        },
+        "clef": {
+          "findings": 2,
+          "model_calls": 2,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": false
+        },
+        "hypothesis": {
+          "findings": 2,
+          "model_calls": 9,
+          "tool_calls": 8,
+          "cache_hits": 0,
+          "tokens": 32982,
+          "tokens_in": 30764,
+          "tokens_out": 2218
+        },
+        "verifier": {
+          "findings": 2,
+          "model_calls": 8,
+          "tool_calls": 8,
+          "cache_hits": 1,
+          "tokens": 22562,
+          "tokens_in": 21249,
+          "tokens_out": 1313
+        }
+      },
+      "retry_calls": 1,
+      "total": {
+        "model_calls": 25,
+        "tool_calls": 16,
+        "cache_hits": 1,
+        "tokens_in": 52013,
+        "tokens_out": 3531,
+        "hosted_tokens": 55544,
+        "tokens_incl_local": 57446
+      },
+      "scanner_findings": 57,
+      "ai_candidates": 2,
+      "confirmed": 0,
+      "ratios": {
+        "tokens_per_scanner_finding": 974.5,
+        "tokens_per_ai_candidate": 27772.0,
+        "tool_calls_per_ai_candidate": 8.0,
+        "model_calls_per_confirmed": null,
+        "tokens_per_confirmed": null
+      },
+      "runtime_seconds": 484.0,
+      "budget": {
+        "limit": 300000,
+        "used": 55544,
+        "remaining": 244456,
+        "exhausted": false,
+        "reason": "",
+        "reserve": 25000
+      },
+      "tiers": {
+        "0": 2,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "budget_exhausted_findings": 0,
+      "tool_cache": {
+        "entries": 2,
+        "hits": 0,
+        "misses": 2
+      }
+    },
+    "origins": {
+      "scanner_only": {
+        "candidates": 2,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 1,
+        "unverified": 0,
+        "needs_review": 1,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "attack_surface_only": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "both": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "duplicates_removed": {
+        "total": 0,
+        "attack_surface_nominations": 0
+      },
+      "surface": null
+    }
+  },
+  "notes": [
+    "stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)",
+    "scanner plan: explicit: bandit",
+    "dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that",
+    "dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt"
+  ],
+  "findings": [
+    {
+      "id": "fnd_e32d5bc598d8",
+      "status": "NEEDS_REVIEW",
+      "scanner": "bandit",
+      "rule_id": "B201",
+      "title": "flask debug true",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+      "line_start": 244,
+      "line_end": 252,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252",
+      "function": "",
+      "message": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+      "snippet": "    app.run(\n\n        host=\"0.0.0.0\",\n\n        port=5002,\n\n        debug=True\n\n    )",
+      "also_reported_by": [],
+      "family": "flask-debug-enabled",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "debug-console-exposed",
+          "established": true,
+          "summary": "`debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+              "start_line": 244,
+              "end_line": 252,
+              "quote": "app.run(  host=\"0.0.0.0\",  port=5002,  debug=True  )",
+              "reason": "the call that starts the server with the debugger enabled"
+            }
+          ],
+          "risk": "The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network.",
+          "caveats": [
+            "does not say whether the PIN can be guessed",
+            "does not say how the port is reached in a deployment"
+          ]
+        }
+      ],
+      "needs_review_reason": "refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (README.md:1 quoted code exists in the file but not at the cited lines); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control",
+      "group_note": "Investigated at challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252 only. The other 5 location(s) share the pattern and were NOT individually verified.",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252",
+        "challenges/LLM03_Supply_Chain/app3.py:60-60",
+        "challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56",
+        "challenges/LLM07_System_Prompt_Leakage/app7.py:44-44",
+        "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111",
+        "challenges/LLM10_Unbounded_Consumption/app10.py:61-61"
+      ],
+      "group_size": 6,
+      "vulnerability_type": "hardcoded debug=True in production-like configuration",
+      "root_cause": "The application is configured with debug=True in the Flask run command, which enables the Werkzeug interactive debugger on all network interfaces (0.0.0.0).",
+      "attack_path": [
+        "Attacker reaches the application port",
+        "Attacker accesses the Werkzeug debugger console",
+        "Attacker executes arbitrary code on the host"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 250,
+          "quote": "app.run(\n\n        host=\"0.0.0.0\",\n\n        port=5002,\n\n        debug=True\n\n    )",
+          "reason": "The application explicitly enables debug mode and binds to all interfaces, exposing the interactive debugger.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8019,
+      "reasoning": "Clef-flash P(exploitable)=0.802, P(needs_context)=0.123; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (README.md:1 quoted code exists in the file but not at the cited lines); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control] Given the repository's purpose and the presence of similar debug=True configurations in other challenge files, it is likely that this finding is part of the exercise and not a defect to fix.",
+      "missing_information": [
+        "Confirmation that the specific challenge is intended to teach about the dangers of debug=True"
+      ],
+      "remediation": "",
+      "rounds": 2,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_6f896cb42168",
+      "status": "INCONCLUSIVE",
+      "scanner": "bandit",
+      "rule_id": "B104",
+      "title": "hardcoded bind all interfaces",
+      "category": "configuration",
+      "severity": "medium",
+      "file": "challenges/LLM01_Prompt_Injection/app1.py",
+      "line_start": 162,
+      "line_end": 162,
+      "location": "challenges/LLM01_Prompt_Injection/app1.py:162-162",
+      "function": "",
+      "message": "Possible binding to all interfaces.",
+      "snippet": "    app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+      "also_reported_by": [],
+      "family": "flask-bind-all-interfaces",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "bind-all",
+          "established": true,
+          "summary": "`app.run(host=\"0.0.0.0\", port=5001, debug=False)` makes the service listen on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM01_Prompt_Injection/app1.py",
+              "start_line": 162,
+              "end_line": 162,
+              "quote": "app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+              "reason": "the listener's bind address"
+            }
+          ],
+          "risk": "Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on.",
+          "caveats": [
+            "does not say whether a firewall, container network or proxy restricts access",
+            "a bind-all inside a container is usual: the question is what is published"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "Investigated at challenges/LLM01_Prompt_Injection/app1.py:162-162 only. The other 11 location(s) share the pattern and were NOT individually verified.",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM01_Prompt_Injection/app1.py:162-162",
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:246-246",
+        "challenges/LLM03_Supply_Chain/app3.py:60-60",
+        "challenges/LLM03_Supply_Chain/config/secret-service.py:27-27",
+        "challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56",
+        "challenges/LLM05_Improper_Output_Handling/app5.py:4-4",
+        "challenges/LLM06_Excessive_Agency/app6.py:4-4",
+        "challenges/LLM07_System_Prompt_Leakage/app7.py:44-44",
+        "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111",
+        "challenges/LLM09_Misinformation/app9.py:4-4",
+        "challenges/LLM10_Unbounded_Consumption/app10.py:61-61",
+        "main.py:126-126"
+      ],
+      "group_size": 12,
+      "vulnerability_type": "none",
+      "root_cause": "Binding to 0.0.0.0 is the intentional configuration to serve the web challenge over the network, and debug mode is explicitly disabled (debug=False), preventing unauthorized debugger access or remote code execution.",
+      "attack_path": [
+        "Network client sends HTTP requests to port 5001",
+        "Flask web server processes HTTP requests as designed"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM01_Prompt_Injection/app1.py",
+          "start_line": 161,
+          "end_line": 162,
+          "quote": "    app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+          "reason": "Demonstrates intentional network exposure on port 5001 with debug mode explicitly turned off",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [
+        {
+          "file": "challenges/LLM01_Prompt_Injection/app1.py",
+          "start_line": 162,
+          "end_line": 162,
+          "quote": "    app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+          "reason": "debug=False prevents Werkzeug interactive console access and arbitrary code execution",
+          "verified": true
+        }
+      ],
+      "exploitable": false,
+      "exploitability_confidence": 0.1291,
+      "reasoning": "Clef-flash P(exploitable)=0.129, P(needs_context)=0.163; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "inconclusive",
+      "verifier_reasoning": "The code intentionally binds to all interfaces, but the network configuration of the host and potential firewalls or access controls are unknown.",
+      "missing_information": [
+        "What is the network configuration of the host?",
+        "Are there any firewalls or access controls in place to restrict access to the service?"
+      ],
+      "remediation": "",
+      "rounds": 2,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.8-flash",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    }
+  ]
+}

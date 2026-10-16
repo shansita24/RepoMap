@@ -88,7 +88,7 @@ def render_text(result: ScanResult, findings: list[AgentFinding] | None = None) 
 def to_json(result: ScanResult, findings: list[AgentFinding] | None = None) -> str:
     findings = result.findings if findings is None else findings
     return scrub(json.dumps({"tool": "repomap-agentic-sast", "manifest": result.manifest, "metrics": result.metrics,
-                             "notes": result.notes, "ledger": result.ledger, "native_candidates": result.candidates, "work_items": result.items, "analysts": [{k: v for k, v in a.items() if k not in ("plan", "transcript", "states")}
+                             "notes": result.notes, "ledger": result.ledger, "native_candidates": result.candidates, "work_items": result.items, "pre_merge": result.pre_merge, "merge_decisions": result.merge_decisions, "analysts": [{k: v for k, v in a.items() if k not in ("plan", "transcript", "states")}
                                                                 for a in result.analysts],
                              "findings": [f.as_dict() for f in findings]}, indent=2, ensure_ascii=False))
 

@@ -48,19 +48,34 @@ def similarity(a: AgentFinding, b: AgentFinding) -> float:
     return round(0.35 * loc + 0.1 * files + 0.15 * sym + 0.15 * ep + 0.2 * words + 0.05 * cat, 3)
 
 
+def explain_same(a: AgentFinding, b: AgentFinding, judge: Callable[[AgentFinding, AgentFinding], bool] | None = None,
+                 threshold: float = 0.55, borderline: float = 0.35) -> tuple[bool, str]:
+    """(same underlying defect?, why). Related is not the same: findings of different security families are never
+    merged, and sharing a file, endpoint or category is not by itself enough."""
+    if a.family and b.family and a.family != b.family:
+        return False, f"different security families ({a.family} / {b.family})"
+    s = similarity(a, b)
+    shares_location = any(_overlap(x, y) for x, y in ((x, y) for x in a.evidence for y in b.evidence))
+    shares_endpoint = bool(endpoints(a) & endpoints(b))
+    words = _jacc(tokens(a.title + " " + a.description), tokens(b.title + " " + b.description))
+    if s >= 0.75:
+        return True, f"near-identical (similarity {s})"
+    if s >= threshold and (shares_location or shares_endpoint):
+        if judge is not None and words < 0.3:
+            return bool(judge(a, b)), f"judge decided (similarity {s}, thin wording overlap {words:.2f})"
+        return True, f"same place and same wording (similarity {s})"
+    if shares_location and a.category and a.category == b.category and s >= 0.4:
+        if judge is not None:
+            return bool(judge(a, b)), f"judge decided (same class on same code, similarity {s})"
+        return words >= 0.2, f"same class on same code, wording overlap {words:.2f}"
+    if borderline <= s < threshold and judge is not None:
+        return bool(judge(a, b)), f"judge decided (borderline similarity {s})"
+    return False, f"different defects (similarity {s})"
+
+
 def same_vulnerability(a: AgentFinding, b: AgentFinding, judge: Callable[[AgentFinding, AgentFinding], bool] | None = None,
                        threshold: float = 0.55, borderline: float = 0.35) -> bool:
-    s = similarity(a, b)
-    shares_location = any(_overlap(x, y) for x in a.evidence for y in b.evidence)
-    if s >= threshold and (shares_location or endpoints(a) & endpoints(b)):
-        return True
-    if shares_location and a.category and a.category == b.category and s >= 0.4:
-        return True                      # same defect class on the same code: different words, same vulnerability
-    if s >= 0.75:                                           # near-identical wording without a shared location
-        return True
-    if borderline <= s < threshold and judge is not None:
-        return bool(judge(a, b))
-    return False
+    return explain_same(a, b, judge, threshold, borderline)[0]
 
 
 def _best(items: list[AgentFinding]) -> AgentFinding:
@@ -93,9 +108,10 @@ def merge_group(items: list[AgentFinding]) -> AgentFinding:
     return merged.finalize()
 
 
-def merge(findings: list[AgentFinding], judge: Callable[[AgentFinding, AgentFinding], bool] | None = None
-          ) -> tuple[list[AgentFinding], int]:
-    """(merged findings, how many duplicates were folded in). Order is stable."""
+def merge(findings: list[AgentFinding], judge: Callable[[AgentFinding, AgentFinding], bool] | None = None,
+          log: list | None = None) -> tuple[list[AgentFinding], int]:
+    """(merged findings, how many duplicates were folded in). Order is stable. Every pair decision that touched a
+    shared location or endpoint is appended to `log` (merged or kept apart), for audit."""
     n = len(findings)
     parent = list(range(n))
 
@@ -107,7 +123,12 @@ def merge(findings: list[AgentFinding], judge: Callable[[AgentFinding, AgentFind
 
     for i in range(n):
         for j in range(i + 1, n):
-            if find(i) != find(j) and same_vulnerability(findings[i], findings[j], judge):
+            if find(i) == find(j):
+                continue
+            same, why = explain_same(findings[i], findings[j], judge)
+            if log is not None and (same or similarity(findings[i], findings[j]) >= 0.3):
+                log.append({"a": findings[i].title[:90], "b": findings[j].title[:90], "same": same, "why": why})
+            if same:
                 parent[find(j)] = find(i)
     groups: dict[int, list[AgentFinding]] = {}
     for i, f in enumerate(findings):

@@ -252,7 +252,7 @@ or the final verdict
   {"state": "VERDICT", "verdict": "CONFIRMED|LIKELY|UNCERTAIN|REJECTED", "confidence": 0.0-1.0,
    "counter_evidence_searched": ["what I looked for and where"],
    "controls_found": ["any control that blocks or reduces this, with file:line"],
-   "reason": "why", "corrections": {"severity": "...", "attack_path": [...], "description": "..."},
+   "reason": "why", "corrections": {"title": "...", "severity": "...", "attack_path": [...], "description": "..."},
    "needs_more_investigation": false, "what_to_investigate": "",
    "security_control_missing": true|false, "exploitability_confidence": 0.0-1.0,
    "deployment_assumptions": ["conditions the exploit needs that the repository does not show"]}
@@ -274,6 +274,14 @@ Report (a) and (b) separately in the three fields: `security_control_missing` is
 exploitability confidence is a CONFIRMED low-severity finding, not a REJECTED one. Before any verdict you must have
 made at least one tool call that looked for the blocking control; a verdict without one is recorded as UNCERTAIN.
 When you run out of turns give CONFIRMED, REJECTED or UNCERTAIN, never silence.
+
+Correct a wrong framing; do not reject a real gap. If the investigator's FACTS are right (the code does what it says)
+but the claim is mis-framed (wrong name for the weakness, wrong control, overstated impact), the gap is still a finding:
+put the accurate title and description in `corrections` ("title", "description", "severity") and give the verdict for the
+corrected claim. REJECTED means no security-relevant gap exists in the evidence. "It is by design" or "the client
+already has this data" rejects a claim only if the repository shows the design decision is that the data is public; a
+control that is declared and never enforced (a threshold, a gate, a limit, a check whose result is ignored) is a gap
+whatever the intent.
 
 CONFIRMED only when you searched for blocking evidence, found none, and the code evidence supports every step of
 the claim as stated. LIKELY when the path is sound but one step depends on something you could not see. UNCERTAIN

@@ -1,0 +1,25 @@
+### RepoMap security review
+{{ meta.repository_name }} · run `{{ meta.run_id }}`
+
+| Result | Count |
+|---|---:|
+| Confirmed vulnerabilities | {{ summary.confirmed }} |
+| Reported without AI (git history, known-vulnerable dependency) | {{ summary.direct }} |
+| Need review (a person must decide) | {{ summary.needs_review }} |
+| Undecided or unverified | {{ summary.inconclusive }} |
+| Refuted (not listed) | {{ summary.refuted }} |
+
+**By severity:** {{ summary.critical }} critical, {{ summary.high }} high, {{ summary.medium }} medium, {{ summary.low }} low
+
+**Scope:** the scan produced {{ summary.scanner_findings }} findings{% if summary.in_scope %}; {{ summary.in_scope }} are in the changed files{% endif %} and {{ summary.sent_to_review }} went to AI review.
+
+**AI cost:** {{ summary.hosted_tokens }} tokens, {{ summary.model_calls }} model calls, {{ summary.runtime_seconds }} seconds.
+{% for f in findings[:1] %}
+**Highest finding:** {{ f.severity | capitalize }}: {{ f.title }} (`{{ f.location }}`)
+{% else %}
+No finding survived verification.
+{% endfor %}{% if unverified %}
+> **Not cleared:** {{ unverified | length }} {{ 'finding has' if unverified | length == 1 else 'findings have' }} no verdict yet (a quota, a budget or an outage). {{ 'It is' if unverified | length == 1 else 'They are' }} not cleared.
+{% endif %}
+
+**Full report:** {{ '`triage-report.html`' }} (readable) and {{ '`triage-report.json`' }} (machine-readable), in the same folder as this summary.

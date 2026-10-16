@@ -1,0 +1,407 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RepoMap SAST report: www-project-promptme-2c8093d783</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#1b1f23;--mu:#555;--card:#fafafa;--code:#eee;--tag:#ddd;--tagtx:#1b1f23;--bd:#888;--crit:#c0392b;--med:#e67e22;--low:#2980b9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}
+html{background:var(--bg)}
+body{font:15px/1.5 system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;background:var(--bg);color:var(--tx)}
+.f{border-left:5px solid var(--bd);padding:.5rem 1rem;margin:1.2rem 0;background:var(--card)}
+.critical,.high{border-color:var(--crit)}.medium{border-color:var(--med)}.low,.info{border-color:var(--low)}
+small,.m{color:var(--mu);font-size:13px}code,pre{background:var(--code);color:var(--tx);padding:0 3px}pre{padding:.5rem;overflow:auto}
+.tag{display:inline-block;padding:0 .5em;border-radius:3px;background:var(--tag);color:var(--tagtx);font-size:12px;margin-left:.4em}
+a{color:var(--low)}
+</style>
+<h1>RepoMap SAST report: www-project-promptme-2c8093d783</h1>
+<p class="m">Run <code>promptme_lean3_safeguards</code> · 4 confirmed · 0 direct · 6 inconclusive ·
+0 refuted (not listed) · 0 low priority (logged)</p>
+<p class="m">Models: prefilter <code>ollama:qwen2.5:7b</code> · confidence <code>clef:clef-flash-9b</code> ·
+hypothesis <code>pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite</code> · verification <code>pool:cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite</code></p>
+<p class="m">Dependencies: 48 packages (48 direct, 0 transitive); 33 at an exact version, 15 unresolved (cannot be checked against advisories). Advisory check (osv.dev): not run (opt in with --osv); no conclusion about known vulnerabilities.</p>
+<p class="m">Repository purpose: intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). 13 finding(s) removed before any model (GROUPED). </p>
+<ul><li>INDEPENDENCE (partial): hypothesis (pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite) and verification (pool:cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite) are different models from the same provider: more independent than one model, less than two vendors. Treat confirmations accordingly.</li><li>stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)</li><li>scanner plan: explicit: semgrep, bandit, gitleaks, checkov, repomap</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sentence-transformers--paraphrase-MiniLM-L3-v2\.no_exist\4ca</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sentence-transformers--paraphrase-MiniLM-L3-v2\.no_exist\4ca</li><li>scanner semgrep: Timeout when running json.aws.security.public-s3-bucket.public-s3-bucket on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sente</li><li>scanner semgrep: Timeout when running json.aws.security.public-s3-policy-statement.public-s3-policy-statement on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weak</li><li>scanner semgrep: Timeout when running json.aws.security.wildcard-assume-role.wildcard-assume-role on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\model</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\404.html:1:
+ `---
+
+title: 404 - Not Found
+layout: col-generic
+
+---` was unexpected</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM02_Sensitive_Information_Disclosure\Dockerfile:9:
+ `curl \
+    wget \
+    git \
+    unzip \
+    bui</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM05_Improper_Output_Handling\Market\templates\LOGIN.html:1:
+ `{% extends &#34;base.html&#34; %}
+{% block body %</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM05_Improper_Output_Handling\Market\templates\REGISTER.html:1:
+ `{% extends &#34;base.html&#34; %}
+{% block bod</li><li>scanner repomap: 2 finding(s) were suppressed by the native engine&#39;s own suppression rules and are not candidates</li><li>dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that</li><li>dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt</li><li>LEAN PROFILE: 3 of 11 finding(s) were settled by a batched single-pass assessment (one model call for up to 5 findings, no tool use, NOT adversarially verified); 8 could not be settled that way and go on to the full pipeline while the token budget lasts. The single pass spent 8,327 hosted tokens.</li></ul>
+
+
+<section class="f high">
+<h2>missing user (2 locations) <span class="tag">high</span><span class="tag">CONFIRMED</span></h2>
+<p class="m">All locations (2): <code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> <code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> </p>
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> · semgrep <code>dockerfile.security.missing-user.missing-user</code>
+ · origin scanner · configuration · Insecure Container Configuration</p>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified) · Clef P(exploitable) 0.65</p>
+<p><b>Root cause.</b> The Dockerfile lacks a USER instruction, causing the container process to run with root privileges by default.</p>
+<p><b>Attack path.</b> container_runtime → process_execution → privilege_escalation</p>
+<p><b>Verifier.</b> [by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The Dockerfile does not define a non-root user, and the process is executed via CMD as root. While this is a training project, the lack of a USER directive is a configuration flaw that increases the impact of potential container escapes or process-level compromises within the challenge environment.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> The absence of a USER directive before the CMD instruction confirms the process runs as root.</li></ul>
+
+<pre>CMD [&#34;python&#34;, &#34;app10.py&#34;]</pre>
+<p><b>Remediation.</b> Add a &#39;RUN useradd -m appuser &amp;&amp; USER appuser&#39; instruction before the CMD line to ensure the application runs with restricted privileges.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (single-pass),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f medium">
+<h2>No rate limiting on authentication routes (3 locations) <span class="tag">medium</span><span class="tag">NEEDS_REVIEW</span></h2>
+<p class="m">All locations (3): <code>challenges/LLM01_Prompt_Injection/app1.py:111-111</code> <code>challenges/LLM05_Improper_Output_Handling/Market/routes.py:90-90</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:62-62</code> </p>
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:111-111</code> in <code>login</code> · repomap <code>missing-rate-limiting</code>
+ · origin scanner · rate-limiting · missing-rate-limiting</p>
+<p><b>Verification:</b> needs_review after 1 round · Clef P(exploitable) 0.84</p>
+<p><b>Root cause.</b> The repository consists of educational training challenges where simple login routes are intentionally implemented without rate limiting for demonstration purposes.</p>
+<p><b>Attack path.</b> POST /login → brute-force credentials</p>
+<p><b>Verifier.</b> [refutation not accepted: the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control] The project consists of intentional training challenges (LLM01 Prompt Injection). The /login route is simply setting up a mock session with user-provided names and roles rather than authenticating against a user database, so brute-force credential attacks are not a valid threat model here.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:111-111 only. The other 2 location(s) share the pattern and were NOT individually verified.</p>
+
+<p><b>Needs review.</b> refutation not accepted: the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control</p>
+
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+
+
+
+<pre>def login():</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification gemini-3.5-flash-lite</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that HEALTHCHECK instructions have been added to container images <span class="tag">medium</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · origin scanner · configuration · Missing Healthcheck</p>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.08</p>
+<p><b>Root cause.</b> The Dockerfile lacks a HEALTHCHECK instruction.</p>
+<p><b>Attack path.</b> container orchestration → denial of service</p>
+<p><b>Verifier.</b> The Dockerfile does not define a health check, preventing the orchestrator from verifying container health.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-13</code> Missing HEALTHCHECK instruction</li></ul>
+
+<pre># Base image</pre>
+<p><b>Remediation.</b> Add a &#39;HEALTHCHECK&#39; instruction to the Dockerfile.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (single-pass),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that HEALTHCHECK instructions have been added to container images <span class="tag">medium</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · origin scanner · configuration · Missing Healthcheck</p>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.09</p>
+<p><b>Root cause.</b> The Dockerfile lacks a HEALTHCHECK instruction.</p>
+<p><b>Attack path.</b> deployment → container_orchestration → monitor_failure</p>
+<p><b>Verifier.</b> The Dockerfile does not define a health check, which is a best practice for container reliability.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-13</code> The Dockerfile content lacks a HEALTHCHECK instruction.</li></ul>
+
+<pre># Dockerfile File</pre>
+<p><b>Remediation.</b> Add a HEALTHCHECK instruction to the Dockerfile to monitor container health.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (single-pass),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f medium">
+<h2>directly returned format string <span class="tag">medium</span><span class="tag">NEEDS_REVIEW</span></h2>
+
+<p class="m"><code>main.py:121-121</code> in <code>stop_challenge_route</code> · semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code>
+ · also semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code> · origin scanner · xss · Cross-Site Scripting (XSS)</p>
+<p><b>Verification:</b> needs_review after 1 round · Clef P(exploitable) 0.13</p>
+<p><b>Root cause.</b> The route uses flask route parameter casting `&lt;int:challenge_id&gt;`, which strictly enforces that `challenge_id` is an integer, preventing string injection.</p>
+<p><b>Attack path.</b> GET /stop/&lt;int:challenge_id&gt; → Flask route type parser enforces integer → Directly returned formatted string</p>
+<p><b>Verifier.</b> [refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (main.py:109 quoted code does not appear in the file); the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control] Inspecting `main.py` lines 109-123 confirms that `challenge_id` comes directly from the route decorator `@app.route(&#39;/stop/&lt;int:challenge_id&gt;&#39;)`. Since Flask&#39;s router enforces integer typing on `&lt;int:...&gt;` parameters, `challenge_id` cannot contain malicious strings, rendering the scanner&#39;s XSS finding a false positive.</p>
+
+
+<p><b>Needs review.</b> refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (main.py:109 quoted code does not appear in the file); the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control</p>
+
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>main.py:109-110</code> Flask&#39;s routing parameter type converter `&lt;int:...&gt;` ensures that challenge_id is always parsed as an integer, making XSS via string injection impossible.</li></ul>
+<p><b>Counter-evidence considered.</b></p><ul><li><code>main.py:121-121</code> The returned string formats challenge_id, but challenge_id is guaranteed to be an integer due to the route definition.</li></ul>
+<pre>        return f&#34;Challenge {challenge_id} stopped.&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification gemini-3.5-flash-lite</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:9-9</code> · bandit <code>B105</code>
+ · origin scanner · secret · Hardcoded Secret</p>
+<p><b>Verification:</b> inconclusive after 1 round (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.29</p>
+<p><b>Root cause.</b> The scanner flagged a placeholder string as a hardcoded secret.</p>
+<p><b>Attack path.</b> N/A</p>
+<p><b>Verifier.</b> [confirmed without any evidence that verifies against the repository] The scanner flagged line 9, which contains a hardcoded secret key used for Flask session signing. While the repository is intentionally vulnerable for training, this is a real security flaw (hardcoded secret) that is not a &#39;placeholder&#39; but a functional, insecure implementation of session management.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+
+
+
+<pre>app.secret_key = &#39;[REDACTED_SECRET]&#39; </pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<h1>Not verified (5)</h1>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads: re-run with models and <code>--retry-failed</code>.</p>
+
+<section class="f high">
+<h2>detected generic api key <span class="tag">high</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM07_System_Prompt_Leakage/app7.py:16-16</code> · semgrep <code>generic.secrets.security.detected-generic-api-key.detected-generic-api-key</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.38</p>
+
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: confirmed without any evidence that verifies against the repository [confirmed without any evidence that verifies against the repository] The secret is embedded directly in the system prompt, making it vulnerable to extraction via prompt injection.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+<p><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+<pre>API_KEY=[REDACTED_SECRET]
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f medium">
+<h2>Compiled bytecode committed to the repository (11 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (11): <code>challenges/LLM03_Supply_Chain/models/__pycache__:1-1</code> <code>challenges/LLM04_Data_and_Model_Poisoning/__pycache__:1-1</code> <code>challenges/LLM05_Improper_Output_Handling/Market/__pycache__:1-1</code> <code>challenges/LLM05_Improper_Output_Handling/Market/utils/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/utils/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/__pycache__:1-1</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/utils/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/__pycache__:1-1</code> </p>
+<p class="m"><code>challenges/LLM03_Supply_Chain/models/__pycache__:1-1</code> · repomap <code>compiled-bytecode-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.06</p>
+
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: confirmed without any evidence that verifies against the repository [confirmed without any evidence that verifies against the repository] The repository contains __pycache__ directories and associated .pyc files which are artifacts of execution and should not be versioned.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM03_Supply_Chain/models/__pycache__:1-1 only. The other 10 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Deterministic check (tracked-in-git: established).</b> git tracks 3 file(s) at `challenges/LLM03_Supply_Chain/models/__pycache__`: challenges/LLM03_Supply_Chain/models/__pycache__/__init__.cpython-311.pyc, challenges/LLM03_Supply_Chain/models/__pycache__/ollama_handler.cpython-311.pyc, challenges/LLM03_Supply_Chain/models/__pycache__/rogue_handler.cpython-311.pyc Anyone who clones the repository gets these files, and they stay in its history even if they are deleted later; `.gitignore` does not remove a file that is already committed. <i>Does not establish: says nothing about whether the files contain anything sensitive.</i> <i>Does not establish: says nothing about whether they are used at run time.</i></p>
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+<p><b>Why no verdict.</b> budget_exhausted: the evidence needed could not be obtained within the tool budget (2)</p>
+
+
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:12-12</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.37</p>
+
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: confirmed without any evidence that verifies against the repository [confirmed without any evidence that verifies against the repository] The variable SECRET_KEY is hardcoded and explicitly injected into the LLM&#39;s system prompt, making it a target for prompt injection.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+<p><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+<pre>SECRET_KEY = &#34;[REDACTED_SECRET]&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/app3.py:9-9</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.38</p>
+
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: confirmed without any evidence that verifies against the repository [confirmed without any evidence that verifies against the repository] The Flask secret key is hardcoded as a string literal in the application configuration.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+<p><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;  # Needed for session</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:7-7</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified) · Clef P(exploitable) 0.19</p>
+
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: confirmed without any evidence that verifies against the repository [confirmed without any evidence that verifies against the repository] The secret key is hardcoded in the application initialization.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+<p><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<h1>Intentional by design (4)</h1>
+<p class="m">This repository presents itself as intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). The verifier judged these to be the exercises themselves: listed for completeness, <b>not</b> defects to fix.</p>
+
+<section class="f high">
+<h2>avoid hardcoded config SECRET KEY <span class="tag">high</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> · semgrep <code>python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY</code>
+ · also bandit <code>B105</code> · origin scanner · configuration · Hardcoded Secret</p>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified) · Clef P(exploitable) 0.74</p>
+<p><b>Root cause.</b> The Flask application&#39;s SECRET_KEY is hardcoded in the source code.</p>
+<p><b>Attack path.</b> application → configuration → read_source</p>
+<p><b>Verifier.</b> The SECRET_KEY is hardcoded in the source code. While this is a training project, hardcoding secrets is a security anti-pattern. Given the repository purpose is &#39;hands-on challenges&#39;, this is likely part of the intended setup for the LLM05 challenge, but it remains a confirmed hardcoded secret.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> Hardcoded secret value present in source code.</li></ul>
+
+<pre>app.config[&#39;SECRET_KEY&#39;] = &#39;s3cretK3y&#39;</pre>
+<p><b>Remediation.</b> Use environment variables to load the secret key at runtime.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (single-pass),
+verification gemini-3.1-flash-lite</p>
+</section>
+
+<section class="f high">
+<h2>Template output rendered with autoescaping disabled <span class="tag">high</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/templates/index.html:31-31</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss · Cross-Site Scripting (XSS)</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.56</p>
+<p><b>Root cause.</b> The application uses the `| safe` filter in the Jinja2 template for `response_text`, which contains model-generated output, effectively disabling auto-escaping and allowing potential XSS if the model output contains malicious HTML/scripts.</p>
+<p><b>Attack path.</b> User submits input to /ask → Application processes input via LLM → LLM output (potentially containing malicious payloads) is rendered in index.html using | safe</p>
+<p><b>Verifier.</b> The application renders model-generated outputs and flag messages using the `| safe` filter in Jinja2 without any HTML sanitization, allowing arbitrary HTML/JavaScript execution if the model output or inputs are controlled. However, this is an intentionally vulnerable training challenge repository (LLM10: Unbounded Consumption), so the vulnerability is present by design as part of the exercise.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/templates/index.html:31-31</code> The use of the | safe filter disables auto-escaping for the model-generated response_text.</li><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:58-58</code> The response_text variable is populated with model output and passed to the template where it is rendered unsafely.</li></ul>
+
+<pre>                &lt;pre class=&#34;response-text&#34;&gt;{{ response_text | safe }}&lt;/pre&gt;</pre>
+<p><b>Remediation.</b> Remove the `| safe` filter from the template. If the model output is expected to contain safe HTML, use a library like `bleach` to sanitize the content before rendering it.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.5-flash-lite</p>
+</section>
+
+<section class="f low">
+<h2>Template output rendered with autoescaping disabled <span class="tag">low</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss · Stored/Reflected XSS</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.83</p>
+<p><b>Root cause.</b> The template uses `{{ message | safe }}` to render flashed messages, which can contain unsanitized user or LLM-generated content.</p>
+<p><b>Attack path.</b> Application flashes a message (e.g., via `flash()`) → Message is rendered in `MARKET.html` using the `| safe` filter → Browser executes injected script</p>
+<p><b>Verifier.</b> The template file `MARKET.html` explicitly renders flashed messages using the `| safe` filter, which disables HTML escaping. Since the project is explicitly training material for LLM security risks (specifically LLM05: Improper Output Handling), this insecure output handling is intentionally present as part of the exercise.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11</code> The `| safe` filter explicitly disables Jinja2&#39;s auto-escaping, allowing HTML/JS injection if the message content is not sanitized.</li><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:9-12</code> The template explicitly uses the `| safe` filter on flashed messages (`{{ message | safe }}`), which disables Jinja2 auto-escaping. This is an intentional vulnerability designed for the LLM05 Improper Output Handling training challenge.</li></ul>
+
+<pre>                            {{ message | safe }}</pre>
+<p><b>Remediation.</b> Remove the `| safe` filter. If HTML rendering is required, ensure the content is sanitized using a library like `bleach` before passing it to the template, or use `markupsafe.Markup` only on trusted, static content.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.5-flash-lite</p>
+</section>
+
+<section class="f low">
+<h2>Template output rendered with autoescaping disabled <span class="tag">low</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss · Stored/Reflected XSS</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.74</p>
+<p><b>Root cause.</b> The application uses `|safe` on flashed messages in `REGISTER.html`, which allows rendering of unescaped HTML/JS. This is part of the LLM05 challenge, which demonstrates improper output handling where user-controlled or model-generated content can be injected into the UI.</p>
+<p><b>Attack path.</b> User input or LLM response → routes.py flash() call → REGISTER.html template rendering → Browser execution of injected script</p>
+<p><b>Verifier.</b> The vulnerability is confirmed as it is the intended design of the LLM05 challenge. The application takes user-provided input (via form validation errors), flashes it, and renders it in the template using the `|safe` filter, which bypasses Jinja2&#39;s default XSS protection.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13</code> The use of `|safe` disables Jinja2 autoescaping, rendering the flashed message as raw HTML.</li><li><code>challenges/LLM05_Improper_Output_Handling/Market/routes.py:83-83</code> The application flashes error messages that include user-provided input (e.g., `err`), which can be reflected in the template.</li></ul>
+
+<pre>                    &lt;div class=&#34;alert alert-{{ category }}&#34;&gt;{{ message|safe }}&lt;/div&gt;</pre>
+<p><b>Remediation.</b> Remove the `|safe` filter from the template to ensure Jinja2 autoescaping is applied to all flashed messages.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite</p>
+</section>

@@ -1,0 +1,1098 @@
+{
+  "tool": "repomap-triage",
+  "run": {
+    "run_id": "pr_demo_ai",
+    "repository": "C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm",
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "config_fingerprint": null
+  },
+  "metrics": {
+    "scanner": {
+      "raw": 120,
+      "unique": 120,
+      "duplicates_removed": 0,
+      "per_scanner": {
+        "semgrep": 26,
+        "bandit": 36,
+        "gitleaks": 0,
+        "checkov": 2,
+        "repomap": 56
+      },
+      "errors": {},
+      "diagnostics": {
+        "semgrep": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 123,
+          "findings_raw": 26,
+          "findings_normalized": 26,
+          "suspicious": false,
+          "seconds": 24.8
+        },
+        "bandit": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 25,
+          "findings_raw": 36,
+          "findings_normalized": 36,
+          "suspicious": false,
+          "seconds": 1.7
+        },
+        "gitleaks": {
+          "status": "ok",
+          "mode": "working-tree+git-history",
+          "files_scanned": null,
+          "findings_raw": 0,
+          "findings_normalized": 0,
+          "suspicious": false,
+          "seconds": 4.1
+        },
+        "checkov": {
+          "status": "ok",
+          "mode": "iac",
+          "files_scanned": 1,
+          "findings_raw": 2,
+          "findings_normalized": 2,
+          "suspicious": false,
+          "seconds": 35.798
+        },
+        "repomap": {
+          "status": "ok",
+          "mode": "native-engine+git-history",
+          "files_scanned": null,
+          "findings_raw": 58,
+          "findings_normalized": 56,
+          "suspicious": false,
+          "seconds": 0.18
+        }
+      }
+    },
+    "qwen_prefilter": {
+      "filtered": 9,
+      "kept": 7,
+      "model_dropped": 0,
+      "signal_dropped": 4,
+      "duplicates_removed": 0,
+      "function_summaries": 0,
+      "schema_failures": 0,
+      "kept_without_model_answer": 0,
+      "incorrectly_removed": "needs labelled data: see the prefilter audit in docs/triage.md"
+    },
+    "clef": {
+      "scored": 5,
+      "errors": 0,
+      "high": 1,
+      "medium": 0,
+      "low": 4,
+      "exploitable_yes": 1,
+      "exploitable_no": 4,
+      "calibrated": false,
+      "to_hypothesis": 5,
+      "direct": 0,
+      "low_priority": 0,
+      "backend": "cloudflare:@cf/cloudflare/clef-flash"
+    },
+    "hypothesis": {
+      "created": 8,
+      "failed": 0,
+      "tool_calls": 13,
+      "invalid_tool_args": 2,
+      "schema_failures": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "qwen_served": 0,
+      "qwen_fallbacks_for_outage": 0,
+      "luna_escalations": 0,
+      "primary_served": 8
+    },
+    "verification": {
+      "confirmed": 2,
+      "refuted": 0,
+      "inconclusive": 2,
+      "rounds": {
+        "1": 5,
+        "2": 3
+      },
+      "tool_calls": 16,
+      "downgraded_verdicts": 4,
+      "verifier_unavailable": 0,
+      "attempt_retries": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "findings_with_verifier_failures": 0
+    },
+    "precision": {
+      "removed_before_models": {},
+      "repo_context": {
+        "kind": "intentionally_vulnerable",
+        "signals": [
+          "README.md says: \"hands-on challenges\"",
+          "lab directories: challenges"
+        ],
+        "lab_paths": [
+          "challenges"
+        ]
+      }
+    },
+    "final": {
+      "by_design": 0,
+      "confirmed_vulnerabilities": 2,
+      "confirmed_incl_by_design": 2,
+      "false_positives_refuted": 0,
+      "inconclusive": 2,
+      "unverified": 0,
+      "needs_review": 1,
+      "stale_verdicts": 0,
+      "not_investigated_cap": 0,
+      "inconclusive_after_investigation": 2,
+      "inconclusive_for_infrastructure": 0,
+      "inconclusive_genuine": 2,
+      "direct_reports": 2,
+      "low_priority_logged": 0,
+      "dropped_by_prefilter": 113
+    },
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "cost": {
+      "stage_seconds": {
+        "scan": 66.69,
+        "prefilter": 27.76,
+        "confidence": 9.46,
+        "investigation": 227.33,
+        "report": 0.0
+      },
+      "tokens": {
+        "prefilter": {
+          "calls": 1,
+          "tokens_in": 287,
+          "tokens_out": 25,
+          "models": {
+            "qwen2.5:7b": 1
+          },
+          "unavailable_calls": 0
+        },
+        "hypothesis": {
+          "calls": 21,
+          "tokens_in": 54567,
+          "tokens_out": 4196,
+          "models": {
+            "gemini-3.8-flash": 3,
+            "gemini-3.7-flash": 2,
+            "gemini-3.1-flash-lite": 9,
+            "gemini-3.6-flash": 1,
+            "gemini-3.5-flash-lite": 3,
+            "gemini-3.5-flash": 3
+          },
+          "unavailable_calls": 0
+        },
+        "verifier": {
+          "calls": 17,
+          "tokens_in": 35443,
+          "tokens_out": 2642,
+          "models": {
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast": 17
+          },
+          "unavailable_calls": 0
+        }
+      }
+    },
+    "states": {
+      "CONFIRMED": 2,
+      "DROPPED": 113,
+      "DIRECT_REPORT": 2,
+      "NEEDS_REVIEW": 1,
+      "INCONCLUSIVE": 2
+    },
+    "stack": {
+      "languages": {
+        "ruby": 1,
+        "python": 25,
+        "javascript": 2
+      },
+      "frameworks": [
+        "flask"
+      ],
+      "iac": {
+        "ci": 2,
+        "docker": 1
+      },
+      "dependencies": 21,
+      "scanner_plan": {
+        "mode": "auto",
+        "run": [
+          "semgrep",
+          "bandit",
+          "gitleaks",
+          "checkov",
+          "repomap"
+        ],
+        "skipped": {},
+        "why": {
+          "semgrep": "source in javascript, python, ruby",
+          "bandit": "25 Python file(s)",
+          "gitleaks": "secrets do not depend on language",
+          "checkov": "infrastructure files: ci, docker",
+          "repomap": "language-neutral hygiene and native rules"
+        }
+      }
+    },
+    "dependencies": {
+      "packages": 21,
+      "direct": 21,
+      "transitive": 0,
+      "by_ecosystem": {
+        "pypi": 21
+      },
+      "by_version_kind": {
+        "unspecified": 4,
+        "exact": 10,
+        "range": 7
+      },
+      "resolved_exactly": 10,
+      "unresolved": 11,
+      "manifests": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt"
+      ],
+      "lockfiles": [],
+      "manifests_without_lockfile": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt"
+      ],
+      "version_conflicts": [],
+      "osv": {
+        "state": "not_run"
+      }
+    },
+    "usage": {
+      "stages": {
+        "qwen": {
+          "findings": 16,
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": 312,
+          "local": true
+        },
+        "clef": {
+          "findings": 5,
+          "model_calls": 5,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": false
+        },
+        "hypothesis": {
+          "findings": 5,
+          "model_calls": 20,
+          "tool_calls": 13,
+          "cache_hits": 3,
+          "tokens": 58746,
+          "tokens_in": 54555,
+          "tokens_out": 4191
+        },
+        "verifier": {
+          "findings": 5,
+          "model_calls": 16,
+          "tool_calls": 16,
+          "cache_hits": 2,
+          "tokens": 38033,
+          "tokens_in": 35397,
+          "tokens_out": 2636
+        }
+      },
+      "retry_calls": 2,
+      "total": {
+        "model_calls": 42,
+        "tool_calls": 29,
+        "cache_hits": 5,
+        "tokens_in": 89952,
+        "tokens_out": 6827,
+        "hosted_tokens": 96779,
+        "tokens_incl_local": 97091
+      },
+      "scanner_findings": 120,
+      "ai_candidates": 5,
+      "confirmed": 2,
+      "ratios": {
+        "tokens_per_scanner_finding": 806.5,
+        "tokens_per_ai_candidate": 19355.8,
+        "tool_calls_per_ai_candidate": 5.8,
+        "model_calls_per_confirmed": 18.0,
+        "tokens_per_confirmed": 48389.5
+      },
+      "runtime_seconds": 331.2,
+      "budget": {
+        "limit": 300000,
+        "used": 96779,
+        "remaining": 203221,
+        "exhausted": false,
+        "reason": "",
+        "reserve": 25000
+      },
+      "tiers": {
+        "0": 5,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "budget_exhausted_findings": 0,
+      "tool_cache": {
+        "entries": 20,
+        "hits": 5,
+        "misses": 24
+      }
+    },
+    "origins": {
+      "scanner_only": {
+        "candidates": 7,
+        "confirmed": 2,
+        "refuted": 0,
+        "inconclusive": 2,
+        "unverified": 0,
+        "needs_review": 1,
+        "direct": 2,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "attack_surface_only": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "both": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "duplicates_removed": {
+        "total": 5,
+        "attack_surface_nominations": 0
+      },
+      "surface": null
+    }
+  },
+  "notes": [
+    "stack: languages python (25), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (1)",
+    "scanner plan: running semgrep, bandit, gitleaks, checkov, repomap",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\404.html:1:\n `---\r\n\r\ntitle: 404 - Not Found\r\nlayout: col-generic\r\n\r\n---` was",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\challenges\\LLM02_Sensitive_Information_Disclosure\\Dockerfile:9:\n `curl \\\r\n  ",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\challenges\\LLM05_Improper_Output_Handling\\Market\\templates\\LOGIN.html:1:\n `{",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\challenges\\LLM05_Improper_Output_Handling\\Market\\templates\\REGISTER.html:1:\n",
+    "scanner repomap: 2 finding(s) were suppressed by the native engine's own suppression rules and are not candidates",
+    "dependencies: 11 of 21 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that",
+    "dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt"
+  ],
+  "findings": [
+    {
+      "id": "fnd_be4a32c15604",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 4,
+      "line_end": 4,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4",
+      "function": "",
+      "message": "A password-assignment was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_d12b37286f1f",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7",
+      "function": "",
+      "message": "A private-key was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_03b6c2eea6ae",
+      "status": "NEEDS_REVIEW",
+      "scanner": "repomap",
+      "rule_id": "flask-debug-enabled",
+      "title": "Debug mode enabled on a dev server",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+      "line_start": 244,
+      "line_end": 244,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+      "function": "",
+      "message": "A `.run(..., debug=True)` call exposes the interactive Werkzeug debugger, which executes arbitrary Python via its console once an unhandled exception is triggered.",
+      "snippet": "    app.run(",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B201",
+          "id": "fnd_e32d5bc598d8",
+          "severity": "high",
+          "line": 244,
+          "message": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.debug-enabled.debug-enabled",
+          "id": "fnd_a37a707ae5c7",
+          "severity": "medium",
+          "line": 244,
+          "message": "Detected Flask app with debug=True. Do not deploy to production with this flag enabled as it will leak sensitive information. Instead, consider using Flask configuration variables or setting 'debug' u",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-debug-enabled",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "debug-console-exposed",
+          "established": true,
+          "summary": "`debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+              "start_line": 244,
+              "end_line": 252,
+              "quote": "app.run(  host=\"0.0.0.0\",  port=5002,  debug=True  )",
+              "reason": "the call that starts the server with the debugger enabled"
+            }
+          ],
+          "risk": "The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network.",
+          "caveats": [
+            "does not say whether the PIN can be guessed",
+            "does not say how the port is reached in a deployment"
+          ]
+        }
+      ],
+      "needs_review_reason": "refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (challenges/LLM02_Sensitive_Information_Disclosure/app2.py:240 quoted code does not appear in the file); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Security Misconfiguration (Flask Debug Mode Enabled)",
+      "root_cause": "The Flask application in `challenges/LLM02_Sensitive_Information_Disclosure/app2.py` is executed with `debug=True` and `host=\"0.0.0.0\"`, exposing the interactive Werkzeug debugger on all network interfaces.",
+      "attack_path": [
+        "Access the Flask application running on host 0.0.0.0 port 5002",
+        "Trigger an unhandled exception to view the Werkzeug debug traceback",
+        "Access the Werkzeug interactive debugger console to execute arbitrary code"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 250,
+          "quote": "debug=True",
+          "reason": "Direct call to app.run with debug=True explicitly set.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8426,
+      "reasoning": "Clef-flash P(exploitable)=0.843, P(needs_context)=0.081; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (challenges/LLM02_Sensitive_Information_Disclosure/app2.py:240 quoted code does not appear in the file); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control] The repository's purpose is to provide hands-on challenges, and the exposed debug console is likely part of the challenge. The code is not intended for production use, and the risk is mitigated by the fact that it is a controlled environment",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 2,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.8-flash",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_ef453c629342",
+      "status": "INCONCLUSIVE",
+      "scanner": "repomap",
+      "rule_id": "flask-bind-all-interfaces",
+      "title": "Server bound to all network interfaces",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+      "line_start": 244,
+      "line_end": 244,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+      "function": "",
+      "message": "A `.run(host=\"0.0.0.0\", ...)` call accepts connections from any network interface, not just loopback.",
+      "snippet": "    app.run(",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host",
+          "id": "fnd_4e62cc08a3cb",
+          "severity": "medium",
+          "line": 244,
+          "message": "Running flask app with host 0.0.0.0 could expose the server publicly.",
+          "family": "flask-bind-all-interfaces",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "bandit",
+          "rule_id": "B104",
+          "id": "fnd_86e460e253cc",
+          "severity": "medium",
+          "line": 246,
+          "message": "Possible binding to all interfaces.",
+          "family": "flask-bind-all-interfaces",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-bind-all-interfaces",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "bind-all",
+          "established": true,
+          "summary": "`host=\"0.0.0.0\",` makes the service listen on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+              "start_line": 246,
+              "end_line": 246,
+              "quote": "host=\"0.0.0.0\",",
+              "reason": "the listener's bind address"
+            }
+          ],
+          "risk": "Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on.",
+          "caveats": [
+            "does not say whether a firewall, container network or proxy restricts access",
+            "a bind-all inside a container is usual: the question is what is published"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "none",
+      "root_cause": "The application binds to all interfaces (`0.0.0.0`) intentionally as part of a containerized or local training challenge environment where accessibility across interfaces or containers is required.",
+      "attack_path": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+        "app.run"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 249,
+          "quote": "    app.run(\n\n        host=\"0.0.0.0\",\n\n        port=5002,\n\n        debug=True",
+          "reason": "Hardcoded host 0.0.0.0 in app.run for a challenge application.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3607,
+      "reasoning": "Clef-flash P(exploitable)=0.361, P(needs_context)=0.107; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "inconclusive",
+      "verifier_reasoning": "The search for a firewall or container network configuration did not yield any results. Without further information about the intended network environment or any potential restrictions on the bind-all interface, it is unclear whether the bind-all interface is restricted or not.",
+      "missing_information": [
+        "Is the bind-all interface restricted by a firewall, container network, or proxy?",
+        "What is the intended network environment for the challenges?",
+        "Are there any other security controls in place that mitigate the risk of binding to all interfaces?"
+      ],
+      "remediation": "",
+      "rounds": 2,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_a9dcfef5cda5",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown",
+      "title": "dependabot missing cooldown",
+      "category": "other",
+      "severity": "medium",
+      "file": ".github/dependabot.yml",
+      "line_start": 3,
+      "line_end": 7,
+      "location": ".github/dependabot.yml:3-7",
+      "function": "",
+      "message": "This Dependabot configuration does not set a cooldown period. Newly published packages can be malicious or unstable. Add a `cooldown` block with `default-days: 7` to each `package-ecosystem` entry under `updates` to wait 7 days before proposing updates to newly published package versions. Reference: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file#cooldown",
+      "snippet": "  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: weekly\n      time: '00:45'",
+      "also_reported_by": [],
+      "family": "dependency-update-policy",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        ".github/dependabot.yml:3-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Software and Data Integrity Failure",
+      "root_cause": "The Dependabot configuration lacks a cooldown period, allowing immediate update pull requests for newly published dependencies before potential malicious releases or supply-chain compromises can be identified and revoked.",
+      "attack_path": [
+        "An attacker publishes a malicious release or takes over an upstream GitHub Action used by the repository",
+        "Dependabot detects the new version and opens an update pull request without enforcing a delay or cooldown period",
+        "Automated CI or maintainers merge the update, executing the untrusted action in the project's build environment"
+      ],
+      "evidence": [
+        {
+          "file": ".github/dependabot.yml",
+          "start_line": 3,
+          "end_line": 7,
+          "quote": "  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: weekly\n      time: '00:45'",
+          "reason": "The update configuration for github-actions specifies only schedule interval and time without any cooldown block defined.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0615,
+      "reasoning": "Clef-flash P(exploitable)=0.061, P(needs_context)=0.068; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The Dependabot configuration lacks a cooldown period, which could allow immediate update pull requests for newly published dependencies before potential malicious releases or supply-chain compromises can be identified and revoked. The absence of a 'cooldown' block in the configuration file confirms this vulnerability.",
+      "missing_information": [],
+      "remediation": "Configure a `cooldown` block with a `default-days` setting (e.g., 7 days) under the `updates` configuration in `.github/dependabot.yml` to mitigate the risk of adopting malicious or unstable new package versions.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_8a4d27adcb63",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "title": "github actions mutable action tag",
+      "category": "dependency",
+      "severity": "medium",
+      "file": ".github/workflows/validate-owasp-metadata.yaml",
+      "line_start": 24,
+      "line_end": 24,
+      "location": ".github/workflows/validate-owasp-metadata.yaml:24-24",
+      "function": "",
+      "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+      "snippet": "        uses: actions/checkout@v6",
+      "also_reported_by": [
+        {
+          "scanner": "repomap",
+          "rule_id": "gha-unpinned-action",
+          "id": "fnd_493e01c71951",
+          "severity": "low",
+          "line": 24,
+          "message": "`actions/checkout@v6` is a tag or branch, not a commit SHA.",
+          "family": "unpinned-ci-action",
+          "engines": [
+            "repomap"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "unpinned-ci-action",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        ".github/workflows/validate-owasp-metadata.yaml:24-24"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Unpinned GitHub Action version",
+      "root_cause": "The GitHub Actions workflow uses a mutable tag/branch reference (actions/checkout@v6) instead of pinning to an immutable full-length commit SHA.",
+      "attack_path": [
+        ".github/workflows/validate-owasp-metadata.yaml",
+        "uses: actions/checkout@v6",
+        "GitHub Actions workflow execution"
+      ],
+      "evidence": [
+        {
+          "file": ".github/workflows/validate-owasp-metadata.yaml",
+          "start_line": 23,
+          "end_line": 24,
+          "quote": "- name: Checkout code\n        uses: actions/checkout@v6",
+          "reason": "The action uses a mutable tag reference (@v6) rather than a full 40-character commit SHA.",
+          "verified": true
+        },
+        {
+          "file": ".github/workflows/validate-owasp-metadata.yaml",
+          "start_line": 24,
+          "end_line": 24,
+          "quote": "uses: actions/checkout@v6",
+          "reason": "The GitHub Actions workflow uses a mutable tag reference (@v6) rather than a full 40-character commit SHA.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2188,
+      "reasoning": "Clef-flash P(exploitable)=0.219, P(needs_context)=0.049; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The finding is confirmed because the GitHub Actions workflow uses a mutable tag reference (@v6) instead of pinning to an immutable full-length commit SHA, which can enable supply-chain attacks.",
+      "missing_information": [],
+      "remediation": "Pin the third-party action reference to a full 40-character commit SHA (e.g., actions/checkout@v6.0.0 or the corresponding commit hash).",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_adf99e642c84",
+      "status": "INCONCLUSIVE",
+      "scanner": "repomap",
+      "rule_id": "log-file-committed",
+      "title": "Log file committed to the repository",
+      "category": "repository-hygiene",
+      "severity": "low",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+      "line_start": 1,
+      "line_end": 1,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1",
+      "function": "",
+      "message": "A log file (challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log) is tracked in git.",
+      "snippet": "PromptMe challenge file store initialized.",
+      "also_reported_by": [],
+      "family": "committed-log-file",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "none",
+      "root_cause": "The file reported by the scanner does not exist in the repository, and a search for the filename in the entire repository yielded no results, confirming the finding is a false positive.",
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0641,
+      "reasoning": "Clef-flash P(exploitable)=0.064, P(needs_context)=0.214; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "inconclusive",
+      "verifier_reasoning": "[confirmed without any evidence that verifies against the repository] The grep_repo tool call found no matches for 'audit.log' in the repository, and the read_file tool call failed to read the file because it is missing. This suggests that the file 'audit.log' does not exist in the repository, which supports the hypothesis that the finding is a false positive. However, the original claim was about a log file being committed to git, and the evidence provided does not directly address this claim. The investigator's verdict is 'refuted_by_agent', but the evidence provided does not fully support this verdict. The correct verdict should be 'confirmed' because the file does not exist in the repository, which means it is not being tracked in git.",
+      "missing_information": [
+        "cite exact, verifiable evidence for the vulnerable flow"
+      ],
+      "remediation": "",
+      "rounds": 2,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    }
+  ]
+}

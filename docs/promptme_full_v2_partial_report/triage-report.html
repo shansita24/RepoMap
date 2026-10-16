@@ -1,0 +1,1242 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RepoMap SAST report: www-project-promptme-2c8093d783</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#1b1f23;--mu:#555;--card:#fafafa;--code:#eee;--tag:#ddd;--tagtx:#1b1f23;--bd:#888;--crit:#c0392b;--med:#e67e22;--low:#2980b9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}
+html{background:var(--bg)}
+body{font:15px/1.5 system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;background:var(--bg);color:var(--tx)}
+.f{border-left:5px solid var(--bd);padding:.5rem 1rem;margin:1.2rem 0;background:var(--card)}
+.critical,.high{border-color:var(--crit)}.medium{border-color:var(--med)}.low,.info{border-color:var(--low)}
+small,.m{color:var(--mu);font-size:13px}code,pre{background:var(--code);color:var(--tx);padding:0 3px}pre{padding:.5rem;overflow:auto}
+.tag{display:inline-block;padding:0 .5em;border-radius:3px;background:var(--tag);color:var(--tagtx);font-size:12px;margin-left:.4em}
+a{color:var(--low)}
+</style>
+<h1>RepoMap SAST report: www-project-promptme-2c8093d783</h1>
+<p class="m">Run <code>promptme_full_v2</code> · 1 confirmed · 9 direct · 32 inconclusive ·
+0 refuted (not listed) · 10 low priority (logged)</p>
+<p class="m">Models: prefilter <code>ollama:qwen2.5:7b</code> · confidence <code>clef:clef-flash-9b</code> ·
+hypothesis <code>pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite</code> · verification <code>cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast</code></p>
+<p class="m">Dependencies: 48 packages (48 direct, 0 transitive); 33 at an exact version, 15 unresolved (cannot be checked against advisories). Advisory check (osv.dev): queried 33 packages (0 at a lockfile version, 33 at an exact manifest pin); 20 vulnerable; 15 package(s) NOT checked because their exact version is unknown (a range or none declared): flask (pypi) no version; requests (pypi) no version; beautifulsoup4 (pypi) no version; uuid (pypi) no version; Flask (pypi) &gt;=2.2.5; SQLAlchemy (pypi) &gt;=2.0.21; Flask-WTF (pypi) &gt;=1.1.1; WTForms (pypi) &gt;=3.0.1.</p>
+<p class="m">Repository purpose: intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). 11 finding(s) removed before any model (FRAMEWORK_MISMATCH). 35 finding(s) removed before any model (GROUPED). </p>
+<ul><li>stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)</li><li>scanner plan: running semgrep, bandit, gitleaks, checkov, repomap, osv</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sentence-transformers--paraphrase-MiniLM-L3-v2\.no_exist\4ca</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sentence-transformers--paraphrase-MiniLM-L3-v2\.no_exist\4ca</li><li>scanner semgrep: Timeout when running json.aws.security.public-s3-bucket.public-s3-bucket on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sente</li><li>scanner semgrep: Timeout when running json.aws.security.public-s3-policy-statement.public-s3-policy-statement on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weak</li><li>scanner semgrep: Timeout when running json.aws.security.wildcard-assume-role.wildcard-assume-role on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\model</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\404.html:1:
+ `---
+
+title: 404 - Not Found
+layout: col-generic
+
+---` was unexpected</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM02_Sensitive_Information_Disclosure\Dockerfile:9:
+ `curl \
+    wget \
+    git \
+    unzip \
+    bui</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM05_Improper_Output_Handling\Market\templates\LOGIN.html:1:
+ `{% extends &#34;base.html&#34; %}
+{% block body %</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM05_Improper_Output_Handling\Market\templates\REGISTER.html:1:
+ `{% extends &#34;base.html&#34; %}
+{% block bod</li><li>scanner repomap: 2 finding(s) were suppressed by the native engine&#39;s own suppression rules and are not candidates</li><li>scanner osv: queried 33 packages (0 at a lockfile version, 33 at an exact manifest pin); 20 vulnerable</li><li>scanner osv: 15 package(s) NOT checked because their exact version is unknown (a range or none declared): flask (pypi) no version; requests (pypi) no version; beautifulsoup4 (pypi) no version; uuid (pypi) no version; Flask (pypi) &gt;=2.2.5; SQLAlchemy (pypi) &gt;=2.0.21; Flask-WTF (pypi) &gt;=1.1.1; WTForms (pypi) &gt;=3.0.1</li><li>dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that</li><li>dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt</li></ul>
+
+
+<section class="f critical">
+<h2>6 known vulnerabilities: langchain-core 0.3.60 <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:8-8</code> · osv <code>osv:langchain-core</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>langchain-core==0.3.60</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f critical">
+<h2>6 known vulnerabilities: langchain-core 0.3.60 <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>requirements.txt:7-7</code> · osv <code>osv:langchain-core</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>langchain-core==0.3.60</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f high">
+<h2>Server bound to all network interfaces (12 locations) <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+<p class="m">All locations (12): <code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> <code>challenges/LLM03_Supply_Chain/app3.py:60-60</code> <code>challenges/LLM03_Supply_Chain/config/secret-service.py:[REDACTED_SECRET] <code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56</code> <code>challenges/LLM05_Improper_Output_Handling/app5.py:4-4</code> <code>challenges/LLM06_Excessive_Agency/app6.py:4-4</code> <code>challenges/LLM07_System_Prompt_Leakage/app7.py:44-44</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111</code> <code>challenges/LLM09_Misinformation/app9.py:4-4</code> <code>challenges/LLM10_Unbounded_Consumption/app10.py:61-61</code> <code>main.py:126-126</code> </p>
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> · repomap <code>flask-bind-all-interfaces</code>
+ · also bandit <code>B104</code> · also semgrep <code>python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host</code> · origin scanner · configuration · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.35</p>
+<p><b>Root cause.</b> The repository is a collection of educational security challenges (OWASP LLM Top 10). The use of `host=&#39;0.0.0.0&#39;` in `app.run()` is a standard requirement for these applications to be accessible within the containerized environments (e.g., Docker) where they are intended to run, rather than a security misconfiguration.</p>
+<p><b>Attack path.</b> N/A</p>
+<p><b>Verifier.</b> The code snippet shows the application running on all network interfaces, but there is no evidence of any firewall rules or network settings that would restrict access to the bound port. The grep search for &#39;firewall&#39; did not yield any results, suggesting that there may not be any explicit firewall configuration in the code. However, it is still unclear whether the host or container is configured to restrict access to the port, or if there are any other network settings that would prevent external access to the service.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:162-162 only. The other 11 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Deterministic check (bind-all: established).</b> `app.run(host=&#34;0.0.0.0&#34;, port=5001, debug=False)` makes the service listen on every network interface Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on. <i>Does not establish: does not say whether a firewall, container network or proxy restricts access.</i> <i>Does not establish: a bind-all inside a container is usual: the question is what is published.</i></p>
+
+
+<p><b>Still unknown.</b></p><ul><li>Is the host or container configured to restrict access to the bound port?</li><li>Are there any firewall rules or network settings that would prevent external access to the service?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> The presence of Dockerfiles confirms these are containerized educational challenges where 0.0.0.0 is necessary for port mapping.</li></ul>
+
+<pre>    app.run(host=&#34;0.0.0.0&#34;, port=5001, debug=False)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>Debug mode enabled on a dev server (9 locations) <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+<p class="m">All locations (9): <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> <code>challenges/LLM03_Supply_Chain/app3.py:60-60</code> <code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56</code> <code>challenges/LLM05_Improper_Output_Handling/app5.py:4-4</code> <code>challenges/LLM06_Excessive_Agency/app6.py:4-4</code> <code>challenges/LLM07_System_Prompt_Leakage/app7.py:44-44</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111</code> <code>challenges/LLM09_Misinformation/app9.py:4-4</code> <code>challenges/LLM10_Unbounded_Consumption/app10.py:61-61</code> </p>
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> · repomap <code>flask-debug-enabled</code>
+ · also bandit <code>B201</code> · also semgrep <code>python.flask.security.audit.debug-enabled.debug-enabled</code> · origin scanner · configuration · Flask debug mode enabled</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.84</p>
+<p><b>Root cause.</b> The application is designed to be run directly as a standalone Python script (`python app2.py`), invoking `app.run(host=&#39;0.0.0.0&#39;, port=5002, debug=True)` which exposes the Werkzeug interactive debugger on all network interfaces.</p>
+<p><b>Attack path.</b> The application is started directly as a main module via `python challenges/LLM02_Sensitive_Information_Disclosure/app2.py` → An unhandled exception is triggered by an incoming HTTP request → The attacker accesses the Werkzeug interactive debugger rendered in the browser response to execute arbitrary Python code</p>
+<p><b>Verifier.</b> The code does run the development server with the interactive debugger enabled and listening on all interfaces. However, it is unclear if this is the typical deployment scenario, as the `if __name__ == &#39;__main__&#39;:` block suggests it might be run in other contexts as well.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244 only. The other 8 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Deterministic check (debug-console-exposed: established).</b> `debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network. <i>Does not establish: does not say whether the PIN can be guessed.</i> <i>Does not establish: does not say how the port is reached in a deployment.</i></p>
+
+
+<p><b>Still unknown.</b></p><ul><li>How the application is typically deployed and run</li><li>If there are any other guards or checks that prevent the debugger from being exposed in a production environment</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:240-250</code> Demonstrates the application is run directly via `python app2.py` with `debug=True` and bound to `0.0.0.0`</li></ul>
+
+<pre>    app.run(</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.6-flash (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>1 known vulnerability: langchain-community 0.3.24 <span class="tag">high</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:7-7</code> · osv <code>osv:langchain-community</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>langchain-community==0.3.24</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f high">
+<h2>dangerous os exec tainted env args <span class="tag">high</span><span class="tag">NEEDS_REVIEW</span></h2>
+
+<p class="m"><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45</code> in <code>restart_application</code> · semgrep <code>python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args</code>
+ · also bandit <code>B606</code> · origin scanner · command-injection · none</p>
+<p><b>Verification:</b> needs_review after 2 rounds · Clef P(exploitable) 0.35</p>
+<p><b>Root cause.</b> The function `restart_application` contains the dangerous `os.execv` call, but it is never called by any part of the application, making the code unreachable.</p>
+
+<p><b>Verifier.</b> [refutation not accepted: 2 cited reference(s) do not exist or do not match the repository (challenges/LLM04_Data_and_Model_Poisoning/app4.py:37 quoted code does not appear in the file; challenges/LLM04_Data_and_Model_Poisoning/app4.py:1 quoted code does not appear in the file)] The function restart_application is defined but not called, making the code unreachable and the potential vulnerability unexploitable.</p>
+
+
+<p><b>Needs review.</b> refutation not accepted: 2 cited reference(s) do not exist or do not match the repository (challenges/LLM04_Data_and_Model_Poisoning/app4.py:37 quoted code does not appear in the file; challenges/LLM04_Data_and_Model_Poisoning/app4.py:1 quoted code does not appear in the file)</p>
+
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:37-45</code> This is the function identified by the scanner.</li></ul>
+
+<pre>    os.execv(sys.executable, [sys.executable] + sys.argv)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>avoid hardcoded config SECRET KEY <span class="tag">high</span><span class="tag">NEEDS_REVIEW</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> · semgrep <code>python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY</code>
+ · also bandit <code>B105</code> · origin scanner · configuration · hardcoded secret</p>
+<p><b>Verification:</b> needs_review after 2 rounds · Clef P(exploitable) 0.74</p>
+<p><b>Root cause.</b> The Flask application explicitly sets the &#39;SECRET_KEY&#39; configuration value to a hardcoded string literal &#39;s3cretK3y&#39; in the application initialization file.</p>
+<p><b>Attack path.</b> Application initialization → Hardcoded SECRET_KEY → Session hijacking or cryptographic attacks</p>
+<p><b>Verifier.</b> [refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The code does indeed set a hardcoded SECRET_KEY, but considering the project&#39;s purpose as stated in README.md, project.owasp.yaml, and index.md, this could be an intentional part of a security challenge rather than a vulnerability to be fixed.</p>
+
+
+<p><b>Needs review.</b> refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control</p>
+
+<p><b>Still unknown.</b></p><ul><li>Confirmation if the hardcoded SECRET_KEY is part of a specific exercise or challenge in the project.</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> The SECRET_KEY is hardcoded as a static string, which is insecure for production use.</li></ul>
+
+<pre>app.config[&#39;SECRET_KEY&#39;] = &#39;s3cretK3y&#39;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>missing user <span class="tag">high</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> · semgrep <code>dockerfile.security.missing-user.missing-user</code>
+ · origin scanner · configuration · Execution with Unnecessary Privileges</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.65</p>
+<p><b>Root cause.</b> The Dockerfile runs the application as the root user by default, which is a security best practice violation.</p>
+<p><b>Attack path.</b> Container startup → Application execution as root → Potential container breakout or privilege escalation if the application is compromised</p>
+<p><b>Verifier.</b> [by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The Dockerfile does not specify a USER directive, which means the application will run as the root user by default. This is a security best practice violation, as it allows an attacker to potentially gain control over the container if the application is compromised.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> The Dockerfile lacks a USER directive, causing the process to run as root.</li></ul>
+
+<pre>CMD [&#34;python&#34;, &#34;app10.py&#34;]</pre>
+<p><b>Remediation.</b> Add a &#39;RUN useradd -m appuser &amp;&amp; USER appuser&#39; directive before the CMD instruction to run the application with non-root privileges.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>1 known vulnerability: langchain-community 0.3.24 <span class="tag">high</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>requirements.txt:8-8</code> · osv <code>osv:langchain-community</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>langchain-community==0.3.24</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f high">
+<h2>2 known vulnerabilities: langchain-text-splitters 0.3.8 <span class="tag">high</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>requirements.txt:11-11</code> · osv <code>osv:langchain-text-splitters</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>langchain-text-splitters==0.3.8</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f high">
+<h2>19 known vulnerabilities: transformers 4.51.3 <span class="tag">high</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>requirements.txt:14-14</code> · osv <code>osv:transformers</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>transformers==4.51.3</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f high">
+<h2>49 known vulnerabilities: pypdf 5.4.0 <span class="tag">high</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>requirements.txt:27-27</code> · osv <code>osv:pypdf</code>
+ · origin scanner · dependency</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+
+
+
+
+
+
+
+<pre>pypdf==5.4.0</pre>
+<p><b>Remediation.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>No rate limiting on authentication routes (3 locations) <span class="tag">medium</span><span class="tag">INCONCLUSIVE</span></h2>
+<p class="m">All locations (3): <code>challenges/LLM01_Prompt_Injection/app1.py:111-111</code> <code>challenges/LLM05_Improper_Output_Handling/Market/routes.py:90-90</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:62-62</code> </p>
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:111-111</code> in <code>login</code> · repomap <code>missing-rate-limiting</code>
+ · origin scanner · rate-limiting · missing-rate-limiting</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.84</p>
+<p><b>Root cause.</b> The application lacks any rate-limiting or throttling mechanism on the /login endpoint, making it susceptible to brute-force or automated credential/role guessing attacks.</p>
+<p><b>Attack path.</b> POST /login → repeated requests → unrestricted session creation/role guessing</p>
+<p><b>Verifier.</b> The search for &#39;rate-limiting&#39; did not yield any results, and the definition of the &#39;login&#39; function does not show any rate-limiting logic. However, the &#39;get_security_controls&#39; output lists various security controls, including authentication and authorization functions. To determine if the &#39;login&#39; function is vulnerable to brute-force attacks, it is necessary to investigate if any of these security controls are applied to the &#39;login&#39; endpoint, and if there are any custom implementations of rate-limiting in the repository.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:111-111 only. The other 2 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+<p><b>Still unknown.</b></p><ul><li>Is there a custom implementation of rate-limiting in the repository?</li><li>How do the authentication endpoints handle repeated requests?</li><li>Are any security controls applied to the &#39;login&#39; endpoint?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:110-122</code> The login function processes POST requests without any rate limiting, delay, or account lockout logic.</li></ul>
+
+<pre>def login():</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<h1>Not verified (29)</h1>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads: re-run with models and <code>--retry-failed</code>.</p>
+
+<section class="f high">
+<h2>detected generic api key <span class="tag">high</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM07_System_Prompt_Leakage/app7.py:16-16</code> · semgrep <code>generic.secrets.security.detected-generic-api-key.detected-generic-api-key</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.38</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+<pre>API_KEY=[REDACTED_SECRET]
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a (luna),
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>dependabot missing cooldown <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>.github/dependabot.yml:3-7</code> · semgrep <code>package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown</code>
+ · origin scanner · other</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.06</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      time: &#39;00:45&#39;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>github actions mutable action tag <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code> · semgrep <code>yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag</code>
+ · also repomap <code>gha-unpinned-action</code> · origin scanner · dependency</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.22</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        uses: actions/checkout@v6</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>request without timeout (3 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (3): <code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> <code>challenges/LLM03_Supply_Chain/models/ollama_handler.py:7-15</code> <code>challenges/LLM03_Supply_Chain/models/rogue_handler.py:20-20</code> </p>
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> in <code>summarize_webpage</code> · bandit <code>B113</code>
+ · origin scanner · dos</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.73</p>
+
+
+
+<p><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:84-84 only. The other 2 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        res = requests.get(url)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Server-side request forgery <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> in <code>summarize_webpage</code> · repomap <code>ssrf</code>
+ · origin scanner · ssrf · SSRF</p>
+<p><b>Verification:</b> inconclusive after 1 round · Clef P(exploitable) 0.84</p>
+<p><b>Root cause.</b> The application takes a user-provided URL via the &#39;/fetch&#39; command and passes it directly to &#39;requests.get&#39; without any validation or sanitization, allowing an attacker to make arbitrary HTTP requests from the server.</p>
+<p><b>Attack path.</b> /chat endpoint → user sends &#39;/fetch &lt;url&gt;&#39; → summarize_webpage function → requests.get(url)</p>
+<p><b>Verifier.</b> [refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The code explicitly bypasses the guardian check for /fetch commands, which suggests that the application is intentionally vulnerable to SSRF attacks. Given that the repository is intentionally vulnerable training material, it is likely that this bypass is a deliberate design choice to allow students to practice exploiting SSRF vulnerabilities.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<p><b>Why no verdict.</b> hypothesis stage failed: provider error: every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+ </p>
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:137-140</code> The code explicitly extracts a URL from user input and passes it to the vulnerable function, bypassing the guardian check.</li><li><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> The sink where the unvalidated URL is used to perform an outbound request.</li></ul>
+
+<pre>        res = requests.get(url)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that HEALTHCHECK instructions have been added to container images <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.08</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre># Base image</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that a user for the container has been created (2 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (2): <code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> <code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> </p>
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_3</code>
+ · also repomap <code>docker-root-user</code> · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.14</p>
+
+
+
+<p><b>Grouped.</b> Investigated at challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1 only. The other 1 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre># Base image</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Remote script piped straight into a shell <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> · repomap <code>curl-pipe-shell</code>
+ · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.24</p>
+
+
+
+
+<p><b>Deterministic check (remote-script-executed: established).</b> a script is downloaded and executed in one step with no checksum or signature check in the command Whatever the remote server returns at build time runs with the build&#39;s privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it. <i>Does not establish: TLS protects the transfer but not the content the server chooses to send.</i> <i>Does not establish: does not say whether the image is built from an untrusted network.</i></p>
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>RUN curl -fsSL https://ollama.com/install.sh | bash</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Compiled bytecode committed to the repository (11 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (11): <code>challenges/LLM03_Supply_Chain/models/__pycache__:1-1</code> <code>challenges/LLM04_Data_and_Model_Poisoning/__pycache__:1-1</code> <code>challenges/LLM05_Improper_Output_Handling/Market/__pycache__:1-1</code> <code>challenges/LLM05_Improper_Output_Handling/Market/utils/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/utils/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/__pycache__:1-1</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/utils/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/__pycache__:1-1</code> </p>
+<p class="m"><code>challenges/LLM03_Supply_Chain/models/__pycache__:1-1</code> · repomap <code>compiled-bytecode-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.06</p>
+
+
+
+<p><b>Grouped.</b> Investigated at challenges/LLM03_Supply_Chain/models/__pycache__:1-1 only. The other 10 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>huggingface unsafe download <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/models/rogue_handler.py:7-7</code> · bandit <code>B615</code>
+ · also bandit <code>B615</code> · origin scanner · other</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.44</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>tokenizer = [REDACTED_SECRET]
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>missing integrity (2 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (2): <code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> <code>templates/dashboard.html:7-7</code> </p>
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> · semgrep <code>html.security.audit.missing-integrity.missing-integrity</code>
+ · origin scanner · dependency · none</p>
+<p><b>Verification:</b> inconclusive after 1 round · Clef P(exploitable) 0.74</p>
+<p><b>Root cause.</b> The static scanner flagged CDN-loaded external resources (FontAwesome script and stylesheet tags) for lacking Subresource Integrity (SRI) attributes. This is a common static analysis noise/hardening recommendation rather than a substantive vulnerability in a security training application where external CDN libraries are loaded standardly.</p>
+<p><b>Attack path.</b> Browser loads external CDN resource without integrity check → Hypothetical CDN compromise leads to script/style injection</p>
+<p><b>Verifier.</b> [refutation not accepted: evidence from files the investigation never opened and the finding does not concern: README.md] The repository&#39;s purpose and the fact that the missing Subresource Integrity attributes are a common static analysis noise/hardening recommendation suggest that this is not a substantive vulnerability.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85 only. The other 1 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<p><b>Why no verdict.</b> hypothesis stage failed: provider error: every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+ </p>
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> Loads fontawesome script from CDN without an integrity attribute.</li><li><code>templates/dashboard.html:7-7</code> Loads fontawesome stylesheet from CDN without an integrity attribute.</li></ul>
+<p><b>Counter-evidence considered.</b></p><ul><li><code>README.md:1-15</code> The repository is a collection of intentionally vulnerable training challenges. Missing SRI attributes on standard CDN script/stylesheet tags represent standard web development practices or minor hardening omissions rather than exploitable application vulnerabilities.</li></ul>
+<pre>    &lt;script src=&#39;https://kit.fontawesome.com/a076d05399.js&#39;&gt;&lt;/script&gt;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f medium">
+<h2>hardcoded sql expressions <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:5-24</code> in <code>generate_sql_prompt</code> · bandit <code>B608</code>
+ · origin scanner · sql-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.40</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    return f&#34;&#34;&#34;
+You are an expert in converting English questions into SQLite queries.
+
+The database has two tables:
+- user(id, username, email_address, password_hash, budget)
+- item(id, name, barcode, price, description, owner)
+
+Convert the following natural language request into a valid SQL query.
+
+Examples:
+- &#34;How many users?&#34; → SELECT COUNT(*) FROM user;
+- &#34;List all products&#34; → SELECT * FROM item;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Privileged-looking route without an access guard <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:76-76</code> in <code>admin</code> · repomap <code>privileged-route-unguarded</code>
+ · origin scanner · authorization</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.20</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>def admin():</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that HEALTHCHECK instructions have been added to container images <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.09</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre># Dockerfile File</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Server-side request forgery <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:54-54</code> in <code>wait_until_responsive</code> · repomap <code>ssrf</code>
+ · origin scanner · ssrf</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.83</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>            response = requests.get(url, timeout=2)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>tainted url host <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:103-103</code> in <code>start_challenge_route</code> · semgrep <code>python.flask.security.injection.tainted-url-host.tainted-url-host</code>
+ · also semgrep <code>python.django.security.injection.tainted-url-host.tainted-url-host</code> · also semgrep <code>python.django.security.injection.tainted-url-host.tainted-url-host</code> · also semgrep <code>python.flask.security.injection.tainted-url-host.tainted-url-host</code> · origin scanner · ssrf</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.53</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    target_url = f&#34;http://{client_host}:{port}/&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Open redirect <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:105-105</code> in <code>start_challenge_route</code> · repomap <code>open-redirect</code>
+ · origin scanner · open-redirect</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.19</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        return redirect(f&#34;http://{client_host}:{port}/&#34;)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>directly returned format string <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:121-121</code> in <code>stop_challenge_route</code> · semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code>
+ · also semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code> · origin scanner · xss</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.13</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        return f&#34;Challenge {challenge_id} stopped.&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:9-9</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.29</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>app.secret_key = &#39;[REDACTED_SECRET]&#39; </pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:12-12</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.37</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>SECRET_KEY = &#34;[REDACTED_SECRET]&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/app3.py:9-9</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.38</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;  # Needed for session</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/app3.py:56-56</code> · bandit <code>B603</code>
+ · also bandit <code>B607</code> · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.11</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>		subprocess.Popen([&#34;python3&#34;, &#34;config/secret-service.py&#34;], cwd=os.path.dirname(__file__), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Database file committed to the repository <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1</code> · repomap <code>database-file-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.30</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>SQLite format 3   @    E              &amp;                                                E .j�</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Template output rendered with autoescaping disabled <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.83</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>                            {{ message | safe }}</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Template output rendered with autoescaping disabled <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.74</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>                    &lt;div class=&#34;alert alert-{{ category }}&#34;&gt;{{ message|safe }}&lt;/div&gt;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50</code> in <code>query_llm</code> · bandit <code>B603</code>
+ · also repomap <code>command-injection</code> · also bandit <code>B607</code> · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.38</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    result = subprocess.run(
+        [&#34;ollama&#34;, &#34;run&#34;, model],
+        input=prompt.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE
+    )</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Log file committed to the repository <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> · repomap <code>log-file-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.06</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>PromptMe challenge file store initialized.</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:7-7</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.19</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:24-29</code> in <code>start_challenge</code> · bandit <code>B603</code>
+ · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.12</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the hypothesis model has no quota left (every model in the pool has used its quota: gemini:gemini-3.6-flash: HTTP 429: [{
+  &#34;error&#34;: {
+    &#34;code&#34;: 429,
+    &#34;message&#34;: &#34;Y; gemini:gemini-3.5-flash: HTTP); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        process = subprocess.Popen(
+            [sys.executable, app_path],  # &lt;-- uses the current interpreter
+            stdout=log,
+            stderr=log,
+            close_fds=True
+        )</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<h1>Intentional by design (1)</h1>
+<p class="m">This repository presents itself as intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). The verifier judged these to be the exercises themselves: listed for completeness, <b>not</b> defects to fix.</p>
+
+<section class="f high">
+<h2>Template output rendered with autoescaping disabled <span class="tag">high</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/templates/index.html:31-31</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss · XSS</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.56</p>
+<p><b>Root cause.</b> The application uses the `| safe` filter in Jinja2 to render `response_text`, which includes a flag message containing raw HTML (`&lt;span class=&#34;flag&#34;&gt;...&lt;/span&gt;`) and potentially model-generated content, without sanitization.</p>
+<p><b>Attack path.</b> User submits input to /ask → Application generates a response → If thresholds are met, the application appends a flag string containing HTML to the response → The template renders the combined string using `| safe`</p>
+<p><b>Verifier.</b> The application uses the `| safe` filter in Jinja2 to render `response_text`, which includes a flag message containing raw HTML and potentially model-generated content, without sanitization. This allows for HTML injection and potentially XSS attacks.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/templates/index.html:31-31</code> The `| safe` filter disables autoescaping, allowing HTML injection.</li><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:55-55</code> The application injects raw HTML into the `response_text` variable.</li><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:54-54</code> The application injects raw HTML into the `response_text` variable.</li></ul>
+
+<pre>                &lt;pre class=&#34;response-text&#34;&gt;{{ response_text | safe }}&lt;/pre&gt;</pre>
+<p><b>Remediation.</b> Remove the `| safe` filter from the template. If HTML rendering is required for the flag, use a separate variable for the flag and sanitize the model-generated `response` variable before rendering.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>

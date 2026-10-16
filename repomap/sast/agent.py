@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .coverage import CoveragePlan, WorkItem
+from .coverage import CoveragePlan, WorkItem, family_of
 from .dedupe import same_vulnerability
 from .prompts import (PERSONAS, QUEUE_PROTOCOL, QUESTIONS, VERIFIER_SYSTEM, DataBoundary, build_system, extract_json, tool_catalog_text)
 from .providers import ModelRouter, ProviderChain, ProviderUnavailable, Reply
@@ -40,6 +41,8 @@ class Budget:
     coverage_rounds: int = 2             # passes over a specialist's work queue (a later pass takes what is still open)
     queue_window: int = 12               # work items shown at a time
     wrap_up_steps: int = 3               # steps before the limit at which the analyst must conclude
+    max_tool_calls: int | None = None    # tool calls per investigator (separate from turns: one turn may batch several)
+    max_seconds: float | None = None     # wall-clock seconds per investigator
 
 
 @dataclass
@@ -331,7 +334,7 @@ class Investigator:
         """The next few unjudged work items (highest priority first)."""
         if self.cov is None:
             return ""
-        todo = [i for i in self._open_items() if i.id not in self.shown]
+        todo = [i for i in self._open_items() if i.id not in self.shown or i.needs_finding]
         if not todo:
             return ""
         batch = todo[: self.budget.queue_window]
@@ -380,8 +383,14 @@ class Investigator:
         if self.cov is None:
             return []
         named = [i for i in f.related if i in self.cov.items]
-        known = [i for i in named if self.cov.covers(self.cov.items[i], f.evidence)]
+        located = [i for i in named if self.cov.covers(self.cov.items[i], f.evidence)]
+        main = self.cov.main_family(f, located)
+        known = [i for i in located if not main or family_of(self.cov.items[i].category) in (main, "")]
+        for i in named:
+            if i not in known and self.cov.items[i].result == "issue":
+                self.cov.reopen(i, "named in a finding about a different root cause: needs its own finding")
         f.related = known
+        f.family = main or next(iter(self.cov.families_of(f)), "")
         f.origin = "candidate" if any(self.cov.items[i].kind == "candidate" for i in known) else "discovered"
         self.cov.link(known, f.id, f.verdict)
         return [i for i in named if i not in known]
@@ -398,6 +407,8 @@ class Investigator:
 
     def _finalize(self, f: AgentFinding, v: VerifyResult) -> AgentFinding:
         c = v.corrections or {}
+        if isinstance(c.get("title"), str) and 8 < len(c["title"]) < 200:
+            f.title = c["title"].strip()
         if c.get("severity"):
             f.severity = normalise_severity(c["severity"])
         if isinstance(c.get("attack_path"), list) and c["attack_path"]:
@@ -442,6 +453,7 @@ class Investigator:
             c.reads().clear()                 # this thread's read log belongs to this investigator only
         inv.queue_size = len(self._open_items())
         wrapped = False
+        started = time.time()
         convo = _Conversation(self.router.reasoning, build_system(QUEUE_PROTOCOL if self.cov is not None else ""), self.budget, m,
                               self.budget.history_keep)
         convo.say("user", self._opening())
@@ -457,6 +469,12 @@ class Investigator:
                 break
             if self.budget.max_tokens and m.tokens_in + m.tokens_out >= self.budget.max_tokens:
                 inv.limit_hit = "tokens"
+                break
+            if self.budget.max_tool_calls and m.tool_calls >= self.budget.max_tool_calls:
+                inv.limit_hit = "tool_calls"
+                break
+            if self.budget.max_seconds and time.time() - started >= self.budget.max_seconds:
+                inv.limit_hit = "time"
                 break
             if not wrapped and m.steps >= self.budget.max_steps - self.budget.wrap_up_steps:
                 wrapped = True                # forced finalization: conclude with what the evidence supports
@@ -507,14 +525,16 @@ class Investigator:
             elif state == "FINISH":
                 open_q = [i + 1 for i in range(len(inv.questions)) if i + 1 not in inv.answers]
                 risky = [i for i in self._open_items() if i.priority >= 3 and not i.result]
+                risky += self.cov.pending_for(self.persona["name"]) if self.cov is not None else []
                 if (open_q or risky) and finish_refusals < 3 and m.steps < self.budget.max_steps - self.budget.wrap_up_steps:
                     finish_refusals += 1
                     why = []
                     if open_q:
                         why.append(f"questions {open_q} have no ANSWER (investigate them, or answer 'unknown' with the reason)")
                     if risky:
-                        why.append(f"{len(risky)} high-priority work item(s) are unjudged, e.g. "
-                                   + "; ".join(i.id for i in risky[:4]))
+                        why.append(f"{len(risky)} work item(s) still need attention (unjudged, or judged an issue with no "
+                                   "finding filed: HYPOTHESIZE each distinct root cause separately), e.g. "
+                                   + "; ".join(i.id for i in risky[:6]))
                     convo.say("user", "Not yet: " + " and ".join(why) + ". Then FINISH." + self._queue_text())
                     continue
                 inv.summary = str(action.get("summary", ""))[:1200]
@@ -526,7 +546,7 @@ class Investigator:
             inv.findings.append(self._finalize(f, v))
             self.shared.add(inv.findings[-1])
             self._link(inv.findings[-1])
-        if inv.limit_hit in ("steps", "tokens", "malformed", "provider") and not inv.summary:
+        if inv.limit_hit in ("steps", "tokens", "tool_calls", "time", "malformed", "provider") and not inv.summary:
             inv.summary = f"stopped at the {inv.limit_hit} limit; open questions are reported as UNCERTAIN, not guessed"
         return inv
 
@@ -581,7 +601,7 @@ class Investigator:
         self.shared.add(out)
         uncovered = self._link(out)
         inv.states.append(out.verdict)
-        extra = (f" NOT covered by this finding's evidence (they stay open; file a separate hypothesis with their own "
-                 f"evidence if they are real): {', '.join(uncovered[:8])}." if uncovered else "")
+        extra = (f" NOT covered by this finding (different location or a different root cause): {', '.join(uncovered[:8])}. "
+                 "If you judged them issues, each needs its own HYPOTHESIZE with its own evidence." if uncovered else "")
         return (f"VERIFIED: {out.verdict} (confidence {out.confidence}). {v.reason[:300]}{extra} "
                 "Continue with another question, or FINISH if your coverage is complete."), True

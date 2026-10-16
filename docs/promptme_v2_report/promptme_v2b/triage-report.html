@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RepoMap SAST report: www-project-promptme-2c8093d783</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#1b1f23;--mu:#555;--card:#fafafa;--code:#eee;--tag:#ddd;--tagtx:#1b1f23;--bd:#888;--crit:#c0392b;--med:#e67e22;--low:#2980b9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}
+html{background:var(--bg)}
+body{font:15px/1.5 system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;background:var(--bg);color:var(--tx)}
+.f{border-left:5px solid var(--bd);padding:.5rem 1rem;margin:1.2rem 0;background:var(--card)}
+.critical,.high{border-color:var(--crit)}.medium{border-color:var(--med)}.low,.info{border-color:var(--low)}
+small,.m{color:var(--mu);font-size:13px}code,pre{background:var(--code);color:var(--tx);padding:0 3px}pre{padding:.5rem;overflow:auto}
+.tag{display:inline-block;padding:0 .5em;border-radius:3px;background:var(--tag);color:var(--tagtx);font-size:12px;margin-left:.4em}
+a{color:var(--low)}
+</style>
+<h1>RepoMap SAST report: www-project-promptme-2c8093d783</h1>
+<p class="m">Run <code>promptme_v2b</code> · 1 confirmed · 2 direct · 0 inconclusive ·
+0 refuted (not listed) · 0 low priority (logged)</p>
+<p class="m">Models: prefilter <code>ollama:qwen2.5:7b</code> · confidence <code>clef:clef-flash-9b</code> ·
+hypothesis <code>pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite</code> · verification <code>cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast</code></p>
+<p class="m">Dependencies: 48 packages (48 direct, 0 transitive); 33 at an exact version, 15 unresolved (cannot be checked against advisories). Advisory check (osv.dev): not run (opt in with --osv); no conclusion about known vulnerabilities.</p>
+<p class="m">Repository purpose: intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). </p>
+<ul><li>stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)</li><li>scanner plan: explicit: repomap</li><li>scanner repomap: 2 finding(s) were suppressed by the native engine&#39;s own suppression rules and are not candidates</li><li>dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that</li><li>dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt</li></ul>
+
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter n/a, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter n/a, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Remote script piped straight into a shell <span class="tag">medium</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> · repomap <code>curl-pipe-shell</code>
+ · origin scanner · configuration · unverified remote script execution</p>
+<p><b>Verification:</b> confirmed after 2 rounds · Clef P(exploitable) 0.24</p>
+<p><b>Root cause.</b> The Dockerfile downloads and executes a script directly from a remote host via `curl -fsSL ... | bash` without checksum or digital signature verification.</p>
+<p><b>Attack path.</b> An attacker compromises the remote host or performs a network interception during the Docker build process → The Docker engine executes `RUN curl -fsSL https://ollama.com/install.sh | bash` as root → Arbitrary malicious script commands served by the endpoint are executed directly in the build container</p>
+<p><b>Verifier.</b> [by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The code in the Dockerfile downloads and executes a script from a remote host without verifying its integrity, which could lead to arbitrary code execution if the remote host is compromised or the network connection is intercepted.</p>
+
+<p><b>Deterministic check (remote-script-executed: established).</b> a script is downloaded and executed in one step with no checksum or signature check in the command Whatever the remote server returns at build time runs with the build&#39;s privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it. <i>Does not establish: TLS protects the transfer but not the content the server chooses to send.</i> <i>Does not establish: does not say whether the image is built from an untrusted network.</i></p>
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> Executes remote shell script directly via curl piped to bash without checksum or signature check.</li></ul>
+
+<pre>RUN curl -fsSL https://ollama.com/install.sh | bash</pre>
+<p><b>Remediation.</b> Download the script or binary artifact, verify its SHA-256 hash or GPG signature against a known pinned value, and execute only after verification succeeds.</p>
+<p class="m">Routing: prefilter n/a, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+

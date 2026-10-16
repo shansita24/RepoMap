@@ -16,6 +16,7 @@ from typing import Any
 from . import RULES_VERSION, TAINT_VERSION
 from .catalog import Catalog
 from .deps import is_manifest, parse as parse_manifest
+from .lockfiles import MAX_LOCK_BYTES, inventory_summary, is_lockfile, parse_lockfile, resolve as resolve_versions
 from .model import AuthPoint, DbOperation, ExternalService, TestCase
 from .rules import SEV_ORDER
 from .rules import evaluate as evaluate_rules
@@ -219,6 +220,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
 
     # -- dependencies, secrets & schema (read from disk) -----
     dependencies = []
+    locked, manifests_seen, lockfiles_seen = [], [], []
     secrets = []
     sensitive_columns = []
     for fa in files:
@@ -227,6 +229,10 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         try:
             if eco is not None and abs_p.is_file():
                 dependencies.extend(parse_manifest(fa.path, abs_p.read_bytes()))
+                manifests_seen.append(fa.path)
+            if is_lockfile(fa.path) and abs_p.is_file() and abs_p.stat().st_size <= MAX_LOCK_BYTES:
+                locked.extend(parse_lockfile(fa.path, abs_p.read_bytes()))
+                lockfiles_seen.append(fa.path)
         except OSError:
             pass
         if fa.status in ("analyzed", "unsupported", "ignored") and fa.size <= _SECRET_SCAN_MAX:
@@ -247,6 +253,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         for c in calls if _AGENT_EXECUTOR_CALLS.search(c.callee_expr)
     ]
 
+    dependencies = resolve_versions(dependencies, locked)              # declared vs resolved: a range is never treated as the installed version
+    inventory = inventory_summary(dependencies, manifests_seen, lockfiles_seen)
     sec: dict[str, Any] = {
         "versions": {"taint": TAINT_VERSION, "rules": RULES_VERSION},
         "endpoints": [asdict(e) for e in endpoints],
@@ -258,6 +266,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         "external_services": [asdict(x) for x in ext_svcs],
         "tests": [asdict(t) for t in tests],
         "dependencies": [asdict(d) for d in dependencies],
+        "dependency_inventory": inventory,
         "secrets": [asdict(s) for s in secrets],
         "schema_credential_columns": [asdict(c) for c in sensitive_columns],
         "_lang_by_file": lang_by_file,
@@ -270,13 +279,15 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .templates import scan as scan_templates
     hygiene_findings, hygiene_diag = scan_hygiene(repo)
     from .env_templates import scan as scan_env_templates
-    from . import correlate, defect_rules, iac_rules, redos, rulekit, siblings, web_rules
+    from . import authz_rules, correlate, defect_rules, iac_rules, redos, rulekit, siblings, web_rules
     tracked = rulekit.tracked_files(repo)
     auth_point_dicts = [asdict(a) for a in auth_points]
     hygiene_findings = (hygiene_findings + scan_env_templates(repo)
                         + web_rules.scan(repo, tracked) + iac_rules.scan(repo, tracked)
                         + web_rules.service_level(repo, tracked, endpoints, auth_point_dicts)
                         + siblings.route_guard_outliers(endpoints, auth_point_dicts)
+                        + authz_rules.idor_scan(repo, endpoints, auth_point_dicts, {(s.file, s.name): (s.line, s.end_line) for s in symbols})
+                        + authz_rules.privileged_route_scan(endpoints, auth_point_dicts)
                         + siblings.sink_guard_outliers(files, cat)
                         + correlate.leaked_secret_kept_on_fallback(repo, tracked)
                         + web_rules.write_only_counters(repo, tracked)

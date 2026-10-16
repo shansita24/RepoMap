@@ -20,6 +20,9 @@ list.)
 """
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +32,68 @@ SEV_ORDER = ["info", "low", "medium", "high", "critical"]
 
 #: GitHub workflow-command text escaping (order matters: % first).
 _ESCAPE = (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"))
+
+
+def _git(repo: Path, *args: str) -> str | None:
+    try:
+        out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=15)
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return None
+    return (out.stdout.strip() or None) if out.returncode == 0 else None
+
+
+def resolve_base(repo: Path, explicit: str | None = None, env=None) -> tuple[str | None, str]:
+    """The ref to diff against, and why. `None` means "scan everything".
+
+    * a ref given on the command line is used as it is;
+    * a pull-request job (`GITHUB_BASE_REF`) diffs against `origin/<base branch>`;
+    * a push to a feature branch diffs against the repository's default branch (`origin/HEAD`, else main/master/develop), so the run reviews
+      what THIS BRANCH changed;
+    * a push to the default branch, or a checkout where no base can be found (a shallow clone: use `fetch-depth: 0`), scans the whole
+      repository and says so, instead of failing or silently reviewing nothing."""
+    env = os.environ if env is None else env
+    if explicit and explicit != "auto":
+        return explicit, "given on the command line"
+    pr_base = env.get("GITHUB_BASE_REF")
+    if pr_base:
+        cand = f"origin/{pr_base}"
+        return (cand, f"pull request base {cand}") if _git(repo, "rev-parse", "--verify", "--quiet", cand) else \
+            (None, f"pull request base {cand} is not fetched (use fetch-depth: 0): scanning the whole repository")
+    current = env.get("GITHUB_REF_NAME") or _git(repo, "rev-parse", "--abbrev-ref", "HEAD") or ""
+    head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD") or ""
+    default = env.get("REPOMAP_DEFAULT_BRANCH") or (head.split("/", 1)[1] if "/" in head else "")
+    if not default:
+        default = next((b for b in ("main", "master", "develop") if _git(repo, "rev-parse", "--verify", "--quiet", f"origin/{b}")), "")
+    if not default:
+        return None, "no default branch found: scanning the whole repository"
+    if current == default:
+        return None, f"on the default branch ({default}): scanning the whole repository"
+    cand = f"origin/{default}"
+    if not _git(repo, "rev-parse", "--verify", "--quiet", cand):
+        return None, f"{cand} is not fetched (use fetch-depth: 0): scanning the whole repository"
+    return cand, f"branch {current or 'HEAD'} against {cand}"
+
+
+_SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
+
+
+def to_sarif(findings: list[dict], version: str = "") -> str:
+    """SARIF 2.1.0 for GitHub code scanning. Only what the finding already says: no verdicts are added, and `kind` stays `review`."""
+    rules, results = {}, []
+    for f in findings:
+        rid = f["rule_id"]
+        rules.setdefault(rid, {"id": rid, "name": f.get("title", rid), "shortDescription": {"text": f.get("title", rid)},
+                               "properties": {"tags": [x for x in (f.get("cwe"), f.get("owasp")) if x]}})
+        results.append({"ruleId": rid, "level": _SARIF_LEVEL.get(f["severity"], "warning"), "kind": "review",
+                        "message": {"text": f["message"][:900]},
+                        "locations": [{"physicalLocation": {"artifactLocation": {"uri": f["file"].replace(chr(92), "/")},
+                                                            "region": {"startLine": max(int(f.get("line") or 1), 1)}}}],
+                        "partialFingerprints": {"repomapFinding/v1": f.get("id", "")},
+                        "properties": {"confidence": f.get("confidence"), "severity": f["severity"], "engines": f.get("engines", [])}})
+    doc = {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
+           "runs": [{"tool": {"driver": {"name": "RepoMap", "version": version, "informationUri": "https://github.com", "rules": list(rules.values())}},
+                     "results": results}]}
+    return json.dumps(doc, indent=2)
 
 
 def filter_findings_to_changed(security_model: dict[str, Any],

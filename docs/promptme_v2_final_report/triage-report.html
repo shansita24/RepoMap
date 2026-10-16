@@ -1,0 +1,156 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RepoMap SAST report: www-project-promptme-2c8093d783</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#1b1f23;--mu:#555;--card:#fafafa;--code:#eee;--tag:#ddd;--tagtx:#1b1f23;--bd:#888;--crit:#c0392b;--med:#e67e22;--low:#2980b9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}
+html{background:var(--bg)}
+body{font:15px/1.5 system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;background:var(--bg);color:var(--tx)}
+.f{border-left:5px solid var(--bd);padding:.5rem 1rem;margin:1.2rem 0;background:var(--card)}
+.critical,.high{border-color:var(--crit)}.medium{border-color:var(--med)}.low,.info{border-color:var(--low)}
+small,.m{color:var(--mu);font-size:13px}code,pre{background:var(--code);color:var(--tx);padding:0 3px}pre{padding:.5rem;overflow:auto}
+.tag{display:inline-block;padding:0 .5em;border-radius:3px;background:var(--tag);color:var(--tagtx);font-size:12px;margin-left:.4em}
+a{color:var(--low)}
+</style>
+<h1>RepoMap SAST report: www-project-promptme-2c8093d783</h1>
+<p class="m">Run <code>promptme_v2 + promptme_v2b</code> · 1 confirmed · 2 direct · 1 inconclusive ·
+0 refuted (not listed) · 0 low priority (logged)</p>
+<p class="m">Models: prefilter <code>ollama:qwen2.5:7b</code> · confidence <code>clef:clef-flash-9b</code> ·
+hypothesis <code>pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite</code> · verification <code>cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast</code></p>
+<p class="m">Dependencies: 48 packages (48 direct, 0 transitive); 33 at an exact version, 15 unresolved (cannot be checked against advisories). Advisory check (osv.dev): not run (opt in with --osv); no conclusion about known vulnerabilities.</p>
+<p class="m">Repository purpose: intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). 16 finding(s) removed before any model (GROUPED). </p>
+<ul><li>FINAL REPORT for the four PromptMe findings re-checked with verification logic v2 (SR-01 history secret, SR-02 debug console, SR-03 bind-all listener, SR-05 curl piped to a shell). It combines two runs of the same code and configuration: promptme_v2 (SR-02, SR-03) and promptme_v2b (SR-01, SR-05). Only these four finding families were investigated; every other scanner finding was left out with --only and is not covered by this report.</li><li>Hypothesis: Gemini Flash models. Verification: Cloudflare llama-3.3-70b. Free tiers only. n = 4, one run each: a record of behaviour, not an accuracy rate.</li><li>dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that</li><li>dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt</li></ul>
+
+
+<section class="f high">
+<h2>flask debug true (6 locations) <span class="tag">high</span><span class="tag">NEEDS_REVIEW</span></h2>
+<p class="m">All locations (6): <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> <code>challenges/LLM03_Supply_Chain/app3.py:60-60</code> <code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56</code> <code>challenges/LLM07_System_Prompt_Leakage/app7.py:44-44</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111</code> <code>challenges/LLM10_Unbounded_Consumption/app10.py:61-61</code> </p>
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> · bandit <code>B201</code>
+ · origin scanner · configuration · hardcoded debug=True in production-like configuration</p>
+<p><b>Verification:</b> needs_review after 2 rounds · Clef P(exploitable) 0.80</p>
+<p><b>Root cause.</b> The application is configured with debug=True in the Flask run command, which enables the Werkzeug interactive debugger on all network interfaces (0.0.0.0).</p>
+<p><b>Attack path.</b> Attacker reaches the application port → Attacker accesses the Werkzeug debugger console → Attacker executes arbitrary code on the host</p>
+<p><b>Verifier.</b> [refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (README.md:1 quoted code exists in the file but not at the cited lines); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control] Given the repository&#39;s purpose and the presence of similar debug=True configurations in other challenge files, it is likely that this finding is part of the exercise and not a defect to fix.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252 only. The other 5 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Deterministic check (debug-console-exposed: established).</b> `debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network. <i>Does not establish: does not say whether the PIN can be guessed.</i> <i>Does not establish: does not say how the port is reached in a deployment.</i></p>
+<p><b>Needs review.</b> refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (README.md:1 quoted code exists in the file but not at the cited lines); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control</p>
+
+<p><b>Still unknown.</b></p><ul><li>Confirmation that the specific challenge is intended to teach about the dangers of debug=True</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-250</code> The application explicitly enables debug mode and binds to all interfaces, exposing the interactive debugger.</li></ul>
+
+<pre>    app.run(
+
+        host=&#34;0.0.0.0&#34;,
+
+        port=5002,
+
+        debug=True
+
+    )</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f medium">
+<h2>hardcoded bind all interfaces (12 locations) <span class="tag">medium</span><span class="tag">INCONCLUSIVE</span></h2>
+<p class="m">All locations (12): <code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:246-246</code> <code>challenges/LLM03_Supply_Chain/app3.py:60-60</code> <code>challenges/LLM03_Supply_Chain/config/secret-service.py:[REDACTED_SECRET] <code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56</code> <code>challenges/LLM05_Improper_Output_Handling/app5.py:4-4</code> <code>challenges/LLM06_Excessive_Agency/app6.py:4-4</code> <code>challenges/LLM07_System_Prompt_Leakage/app7.py:44-44</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111</code> <code>challenges/LLM09_Misinformation/app9.py:4-4</code> <code>challenges/LLM10_Unbounded_Consumption/app10.py:61-61</code> <code>main.py:126-126</code> </p>
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> · bandit <code>B104</code>
+ · origin scanner · configuration · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.13</p>
+<p><b>Root cause.</b> Binding to 0.0.0.0 is the intentional configuration to serve the web challenge over the network, and debug mode is explicitly disabled (debug=False), preventing unauthorized debugger access or remote code execution.</p>
+<p><b>Attack path.</b> Network client sends HTTP requests to port 5001 → Flask web server processes HTTP requests as designed</p>
+<p><b>Verifier.</b> The code intentionally binds to all interfaces, but the network configuration of the host and potential firewalls or access controls are unknown.</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:162-162 only. The other 11 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Deterministic check (bind-all: established).</b> `app.run(host=&#34;0.0.0.0&#34;, port=5001, debug=False)` makes the service listen on every network interface Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on. <i>Does not establish: does not say whether a firewall, container network or proxy restricts access.</i> <i>Does not establish: a bind-all inside a container is usual: the question is what is published.</i></p>
+
+
+<p><b>Still unknown.</b></p><ul><li>What is the network configuration of the host?</li><li>Are there any firewalls or access controls in place to restrict access to the service?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:161-162</code> Demonstrates intentional network exposure on port 5001 with debug mode explicitly turned off</li></ul>
+<p><b>Counter-evidence considered.</b></p><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> debug=False prevents Werkzeug interactive console access and arbitrary code execution</li></ul>
+<pre>    app.run(host=&#34;0.0.0.0&#34;, port=5001, debug=False)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.8-flash (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter n/a, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter n/a, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Remote script piped straight into a shell <span class="tag">medium</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> · repomap <code>curl-pipe-shell</code>
+ · origin scanner · configuration · unverified remote script execution</p>
+<p><b>Verification:</b> confirmed after 2 rounds · Clef P(exploitable) 0.24</p>
+<p><b>Root cause.</b> The Dockerfile downloads and executes a script directly from a remote host via `curl -fsSL ... | bash` without checksum or digital signature verification.</p>
+<p><b>Attack path.</b> An attacker compromises the remote host or performs a network interception during the Docker build process → The Docker engine executes `RUN curl -fsSL https://ollama.com/install.sh | bash` as root → Arbitrary malicious script commands served by the endpoint are executed directly in the build container</p>
+<p><b>Verifier.</b> [by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The code in the Dockerfile downloads and executes a script from a remote host without verifying its integrity, which could lead to arbitrary code execution if the remote host is compromised or the network connection is intercepted.</p>
+
+<p><b>Deterministic check (remote-script-executed: established).</b> a script is downloaded and executed in one step with no checksum or signature check in the command Whatever the remote server returns at build time runs with the build&#39;s privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it. <i>Does not establish: TLS protects the transfer but not the content the server chooses to send.</i> <i>Does not establish: does not say whether the image is built from an untrusted network.</i></p>
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> Executes remote shell script directly via curl piped to bash without checksum or signature check.</li></ul>
+
+<pre>RUN curl -fsSL https://ollama.com/install.sh | bash</pre>
+<p><b>Remediation.</b> Download the script or binary artifact, verify its SHA-256 hash or GPG signature against a known pinned value, and execute only after verification succeeds.</p>
+<p class="m">Routing: prefilter n/a, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+

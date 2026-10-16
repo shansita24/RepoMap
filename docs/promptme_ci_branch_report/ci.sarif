@@ -1,0 +1,448 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "RepoMap",
+          "version": "",
+          "informationUri": "https://github.com",
+          "rules": [
+            {
+              "id": "flask-debug-enabled",
+              "name": "Debug mode enabled on a dev server",
+              "shortDescription": {
+                "text": "Debug mode enabled on a dev server"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-489",
+                  "A05:2021-Security Misconfiguration"
+                ]
+              }
+            },
+            {
+              "id": "flask-bind-all-interfaces",
+              "name": "Server bound to all network interfaces",
+              "shortDescription": {
+                "text": "Server bound to all network interfaces"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-1327",
+                  "A05:2021-Security Misconfiguration"
+                ]
+              }
+            },
+            {
+              "id": "bandit:B201",
+              "name": "flask debug true",
+              "shortDescription": {
+                "text": "flask debug true"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-94"
+                ]
+              }
+            },
+            {
+              "id": "path-traversal",
+              "name": "Path traversal",
+              "shortDescription": {
+                "text": "Path traversal"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-22",
+                  "A01:2021-Broken Access Control"
+                ]
+              }
+            },
+            {
+              "id": "bandit:B104",
+              "name": "hardcoded bind all interfaces",
+              "shortDescription": {
+                "text": "hardcoded bind all interfaces"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-605"
+                ]
+              }
+            },
+            {
+              "id": "log-file-committed",
+              "name": "Log file committed to the repository",
+              "shortDescription": {
+                "text": "Log file committed to the repository"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-532",
+                  "A05:2021-Security Misconfiguration"
+                ]
+              }
+            },
+            {
+              "id": "gha-unpinned-action",
+              "name": "Action pinned to a mutable tag",
+              "shortDescription": {
+                "text": "Action pinned to a mutable tag"
+              },
+              "properties": {
+                "tags": [
+                  "CWE-829",
+                  "A08:2021-Software and Data Integrity Failures"
+                ]
+              }
+            },
+            {
+              "id": "os-metadata-committed",
+              "name": "OS metadata file committed to the repository",
+              "shortDescription": {
+                "text": "OS metadata file committed to the repository"
+              },
+              "properties": {
+                "tags": []
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "flask-debug-enabled",
+          "level": "error",
+          "kind": "review",
+          "message": {
+            "text": "A `.run(..., debug=True)` call exposes the interactive Werkzeug debugger, which executes arbitrary Python via its console once an unhandled exception is triggered."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py"
+                },
+                "region": {
+                  "startLine": 244
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "df0867770d413459"
+          },
+          "properties": {
+            "confidence": 0.7,
+            "severity": "high",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "flask-bind-all-interfaces",
+          "level": "error",
+          "kind": "review",
+          "message": {
+            "text": "A `.run(host=\"0.0.0.0\", ...)` call accepts connections from any network interface, not just loopback."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py"
+                },
+                "region": {
+                  "startLine": 244
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "e3ff1458812ddc9f"
+          },
+          "properties": {
+            "confidence": 0.6,
+            "severity": "high",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "bandit:B201",
+          "level": "error",
+          "kind": "review",
+          "message": {
+            "text": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py"
+                },
+                "region": {
+                  "startLine": 250
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "8e45130d1cf1bb31"
+          },
+          "properties": {
+            "confidence": 0.55,
+            "severity": "high",
+            "engines": [
+              "bandit"
+            ]
+          }
+        },
+        {
+          "ruleId": "path-traversal",
+          "level": "warning",
+          "kind": "review",
+          "message": {
+            "text": "Path traversal: User-controlled data reaches a filesystem path without normalisation."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_utils.py"
+                },
+                "region": {
+                  "startLine": 34
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "9c06fc88c22063a7"
+          },
+          "properties": {
+            "confidence": 0.65,
+            "severity": "medium",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "bandit:B104",
+          "level": "warning",
+          "kind": "review",
+          "message": {
+            "text": "Possible binding to all interfaces."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py"
+                },
+                "region": {
+                  "startLine": 246
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "4634ecd1f704be0b"
+          },
+          "properties": {
+            "confidence": 0.55,
+            "severity": "medium",
+            "engines": [
+              "bandit"
+            ]
+          }
+        },
+        {
+          "ruleId": "log-file-committed",
+          "level": "note",
+          "kind": "review",
+          "message": {
+            "text": "A log file (challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log) is tracked in git."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "ee16e2436dd28d52"
+          },
+          "properties": {
+            "confidence": 0.5,
+            "severity": "low",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "gha-unpinned-action",
+          "level": "note",
+          "kind": "review",
+          "message": {
+            "text": "`actions/checkout@v6` is a tag or branch, not a commit SHA."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/validate-owasp-metadata.yaml"
+                },
+                "region": {
+                  "startLine": 24
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "aeb2843d4659f705"
+          },
+          "properties": {
+            "confidence": 0.4,
+            "severity": "low",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "os-metadata-committed",
+          "level": "note",
+          "kind": "review",
+          "message": {
+            "text": "An OS-generated metadata file is tracked in git (challenges/LLM09_Misinformation/.DS_Store)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM09_Misinformation/.DS_Store"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "d2e170477c2f3a1e"
+          },
+          "properties": {
+            "confidence": 0.5,
+            "severity": "info",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "os-metadata-committed",
+          "level": "note",
+          "kind": "review",
+          "message": {
+            "text": "An OS-generated metadata file is tracked in git (challenges/LLM09_Misinformation/app/.DS_Store)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM09_Misinformation/app/.DS_Store"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "4a6a87c69d76660f"
+          },
+          "properties": {
+            "confidence": 0.5,
+            "severity": "info",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "os-metadata-committed",
+          "level": "note",
+          "kind": "review",
+          "message": {
+            "text": "An OS-generated metadata file is tracked in git (challenges/LLM09_Misinformation/app/utils/.DS_Store)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM09_Misinformation/app/utils/.DS_Store"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "9d085e4d30145681"
+          },
+          "properties": {
+            "confidence": 0.5,
+            "severity": "info",
+            "engines": [
+              "repomap"
+            ]
+          }
+        },
+        {
+          "ruleId": "os-metadata-committed",
+          "level": "note",
+          "kind": "review",
+          "message": {
+            "text": "An OS-generated metadata file is tracked in git (challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/.DS_Store)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/.DS_Store"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "repomapFinding/v1": "01132ea9f6d1cf5b"
+          },
+          "properties": {
+            "confidence": 0.5,
+            "severity": "info",
+            "engines": [
+              "repomap"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

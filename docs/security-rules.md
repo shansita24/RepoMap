@@ -37,6 +37,14 @@ in `rules.py` for the reasoning behind each blank).
 | `compiled-bytecode-committed` (`repomap/repo_hygiene.py`, always on) | CWE-1104 | A08 | PS.1 | — | medium | a `.pyc`/`.pyo`/`.class` or `__pycache__/` directory tracked by `git ls-files` |
 | `database-file-committed` (`repomap/repo_hygiene.py`, always on) | CWE-1188 | A05 | PS.1 | — | low | a `.db`/`.sqlite`/`.sqlite3` file tracked by `git ls-files` |
 | `os-metadata-committed` (`repomap/repo_hygiene.py`, always on) | — | — | — | — | info | `.DS_Store`/`Thumbs.db` tracked by `git ls-files` |
+| `env-file-committed` (`repo_hygiene.py`, RM-HYG-004) | CWE-538 | A05 | CM-6 | — | high if it assigns secret-looking variables, else medium | a tracked `.env`, `.env.<name>` or `<name>.env` that is not a template (`.example`, `.sample`, `.template`, `.dist`); under a test/fixture path: `info` |
+| `private-key-file-committed` (`repo_hygiene.py`, RM-HYG-005) | CWE-321 | A05 | CM-6 | — | high | a tracked key store (`.p12`, `.pfx`, `.jks`, `.keystore`) or a `.pem`/`.key`/`id_*` file whose head holds a `PRIVATE KEY` block (certificates and public keys are not flagged) |
+| `backup-file-committed` (`repo_hygiene.py`, RM-HYG-006) | CWE-530 | A05 | CM-6 | — | medium | a tracked `*.bak`/`.old`/`.orig`/`.swp`/`~` file, or a `.sql`/`.dump`/archive whose name says dump/backup/export/snapshot |
+| `credential-file-committed` (`repo_hygiene.py`, RM-HYG-007) | CWE-522 | A05 | CM-6 | — | medium/high | a tracked `.htpasswd`, `.netrc`, `.pgpass`, `.git-credentials`, `credentials.json`, `secrets.{json,yml,yaml}`, service-account key or `terraform.tfstate` |
+| `log-file-committed` (`repo_hygiene.py`, RM-HYG-008) | CWE-532 | A05 | CM-6 | — | low | a tracked `*.log` outside test/fixture paths |
+| `vendored-dependencies-committed` (`repo_hygiene.py`, RM-HYG-009) | CWE-1104 | A05 | CM-6 | — | low | a tracked `node_modules/`, `bower_components/`, `venv/`, `.venv/` or `site-packages/` tree (one finding per tree) |
+| `idor-missing-ownership-check` (`repomap/authz_rules.py`) | CWE-639 | A01 | AC-3 | — | medium (confidence 0.4) | an **authenticated** route with an identifier path parameter whose handler looks the record up by that parameter and never refers to current-user / owner / tenant / a permission check; see below |
+| `privileged-route-unguarded` (`repomap/authz_rules.py`) | CWE-862 | A01 | AC-3 | — | medium (confidence 0.4) | a route whose path says it is privileged (`/admin`, `/internal`, `delete_*`, `purge_*`, ...) with no detected guard while other routes in the same file carry one |
 | `osv:<id>` (`repomap/osv.py`, opt-in `--osv`) | — | — | — | — | from OSV severity, default medium | a declared dependency version matches a known advisory in [osv.dev](https://osv.dev) (CVE/GHSA/PYSEC) — the only rule here that is a database lookup, not a static-analysis predicate |
 
 MITRE is left blank for `open-redirect` and `weak-crypto` (ATT&CK Enterprise
@@ -140,10 +148,9 @@ vulnerable," but "should this *file* be tracked at all." It runs
 `git ls-files` and flags a `.pyc`/`.pyo`/`.class` file (one finding per
 `__pycache__` directory, not per file, to avoid drowning a real repo in
 near-duplicate rows), a `.db`/`.sqlite`/`.sqlite3` file, or `.DS_Store`/
-`Thumbs.db`. It **never reads file content** — that's `secrets.py`'s and
-`history_secrets.py`'s job — this module only asks about a file's tracked
-*shape*, and deliberately does not attempt `.env`/`.pem`/credential-shaped
-files for that reason.
+`Thumbs.db`. The three rules in this subsection never read file content; the
+six generic file-type rules added later (below) read a file's head only where
+its name is ambiguous, and never copy content into a finding.
 
 Motivated directly by a manual review of a real repo: committed compiled
 bytecode is an unreviewable binary diff in a pull request — a real review-
@@ -155,6 +162,25 @@ never reconcile an existing tracked file against a changed schema). Unlike
 every other rule in this file, this one runs **always, with no opt-in flag**
 — a `git ls-files` call is cheap and local, with no false-positive risk from
 running it (a file either is or isn't tracked).
+
+### Generic hygiene catalog (RM-HYG-004 … RM-HYG-009) and the access-control leads
+
+The six rules added to `repo_hygiene.py` match **file name / type only** — nothing names a repository, a path or a line — and each carries its catalog
+id (`RM-HYG-nnn`) in its evidence. They report a *potential* exposure ("a private key file is tracked"), never "a live secret was leaked": the module
+reads file content only where a name is ambiguous (is this `.pem` a private key or a certificate? does this `.env` assign secret-looking
+variables?), only to classify it, and no content ever reaches a finding. Allowlists: conventional template names are skipped; a file under a
+`test/`, `fixtures/`, `examples/` or `docs/` path is kept but demoted to `info` with a "probably sample data" note, so it stays visible. Content-aware
+secret detection remains the job of `secrets.py`, Gitleaks and `history_secrets.py`.
+
+`authz_rules.py` needs a handler's source, so it reads the handler's span (or, for an inline callback, the lines up to the next route). Both rules are
+leads at confidence 0.4: ownership enforced in a model default scope, a middleware or a shared helper is invisible to them, and a guard under an
+unrecognised name defeats the privileged-route check. The IDOR rule deliberately fires only on authenticated routes: when nothing authenticates
+the caller, "whose record is this?" has no answer, and the existing `missing-authorization` / `service-without-authentication` rules speak to it.
+
+Two catalog/taint precision changes made alongside: `san.sql-param` no longer counts as parameterisation when the query text is built by `%`
+formatting, `.format()`, an f-string or concatenation (the placeholder text is present but the value is spliced into the SQL), and a new
+`sink.xss.response-html` sink treats `res.send(...)`, `Markup(...)`, `mark_safe(...)` and `HttpResponse(...)` as an XSS sink only when the written
+text itself contains literal markup, so JSON replies are not flagged.
 
 ### Node/JS and IaC rule packs (`web_rules.py`, `iac_rules.py`, `rulekit.py`)
 

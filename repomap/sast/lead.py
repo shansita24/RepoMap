@@ -43,6 +43,8 @@ class ScanResult:
     ledger: list[dict] = field(default_factory=list)          # per-category coverage (discovered / investigated / unresolved)
     candidates: list[dict] = field(default_factory=list)      # native findings offered as leads, and what became of each
     items: list[dict] = field(default_factory=list)           # every work item and how it was resolved (for gap analysis)
+    pre_merge: list[dict] = field(default_factory=list)       # every verified hypothesis before deduplication (all verdicts)
+    merge_decisions: list[dict] = field(default_factory=list)  # each deduplication decision, merged or kept apart, with why
 
     def by_verdict(self, verdict: str) -> list[AgentFinding]:
         return [f for f in self.findings if f.verdict == verdict]
@@ -140,6 +142,18 @@ class LeadAgent:
         except Exception:
             return base
 
+    def _provider_back(self, attempts: int = 3, wait: float = 20.0) -> bool:
+        """After a provider failure: is the model answering again? (The chain already retries with backoff.)"""
+        for i in range(attempts):
+            try:
+                self.router.reasoning.chat([{"role": "user", "content": "Reply with the single word OK."}], max_tokens=8)
+                self.progress("provider is answering again: resuming interrupted analysts")
+                return True
+            except Exception:
+                if i < attempts - 1:
+                    time.sleep(wait)
+        return False
+
     # -- dedupe judge ------------------------------------------------------------------------
     def _judge(self, a: AgentFinding, b: AgentFinding) -> bool:
         def brief(f: AgentFinding) -> str:
@@ -172,7 +186,6 @@ class LeadAgent:
         raw: list[AgentFinding] = []
         total = Metrics()
         invs: list[Investigation] = []
-        stopped: set[str] = set()                     # analysts whose provider failed: not retried in later passes
 
         def work(job: tuple[str, int, str]) -> Investigation:
             key, rnd, hint = job
@@ -186,12 +199,14 @@ class LeadAgent:
             return inv
 
         rounds = max(1, self.budget.coverage_rounds if cov is not None else 1)
-        todo = personas
-        for rnd in range(1, rounds + 1):
-            if not todo:
-                break
+        todo = list(personas)
+        passes: dict[str, int] = {}                  # completed (not provider-interrupted) passes per analyst
+        recoveries: dict[str, int] = {}              # times an analyst was resumed after the provider failed under it
+        rnd = 0
+        while todo and rnd < rounds + 3:
+            rnd += 1
             hint = ""
-            if rnd > 1:
+            if any(passes.get(p) or recoveries.get(p) for p in todo):
                 hint = (f"FOLLOW-UP PASS {rnd}. An earlier pass handled part of your queue. Findings already verified in "
                         "this scan (do not repeat them): " + "; ".join(f.title[:80] for f in self.shared.verified[:25])
                         + ". Work the items still open; do not stop after one finding.")
@@ -202,11 +217,19 @@ class LeadAgent:
             else:
                 batch = [work(j) for j in jobs]
             invs.extend(batch)
+            todo = []
+            back = None
             for (p, _r, _h), inv in zip(jobs, batch):
-                if inv.limit_hit in ("provider", "malformed"):
-                    stopped.add(p)
-            todo = [p for p in todo if p not in stopped and cov is not None
-                    and any(i.priority >= 2 for i in cov.open_for(p))] if rnd < rounds else []
+                if inv.limit_hit == "provider":      # an outage cut this analyst off: resume it once the provider answers
+                    if recoveries.get(p, 0) < 2:
+                        back = self._provider_back() if back is None else back
+                        if back:
+                            recoveries[p] = recoveries.get(p, 0) + 1
+                            todo.append(p)
+                    continue
+                passes[p] = passes.get(p, 0) + 1
+                if inv.limit_hit != "malformed" and cov is not None and passes[p] < rounds                         and any(i.priority >= 2 for i in cov.open_for(p)):
+                    todo.append(p)
         for inv in invs:
             raw.extend(inv.findings)
             for k in total.__dict__:
@@ -219,12 +242,17 @@ class LeadAgent:
                                     "states": inv.states, "transcript": inv.transcript})
             if inv.limit_hit:
                 result.notes.append(f"{inv.persona}: stopped at the {inv.limit_hit} limit; unresolved questions are UNCERTAIN")
-        merged, dup = merge(raw, self._judge if len(raw) > 1 else None)
+        merge_log: list = []
+        merged, dup = merge(raw, self._judge if len(raw) > 1 else None, merge_log)
+        result.pre_merge = [{"id": f.id, "title": f.title, "verdict": f.verdict, "family": f.family, "related": f.related,
+                             "description": f.description[:700], "severity": f.severity, "attack_path": f.attack_path[:6],
+                             "evidence": [[e.file, e.start_line, e.end_line] for e in f.evidence]} for f in raw]
+        result.merge_decisions = merge_log
         if cov is not None:
             for f in merged:                           # merging re-derives ids: point the work items at the merged findings
                 cov.link(f.related, f.id, f.verdict)
             cov.reconcile(merged)
-            result.ledger = cov.ledger()
+            result.ledger = cov.ledger(merged)
             result.candidates = cov.candidate_report()
             result.items = cov.item_report()
         merged.sort(key=lambda f: (-rank(f.verdict), -f.confidence, ["critical", "high", "medium", "low"].index(f.severity)

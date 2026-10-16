@@ -217,7 +217,7 @@ def test_finish_is_refused_while_high_priority_items_are_unjudged_but_not_foreve
     model = Scripted(investigator=[PLAN, FINISH, FINISH, FINISH, FINISH])
     inv = run_queue(lone, model, plan)
     msgs = " ".join(m["content"] for m in model.calls[-1] if m["role"] == "user")
-    assert "high-priority work item" in msgs and inv.summary == "done" and inv.metrics.steps == 5
+    assert "still need attention" in msgs and inv.summary == "done" and inv.metrics.steps == 5
 
 
 def test_native_candidates_are_leads_and_can_only_be_dismissed_with_verified_evidence(tmp_path):
@@ -418,7 +418,7 @@ def test_a_finding_speaks_only_for_the_work_items_its_evidence_covers(idor_box):
     assert inv.findings[0].related == [near.id]
     assert plan.items[far.id].finding == "" and plan.items[near.id].finding == inv.findings[0].id
     msgs = " ".join(m["content"] for m in model.calls[-1] if m["role"] == "user")
-    assert "NOT covered by this finding's evidence" in msgs and far.id in msgs
+    assert "NOT covered by this finding" in msgs and far.id in msgs
 
 
 def test_the_work_items_and_their_resolutions_are_persisted_for_gap_analysis(tmp_path):
@@ -433,3 +433,111 @@ def test_the_protocol_tells_the_model_comments_are_claims_and_to_file_one_findin
     from repomap.sast.prompts import build_system
     s = build_system()
     assert "claims, not evidence" in s and "one per distinct root cause" in s and "WORK QUEUE" not in s
+
+
+def test_an_analyst_cut_off_by_a_provider_outage_is_resumed_when_the_model_answers_again(tmp_path):
+    from repomap.sast.providers import ProviderError
+    c = ctx_for(tmp_path, DOCKER)
+    # the first analyst's first call fails (outage); the lead pings, the model answers, and the analyst is run again
+    model = Scripted(investigator=[ProviderError("HTTP 503: unavailable", retryable=False)] + [PLAN, FINISH] * 60, fast=["OK"] * 3)
+    lead = LeadAgent(router_for(model), c, budget=Budget(require_answers=False, max_steps=6, coverage_rounds=1),
+                     use_fast_planner=False, analysts=["configuration"])
+    res = lead.run()
+    names = [a["analyst"] for a in res.analysts]
+    assert len(names) == 2 and res.analysts[0]["limit_hit"] == "provider" and res.analysts[1]["limit_hit"] != "provider"
+
+
+def test_a_provider_that_stays_down_does_not_loop_forever(tmp_path):
+    from repomap.sast.providers import ProviderError
+    c = ctx_for(tmp_path, DOCKER)
+    model = Scripted(investigator=[ProviderError("HTTP 503", retryable=False)] * 10,
+                     fast=[ProviderError("HTTP 503", retryable=False)] * 10)
+    lead = LeadAgent(router_for(model), c, budget=Budget(require_answers=False, max_steps=6, coverage_rounds=1),
+                     use_fast_planner=False, analysts=["configuration"])
+    lead._provider_back = lambda *a, **k: False
+    res = lead.run()
+    assert [a["limit_hit"] for a in res.analysts] == ["provider"]
+
+
+def test_an_issue_in_another_root_cause_family_is_reopened_not_absorbed_into_the_finding(idor_box):
+    plan = CoveragePlan.build(idor_box.contexts)
+    put = next(i for i in plan.queue_for("authorization") if i.label.startswith("PUT"))
+    other = next(i for i in plan.items.values() if i.category == "input_validation")
+    other.file, other.line = put.file, put.line                     # same place, different root-cause family
+    resolve = {"state": "RESOLVE", "items": [
+        {"id": put.id, "result": "issue", "why": "read the handler: no ownership comparison at all"},
+        {"id": other.id, "result": "issue", "why": "read the same handler: the payload is not bounded either"}]}
+    model = Scripted(investigator=[PLAN, act("get_symbol_source", symbol="update_order"), act("list_endpoints"), resolve,
+                                   hypo(related=[put.id, other.id]), FINISH, FINISH, FINISH, FINISH],
+                     verifier=[act("search_code", pattern="owner"), verdict()])
+    inv = Investigator("authorization", router_for(model), idor_box, budget=Budget(require_answers=False, max_steps=30),
+                       brief="b", cov=plan).run()
+    assert inv.findings[0].related == [put.id]
+    assert plan.items[other.id].needs_finding and plan.items[other.id].status == "unresolved"
+    assert "different root cause" in plan.items[other.id].why and plan.items[put.id].finding == inv.findings[0].id
+
+
+def test_a_judged_issue_with_no_finding_is_first_in_the_queue_and_blocks_finish(tmp_path):
+    c = ctx_for(tmp_path, HANDLERS)
+    plan = CoveragePlan.build({"svc": c})
+    it = plan.open_for("error_handling")[-1]
+    plan.resolve(it.id, result="issue", why="read the handler and the failure is swallowed", by="X", read_ok=True)
+    assert plan.items[it.id].needs_finding and plan.pending_for("X") == [plan.items[it.id]]
+    plan.reopen(it.id, "n")
+    assert plan.open_for("error_handling")[0].id == it.id
+
+
+def test_family_keeps_an_auth_finding_from_speaking_for_a_bounds_item(tmp_path):
+    from repomap.sast.coverage import family_of
+    assert family_of("authorization") == family_of("session_token") == "access"
+    assert family_of("input_validation") == "input" and family_of("secrets") == "data"
+    assert family_of("exception_handling") == "errors"
+
+
+def test_the_verifier_may_correct_a_title_instead_of_rejecting_a_real_gap(idor_box):
+    f = run_one(idor_box, [act("search_code", pattern="owner"),
+                           verdict("CONFIRMED", 0.8, corrections={"title": "Update endpoint never compares owner to caller",
+                                                                  "severity": "medium"})])
+    assert f.title == "Update endpoint never compares owner to caller" and f.severity == "medium"
+
+
+def test_tool_call_and_runtime_budgets_stop_an_investigator_separately_from_turns(lone, monkeypatch):
+    plan = CoveragePlan.build(lone.contexts)
+    model = Scripted(investigator=[PLAN] + [{"state": "INVESTIGATE", "calls": [{"tool": "repo_overview", "args": {}},
+                                                                          {"tool": "list_files", "args": {}}]}] * 10 + [FINISH])
+    inv = run_queue(lone, model, plan, max_steps=30, max_tool_calls=3)
+    assert inv.limit_hit == "tool_calls" and inv.metrics.steps < 30
+    import repomap.sast.agent as A
+    ticks = iter(range(0, 10_000, 5))                                           # a fake clock: every reading is 5 s after the last
+    with monkeypatch.context() as mp:
+        mp.setattr(A.time, "time", lambda: next(ticks))
+        inv2 = run_queue(lone, Scripted(investigator=[PLAN, FINISH]), plan, max_seconds=3)
+    assert inv2.limit_hit == "time" and inv2.metrics.steps == 0
+
+
+def test_ledger_rows_carry_phase_hypothesis_counts_and_evidence_reads(tmp_path):
+    c = ctx_for(tmp_path, HANDLERS)
+    plan = CoveragePlan.build({"svc": c})
+    rows = lambda: next(r for r in plan.ledger() if r["category"] == "exception_handling")
+    assert rows()["phase"] == "ENUMERATED" and rows()["evidence_queries"] == 0
+    items = plan.open_for("error_handling")
+    plan.resolve(items[0].id, result="safe", why="read it and the handler re-raises as a 400", by="a", read_ok=True)
+    assert rows()["phase"] == "INVESTIGATING" and rows()["evidence_queries"] == 1
+    from repomap.sast.schema import AgentFinding
+    f = AgentFinding(title="t", verdict=CONFIRMED, related=[items[1].id]).finalize()
+    plan.resolve(items[1].id, result="issue", why="read it and the failure is swallowed", by="a", read_ok=True)
+    plan.link([items[1].id], f.id, CONFIRMED)
+    for it in items[2:]:
+        plan.resolve(it.id, result="safe", why="read it and the handler re-raises as a 400", by="a", read_ok=True)
+    row = next(r for r in plan.ledger([f]) if r["category"] == "exception_handling")
+    assert row["phase"] == "VERIFIED" and row["hypotheses_created"] == 1 and row["hypotheses_confirmed"] == 1
+
+
+def test_finer_categories_are_enumerated_for_sql_rate_limits_logging_and_cors(tmp_path):
+    files = {"a.py": ("import logging\nfrom fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\n"
+                      "app = FastAPI()\napp.add_middleware(CORSMiddleware, allow_origins=['*'])\nrequest_counts = {}\n\n\n"
+                      "@app.post('/q')\ndef q(body: dict):\n    request_counts['x'] = 1\n    db.execute('select ' + body['a'])\n"
+                      "    logging.info('password=%s', body['p'])\n")}
+    cats = {s.category for s in S.build_surfaces(ctx_for(tmp_path, files))}
+    assert {"cors_csrf", "rate_limits", "sql", "logging"} <= cats
+    assert {"sql", "command_injection", "xss", "deserialization", "rate_limits", "logging", "cors_csrf"} <= set(S.CATEGORIES)

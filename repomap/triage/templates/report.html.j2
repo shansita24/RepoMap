@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Security review: {{ meta.repository_name }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#111;--mu:#555;--line:#c9c9c9;--soft:#f3f3f3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{font:15px/1.55 Georgia,"Times New Roman",serif;max-width:960px;margin:0 auto;padding:32px 18px 64px;background:var(--bg);color:var(--tx)}
+h1{font-size:1.6rem;margin:0 0 4px;line-height:1.25}h2{font-size:1.15rem;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--tx)}h3{font-size:1.02rem;margin:0}
+.m,small{color:var(--mu);font-size:13px}
+code,pre{font-family:ui-monospace,Consolas,monospace;background:var(--soft);color:var(--tx)}code{padding:1px 4px;font-size:.86em;overflow-wrap:anywhere}pre{padding:10px;overflow:auto;font-size:.8rem;border:1px solid var(--line)}
+a{color:var(--tx)}
+.top{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;border-bottom:2px solid var(--tx);padding-bottom:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 10px;border:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:700}.num td{text-align:right;font-variant-numeric:tabular-nums}.tablewrap{overflow-x:auto}
+.tag{display:inline-block;padding:0 6px;border:1px solid var(--tx);font:700 11px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.f{border:1px solid var(--line);border-left:3px solid var(--tx);padding:12px 18px;margin:16px 0;break-inside:avoid}
+.f.critical,.f.high{border-left-width:7px}.f.medium{border-left-width:4px}.f.low,.f.info{border-left-width:2px;border-left-color:var(--mu)}
+.f header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between}
+.f p{margin:8px 0}.where{color:var(--mu);font-size:13px}
+.box{background:var(--soft);border:1px solid var(--line);padding:7px 12px;margin:8px 0}
+details{margin:8px 0}summary{cursor:pointer;color:var(--mu);font-size:13px;font-weight:700}
+ul{margin:6px 0;padding-left:1.2rem}
+@media print{details{display:block}details>summary{display:none}}
+</style>
+<div class="top"><h1>Security review: {{ meta.repository_name }}</h1><span class="m">Run {{ meta.run_id }}</span></div>
+<p class="m">Every finding below was checked against the repository's files. This report only displays the verified record; it makes no security decision of its own.</p>
+<h2>Summary</h2>
+<div class="tablewrap"><table class="num">
+<tr><th>Confirmed</th><th>Reported without AI</th><th>Undecided or unverified</th><th>Refuted (not listed)</th><th>Low priority (logged)</th></tr>
+<tr><td>{{ summary.confirmed }}</td><td>{{ summary.direct }}</td><td>{{ summary.inconclusive }}</td><td>{{ summary.refuted }}</td><td>{{ summary.low_priority }}</td></tr>
+</table></div>
+<details><summary>What the statuses mean</summary>
+<ul>
+<li><b>Confirmed:</b> a verifier checked the evidence and agrees it is a real weakness.</li>
+<li><b>Direct report:</b> established by the program itself (git history, a known-vulnerable dependency); no model was needed.</li>
+<li><b>Needs review:</b> a model tried to dismiss it but its evidence did not hold up; a person should decide. It is not cleared.</li>
+<li><b>Inconclusive:</b> the verifier could not decide and says what is missing.</li>
+<li><b>Unverified:</b> no verdict was obtained (a quota, a budget or an outage). This is not a statement about the code.</li>
+</ul></details>
+{% if findings %}
+<h2>Overview ({{ findings | length }})</h2>
+<div class="tablewrap"><table>
+<tr><th>Severity</th><th>Status</th><th>Finding</th><th>Location</th><th>Verification</th></tr>
+{% for f in findings %}<tr><td><span class="tag">{{ f.severity }}</span></td><td><span class="tag">{{ f.status | replace('_', ' ') }}</span></td>
+<td><a href="#{{ f.id }}">{{ f.title }}</a></td><td><code>{{ f.location }}</code></td><td>{{ f.verification_status }}{% if f.rounds %}, {{ f.rounds }} round{{ 's' if f.rounds != 1 else '' }}{% endif %}</td></tr>
+{% endfor %}</table></div>
+{% endif %}
+{% macro show(f) %}
+<article class="f {{ f.severity }}" id="{{ f.id }}">
+<header><h3>{{ f.title }}</h3><span><span class="tag">{{ f.severity }}</span> <span class="tag">{{ f.status | replace('_', ' ') }}</span></span></header>
+{% if f.locations | length > 1 %}<p class="where">All locations ({{ f.locations | length }}): {% for l in f.locations %}<code>{{ l }}</code> {% endfor %}</p>{% endif %}
+<p class="where"><code>{{ f.location }}</code>{% if f.function %} in <code>{{ f.function }}</code>{% endif %} · {{ f.scanner }} <code>{{ f.rule_id }}</code>
+{% for p in f.also_reported_by %} · also {{ p.scanner }} <code>{{ p.rule_id }}</code>{% endfor %} · {{ f.category }}{% if f.vulnerability_type %} · {{ f.vulnerability_type }}{% endif %}</p>
+{% if f.root_cause %}<p><b>Why it matters.</b> {{ f.root_cause }}</p>{% endif %}
+{% if f.attack_path %}<p><b>Attack path.</b> {{ f.attack_path | join(' → ') }}</p>{% endif %}
+{% if f.remediation %}<p class="box"><b>Recommended action.</b> {{ f.remediation }}</p>{% endif %}
+{% if f.needs_review_reason %}<p class="box"><b>Needs review.</b> {{ f.needs_review_reason }}</p>{% endif %}
+{% if f.failure %}<p class="box"><b>Why no verdict.</b> {{ f.failure }}</p>{% endif %}
+{% if f.group_note %}<p class="box"><b>Grouped.</b> {{ f.group_note }}</p>{% endif %}
+{% if f.verifier_reasoning %}<p><b>Verifier.</b> {{ f.verifier_reasoning }}</p>{% endif %}
+{% if f.missing_information %}<p><b>Still unknown.</b></p><ul>{% for m in f.missing_information %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% if f.snippet %}<pre>{{ f.snippet }}</pre>{% endif %}
+{% if f.evidence %}<details><summary>Evidence ({{ f.evidence | length }})</summary><ul>{% for e in f.evidence %}<li><code>{{ e.file }}:{{ e.start_line }}-{{ e.end_line }}</code> {{ e.reason }}</li>{% endfor %}</ul></details>{% endif %}
+{% if f.counter_evidence %}<details><summary>Counter-evidence considered ({{ f.counter_evidence | length }})</summary><ul>{% for e in f.counter_evidence %}<li><code>{{ e.file }}:{{ e.start_line }}-{{ e.end_line }}</code> {{ e.reason }}</li>{% endfor %}</ul></details>{% endif %}
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> {{ f.verification_status }}{% if f.rounds %} after {{ f.rounds }} round{{ 's' if f.rounds != 1 else '' }}{% endif %}{% if f.assessment_mode == 'single-pass' %} (assessed in one batched model call without tools; not adversarially verified){% elif f.assessment_mode == 'single-pass+adversarial' %} (first assessed in one batched model call, then adversarially verified){% endif %}{% if f.cache_hit %}; reused from an earlier run on identical code, models, prompts and rules ({{ f.cache_saved_tokens }} tokens not re-spent){% endif %}{% if f.exploitability_confidence is not none %}; Clef P(exploitable) {{ '%.2f' | format(f.exploitability_confidence) }}{% endif %}</p>
+{% for x in f.facts %}<p><b>Deterministic check ({{ x.kind }}: {{ 'established' if x.established else 'not established' }}).</b> {{ x.summary }}{% if x.risk %} {{ x.risk }}{% endif %}{% for c in x.caveats %} <i>Does not establish: {{ c }}.</i>{% endfor %}</p>{% endfor %}
+{% if f.stale_verdict %}<p class="box"><b>Stale verdict.</b> Produced by verification logic {{ f.logic_version or 'of an unknown version' }}, not the current one; re-run it with --rerun.</p>{% endif %}
+<p class="m">Routing: prefilter {{ f.routing.prefilter_model or 'n/a' }}, confidence {{ f.routing.confidence_model or 'n/a' }},
+hypothesis {{ f.routing.hypothesis_model or 'n/a' }}{% if f.routing.hypothesis_route %} ({{ f.routing.hypothesis_route }}){% endif %},
+verification {{ f.routing.verification_model or 'n/a' }}{% if f.routing.fallback_used %}, <b>fallback model used</b>{% endif %}; origin {{ f.origin }}</p>
+</details>
+</article>
+{% endmacro %}
+<h2>Findings</h2>
+{% for f in findings %}{{ show(f) }}{% else %}<p>No finding survived verification.</p>{% endfor %}
+{% if unverified %}<h2>Not verified ({{ unverified | length }})</h2>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads, reported so that nothing is lost; resume with <code>--retry-failed</code>.</p>
+{% for f in unverified %}{{ show(f) }}{% endfor %}{% endif %}
+{% if by_design %}<h2>Intentional by design ({{ by_design | length }})</h2>
+<p class="m">{% if purpose %}This repository presents itself as intentionally vulnerable ({{ purpose.signals | join('; ') }}). {% endif %}The verifier judged these to be the exercises themselves: listed for completeness, not as defects to fix.</p>
+{% for f in by_design %}{{ show(f) }}{% endfor %}{% endif %}

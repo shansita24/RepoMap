@@ -50,6 +50,16 @@ class Match:
     method: str = ""                         # llm | heuristic | none
     reason: str = ""
     candidates: list = field(default_factory=list)   # titles the judge was shown
+    votes: list = field(default_factory=list)        # every judge vote: {"pick": finding id or None, "reason": ...}
+
+    @property
+    def disagreement(self) -> str:
+        """"k/n" when the votes were not unanimous (the judge is itself a model and its variance is reported)."""
+        picks = [v["pick"] for v in self.votes]
+        if len(set(picks)) <= 1:
+            return ""
+        top = max(picks.count(x) for x in set(picks))
+        return f"{len(picks) - top}/{len(picks)}"
 
 
 def _files_of(f: AgentFinding) -> set[str]:
@@ -91,22 +101,51 @@ finding states the same defect at the same place). A finding that is merely abou
 related symptom, is NOT a match. Reply with one JSON object: {"match": "<candidate id>" or null, "reason": "..."}."""
 
 
-def judge_llm(router: ModelRouter, truth: dict, cands: list[AgentFinding]) -> tuple[AgentFinding | None, str]:
+JUDGE_VOTES = 3          # the judge is itself a model: a match needs a majority of independent verdicts
+
+
+def judge_llm(router: ModelRouter, truth: dict, cands: list[AgentFinding], votes: int | None = None
+              ) -> tuple[AgentFinding | None, str]:
+    hit, why, _ = judge_llm_votes(router, truth, cands, votes)
+    return hit, why
+
+
+def judge_llm_votes(router: ModelRouter, truth: dict, cands: list[AgentFinding], votes: int | None = None
+                    ) -> tuple[AgentFinding | None, str, list[dict]]:
+    votes = JUDGE_VOTES if votes is None else votes
     listing = [{"id": f.id, "title": f.title, "description": f.description[:700], "attack_path": f.attack_path[:6],
                 "evidence": [f"{e.file}:{e.start_line}-{e.end_line} {e.reason[:100]}" for e in f.evidence[:5]]} for f in cands]
     user = (f"REVIEWER FINDING\ntitle: {truth['title']}\nfiles: {truth['files']}\n"
             f"description: {truth['description'][:1500]}\n\nAUTOMATED CANDIDATES\n{json.dumps(listing, ensure_ascii=False)}")
-    try:
-        r = router.reasoning.chat([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}],
-                                  max_tokens=300, temperature=0.0)
-    except ProviderUnavailable:
-        return None, "judge unavailable"
-    d = extract_json(r.text) or {}
-    pick = str(d.get("match") or "")
-    for f in cands:
-        if f.id == pick:
-            return f, str(d.get("reason", ""))[:300]
-    return None, str(d.get("reason", ""))[:300]
+    picks: list[tuple[str, str]] = []
+    for n in range(max(1, votes)):
+        try:
+            r = router.reasoning.chat([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}],
+                                      max_tokens=300, temperature=0.0)
+        except ProviderUnavailable:
+            if not picks:
+                return None, "judge unavailable", []
+            break
+        except Exception:
+            if not picks:
+                raise
+            break
+        d = extract_json(r.text) or {}
+        picks.append((str(d.get("match") or ""), str(d.get("reason", ""))[:300]))
+        if n == 1 and picks[0][0] == picks[1][0]:
+            break                                    # two agree: a third vote cannot change the majority
+    ids = {f.id for f in cands}
+    record = [{"pick": (pk if pk in ids else None), "reason": why} for pk, why in picks]
+    tally: dict[str, int] = {}
+    for pick, _why in picks:
+        if pick in ids:
+            tally[pick] = tally.get(pick, 0) + 1
+    if tally:
+        best = max(tally, key=tally.get)
+        if tally[best] * 2 > len(picks):
+            why = next(w for p, w in picks if p == best)
+            return next(f for f in cands if f.id == best), f"{tally[best]}/{len(picks)} votes: {why}", record
+    return None, (picks[0][1] if picks else ""), record
 
 
 def evaluate(truth_rows: list[dict], findings: list[AgentFinding], router: ModelRouter | None,
@@ -118,7 +157,12 @@ def evaluate(truth_rows: list[dict], findings: list[AgentFinding], router: Model
         m = Match(t["finding_id"], t["title"])
         cands = shortlist(t, pool)
         if cands:
-            hit, why = (judge_llm(router, t, cands) if router is not None else heuristic_match(t, cands))
+            votes: list = []
+            if router is not None:
+                hit, why, votes = judge_llm_votes(router, t, cands)
+            else:
+                hit, why = heuristic_match(t, cands)
+            m.votes = votes
             m.method = "llm" if router is not None else "heuristic"
             m.reason = why or ""
             m.candidates = [f.title[:80] for f in cands]
@@ -138,6 +182,7 @@ class RepoRun:
     native_matches: list = field(default_factory=list)       # per reviewed finding: did a native finding describe it?
     seconds: float = 0.0
     mode: str = ""
+    diagnosis: list = field(default_factory=list)            # per reviewed finding: which pipeline layer lost it
     error: str = ""
 
     def detected(self, key: str = "confirmed") -> int:
@@ -168,18 +213,30 @@ def load_findings(path: Path) -> list[AgentFinding]:
 
 
 def run_repo(name: str, repo: Path, truth_rows: list[dict], router: ModelRouter, *, blind: bool, budget: Budget,
-             parallel: int, cache_dir: Path, progress: Callable[[str], None], coverage: bool = True) -> RepoRun:
+             parallel: int, cache_dir: Path, progress: Callable[[str], None], coverage: bool = True,
+             checkpoint_dir: Path | None = None) -> RepoRun:
     t0 = time.time()
     contexts, _ = build_contexts(repo, cache_dir / name, blind=blind, progress=progress)
     native = native_findings(contexts)
     # the scan sees the repository and nothing else: no truth rows, no benchmark ids, no highlighted files
     result = LeadAgent(router, contexts, budget=budget, parallel=parallel, progress=progress, coverage=coverage).run()
+    if checkpoint_dir is not None:                 # the scan is the expensive part: keep it before any judging starts
+        from .report import to_json as _scan_json
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        (checkpoint_dir / f"scan-{name}.json").write_text(_scan_json(result), encoding="utf-8")
+        progress(f"scan saved to {checkpoint_dir / ('scan-' + name + '.json')}")
     run = RepoRun(name, len(truth_rows), result, seconds=round(time.time() - t0, 1),
                   mode=("blind" if blind else "agentic") + ("" if coverage else " (no coverage queue)"))
     run.native_matches = evaluate(truth_rows, native, router, counted=(CONFIRMED,))
     run.matches["confirmed"] = evaluate(truth_rows, result.findings, router, counted=(CONFIRMED,))
     run.matches["likely_or_better"] = evaluate(truth_rows, result.findings, router, counted=(CONFIRMED, LIKELY))
     run.native = f"{sum(1 for m in run.native_matches if m.matched)}/{len(truth_rows)} (measured with the same judge)"
+    if result.items:
+        from .diagnose import diagnose
+        try:
+            run.diagnosis = diagnose(truth_rows, run, router)
+        except Exception as e:                      # diagnosis is advisory: it never costs a run its score
+            run.diagnosis = [{"id": "error", "found": False, "root_cause": f"diagnosis failed: {e}", "layers": {}, "notes": {}}]
     return run
 
 
@@ -268,7 +325,8 @@ def format_comparison(run: RepoRun, blind_matches: list[Match] | None = None) ->
 def run_benchmark(router: ModelRouter, *, which: tuple[str, ...] = BENCHMARKS, blind: bool = True, budget: Budget | None = None,
                   parallel: int = 1, paths: dict[str, Path] | None = None, truth_path: Path = DEFAULT_TRUTH,
                   cache_dir: Path | None = None, progress: Callable[[str], None] | None = None,
-                  checkout_root: Path | None = None, coverage: bool = True) -> tuple[list[RepoRun], str]:
+                  checkout_root: Path | None = None, coverage: bool = True,
+                  checkpoint_dir: Path | None = None) -> tuple[list[RepoRun], str]:
     progress = progress or (lambda _m: None)
     truth = load_truth(truth_path)
     budget = budget or Budget()
@@ -283,5 +341,36 @@ def run_benchmark(router: ModelRouter, *, which: tuple[str, ...] = BENCHMARKS, b
             continue
         progress(f"== {name}")
         runs.append(run_repo(name, Path(repo), rows, router, blind=blind, budget=budget, parallel=parallel,
-                             cache_dir=cache_dir, progress=progress, coverage=coverage))
+                             cache_dir=cache_dir, progress=progress, coverage=coverage, checkpoint_dir=checkpoint_dir))
     return runs, format_report(runs, blind=blind, router_desc=router.describe(), judge="model (semantic)")
+
+
+def format_final(run: RepoRun, router_desc: dict) -> str:
+    """The closing block of a benchmark run: provider and model actually used, per-finding status, counts, cost, failures."""
+    m = run.result.metrics
+    served = router_desc.get("served_by") or {}
+    total_items = (m.get("surfaces", 0) + m.get("native_candidates", 0)) if "surfaces" in m else 0
+    cov = f"{100 * m.get('items_investigated', 0) // total_items}%" if total_items else "n/a (no coverage queue)"
+    found = {x.finding_id: x for x in run.matches.get("confirmed", [])}
+    lines = ["RepoMap Agentic SAST Evaluation", f"Repository: {run.name}", f"Mode: {run.mode or 'n/a'}",
+             "Provider: " + (", ".join(f"{k} ({v} calls)" for k, v in served.items()) or "n/a"),
+             f"Model: reasoning={router_desc.get('reasoning')} fast={router_desc.get('fast')}", "",
+             f"Score: {run.detected('confirmed')}/{run.total}", ""]
+    for fid, x in found.items():
+        lines.append(f"{fid}: {'FOUND' if x.matched else 'MISSED'}" + (f"  (judge votes disagree {x.disagreement})" if x.disagreement else ""))
+    lines += ["", f"Confirmed findings: {m.get('confirmed', 0)}", f"Rejected hypotheses: {m.get('rejected', 0)}",
+              f"Uncertain hypotheses: {m.get('uncertain', 0)}", f"Investigation coverage: {cov}", "",
+              f"Tool calls: {m.get('tool_calls', 0)}", f"Turns: {m.get('steps', 0)} (+{m.get('verify_steps', 0)} verifier)",
+              f"Tokens: {m.get('tokens_in', 0) + m.get('tokens_out', 0)}", f"Runtime: {run.seconds} seconds", "",
+              f"Provider retries: {router_desc.get('provider_retries', 0)}",
+              f"Provider failures: {router_desc.get('provider_failures', 0)}"]
+    if router_desc.get("fallback_calls"):
+        lines.append(f"WARNING: {router_desc['fallback_calls']} call(s) were served by a fallback provider")
+    causes: dict[str, list[str]] = {}
+    for d in run.diagnosis:
+        if not d.get("found") and d.get("root_cause"):
+            causes.setdefault(d["root_cause"], []).append(d["id"])
+    lines += ["", "Major failure modes:"]
+    lines += [f"{n}. {k}: {', '.join(v)}" for n, (k, v) in enumerate(sorted(causes.items(), key=lambda kv: -len(kv[1])), 1)] \
+        or ["none: every reviewed finding was credited"]
+    return "\n".join(lines)

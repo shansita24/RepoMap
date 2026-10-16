@@ -1,0 +1,24 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [{
+    "tool": {"driver": {"name": "RepoMap triage", "informationUri": "https://github.com/", "rules": [
+{%- for r in rules %}
+      {"id": {{ r.id | tojson }}, "name": {{ r.name | tojson }}, "shortDescription": {"text": {{ r.name | tojson }}}}{{ "," if not loop.last }}
+{%- endfor %}
+    ]}},
+    "results": [
+{%- for f in findings %}
+      {"ruleId": {{ (f.scanner ~ '/' ~ f.rule_id) | tojson }}, "level": {{ f.sarif_level | tojson }},
+       "message": {"text": {{ (f.title ~ '. ' ~ (f.root_cause or f.message)) | tojson }}},
+       "locations": [{"physicalLocation": {"artifactLocation": {"uri": {{ f.file | tojson }}},
+                      "region": {"startLine": {{ [f.line_start, 1] | max }}, "endLine": {{ [f.line_end, 1] | max }}}}}],
+       "properties": {"status": {{ f.status | tojson }}, "verificationStatus": {{ f.verification_status | tojson }},
+                      "severity": {{ f.severity | tojson }}, "category": {{ f.category | tojson }},
+                      "rounds": {{ f.rounds }}, "remediation": {{ (f.remediation or '') | tojson }},
+                      "attackPath": {{ f.attack_path | tojson }}, "evidence": {{ f.evidence | tojson }},
+                      "counterEvidence": {{ f.counter_evidence | tojson }}, "routing": {{ f.routing | tojson }}}}{{ "," if not loop.last }}
+{%- endfor %}
+    ]
+  }]
+}

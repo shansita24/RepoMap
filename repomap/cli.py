@@ -101,11 +101,53 @@ def main(argv: list[str] | None = None) -> int:
                         "set, the Markdown report gains an Executive-summary narrative "
                         "and an Attack chains section, generated strictly from the "
                         "findings already in the report — never from anything else.")
-    ag = s.add_argument_group("agentic SAST (an AI security researcher investigates through RepoMap's tools; "
-                              "docs/agentic-sast.md)")
+    ag = s.add_argument_group("agentic SAST: scanner findings are triaged, investigated by a tool-using agent and adversarially "
+                              "verified (docs/triage.md); --research selects the older autonomous engine (docs/agentic-sast.md)")
     ag.add_argument("--agentic", action="store_true",
-                    help="run the agentic engine instead of the deterministic report. Needs an AI provider "
-                         "(Ollama, OpenAI or Anthropic); it never silently degrades to a non-AI scan")
+                    help="run the finding-driven pipeline: Semgrep/Bandit/Gitleaks -> local pre-filter -> Clef confidence -> "
+                         "hypothesis agent <-> verifier -> report. Needs the configured models; it never silently degrades")
+    ag.add_argument("--research", action="store_true",
+                    help="with --agentic: run the research engine (an agent explores the whole repository; supports --blind) "
+                         "instead of the finding-driven pipeline. Its scores are never comparable to the pipeline's")
+    ag.add_argument("--triage-config", type=Path, default=None, metavar="FILE",
+                    help="models/thresholds YAML for the pipeline (default: ./repomap.triage.yaml, ~/.repomap/triage.yaml, "
+                         "built-in defaults); environment variables override it")
+    ag.add_argument("--run-id", default=None, help="name of this pipeline run (state is saved under .repomap/triage/<run-id>)")
+    ag.add_argument("--max-investigations", type=int, default=None, metavar="N",
+                    help="cost guard: investigate at most N findings (highest severity first); the rest are reported as "
+                         "inconclusive with the reason, never dropped")
+    ag.add_argument("--changed-since", default=None, metavar="REF|auto",
+                    help="CI mode: review only findings in files changed since REF (a ref, or 'auto': the PR base, or the default branch for a "
+                         "feature branch; the whole repository on the default branch). Cuts model cost to the size of the change")
+    ag.add_argument("--fail-on", default=None, choices=["low", "medium", "high", "critical"],
+                    help="exit 1 if a CONFIRMED or directly reported finding meets this severity (inconclusive and by-design findings never fail a build)")
+    ag.add_argument("--only", default=None, metavar="SELECTORS",
+                    help="investigate only findings matching these selectors (comma separated): family:<name>, rule:<text>, file:<text>, scanner:<name>, id:<id>. "
+                         "Everything else is recorded as NOT_SELECTED and costs nothing")
+    ag.add_argument("--rerun", default=None, metavar="SELECTORS",
+                    help="on a resumed run: explicitly invalidate the model verdicts of the selected, already-decided findings (family:, rule:, file:, id:, "
+                         "state:REFUTED, ...) and investigate them again with the current logic. The old verdicts are kept under 'superseded', never reused")
+    ag.add_argument("--no-ai", action="store_true",
+                    help="run without any hypothesis or verification model (no API key needed): scanners, filtering, precision checks, dependency "
+                         "inventory and the report; every remaining finding is listed as an unverified scanner lead. Resume later with models "
+                         "and --retry-failed")
+    ag.add_argument("--no-history", action="store_true",
+                    help="agentic mode scans git history for committed secrets by default; skip it (faster, but a deleted credential is then invisible)")
+    ag.add_argument("--profile", choices=("standard", "lean"), default=None,
+                    help="cost profile. lean: findings that are their own evidence or a local code issue are assessed in small batches by ONE model call "
+                         "without a tool loop (not adversarially verified, and the report says so); only what that cannot settle goes to the full pipeline, "
+                         "and the run budget defaults to 110,000 tokens. Settings you give explicitly still win")
+    ag.add_argument("--token-budget", type=int, default=None, metavar="N",
+                    help="hard cap on hosted-model tokens (hypothesis + verifier) for this run (default 2,000,000; 0 = unlimited). "
+                         "When it cannot cover another investigation the run stops starting new ones, saves state and reports "
+                         "budget_exhausted; raise it and re-run with the same --run-id --retry-failed to continue")
+    ag.add_argument("--retry-failed", action="store_true",
+                    help="when resuming a run: re-queue findings that ended INCONCLUSIVE because of an infrastructure failure "
+                         "(no verdict obtained, an outage); genuine verdicts and cost-capped findings are left as they are")
+    ag.add_argument("--no-resume", action="store_true", help="start the named run over instead of resuming its saved state")
+    ag.add_argument("--scanners", default=None, metavar="LIST", help="pipeline scanners, comma list of semgrep,bandit,gitleaks")
+    ag.add_argument("--ruleset", action="append", default=[], metavar="RULESET",
+                    help="Semgrep ruleset (repeatable); default p/default and p/owasp-top-ten, fetched by semgrep at run time")
     ag.add_argument("--provider", choices=["ollama", "openai", "anthropic"], default=None,
                     help="default: REPO_MAP_AI_PROVIDER, else Ollama if reachable, else a configured cloud key")
     ag.add_argument("--model", default=None, help="e.g. gpt-5.6-sol, gpt-6-sol, claude-opus, or an Ollama model "
@@ -127,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     ag.add_argument("--analysts", default=None, metavar="LIST",
                     help="comma list of investigators (authentication,authorization,injection,error_handling,dataflow,"
                          "business_logic,configuration,llm,supply_chain,multi_repo); default: planned from the repo")
+    ag.add_argument("--max-tool-calls", type=int, default=None, metavar="N", help="tool calls per investigator (a turn may batch up to 4)")
+    ag.add_argument("--max-seconds", type=float, default=None, metavar="S", help="wall-clock seconds per investigator")
     ag.add_argument("--rounds", type=int, default=2, metavar="N",
                     help="passes over each investigator's work queue (default 2: a later pass takes what is still open)")
     ag.add_argument("--no-coverage", action="store_true",
@@ -221,9 +265,12 @@ def main(argv: list[str] | None = None) -> int:
     ci = sub.add_parser("ci", help="advisory PR security review, scoped to changed files "
                                    "(GitHub Actions friendly)")
     repo_arg(ci)
-    ci.add_argument("--base", required=True, metavar="GIT_REF",
-                    help="diff base, e.g. 'origin/main' or "
-                         "'origin/${{ github.base_ref }}' in a GitHub Actions PR job")
+    ci.add_argument("--base", default="auto", metavar="GIT_REF",
+                    help="diff base: a ref such as 'origin/main', or 'auto' (the default): in a GitHub Actions pull-request job the PR's base "
+                         "branch, on a push to a feature branch the repository's default branch (so the run reviews what the branch changed), "
+                         "and on the default branch, or where no base is fetched, the whole repository")
+    ci.add_argument("--sarif", type=Path, default=None, metavar="PATH",
+                    help="also write the in-scope findings as SARIF 2.1.0 (for github/codeql-action/upload-sarif)")
     ci.add_argument("--fail-on", default=None, choices=["low", "medium", "high", "critical"],
                     help="exit non-zero if a changed-file finding meets/exceeds this "
                          "severity. Omit to stay advisory (exit 0) regardless of findings — "
@@ -271,6 +318,33 @@ def main(argv: list[str] | None = None) -> int:
     wl.add_argument("--jobs", type=int, default=1, metavar="N")
     wl.add_argument("-q", "--quiet", action="store_true")
 
+    ev = sub.add_parser("eval", help="measure detection coverage on labelled fixtures")
+    esub = ev.add_subparsers(dest="eval_cmd", required=True)
+    ec = esub.add_parser("coverage", help="recall of the detection layer over tests/fixtures/coverage (offline, deterministic)")
+    ec.add_argument("--fixtures", type=Path, default=Path("tests/fixtures/coverage"))
+    ec.add_argument("--no-external", action="store_true", help="native engine only (skip Semgrep/Bandit/Gitleaks/Checkov)")
+    ec.add_argument("--only", default=None, help="comma list of case ids")
+    ec.add_argument("--json", dest="json_out", type=Path, default=None)
+    tr = sub.add_parser("triage", help="the finding-driven SAST pipeline: setup check, scanner run, and the Clef / tool-calling experiments")
+    tsub = tr.add_subparsers(dest="triage_cmd", required=True)
+    td = tsub.add_parser("doctor", help="which scanners, models and credentials are available, and what is missing")
+    td.add_argument("--triage-config", type=Path, default=None)
+    ts = tsub.add_parser("scan", help="run Semgrep/Bandit/Gitleaks and write the normalized findings (no AI)")
+    ts.add_argument("path", type=Path)
+    ts.add_argument("-o", "--output", type=Path, default=None)
+    ts.add_argument("--scanners", default=None)
+    ts.add_argument("--ruleset", action="append", default=[])
+    ts.add_argument("--history", action="store_true", help="also scan git history for secrets (slower)")
+    tc = tsub.add_parser("eval-clef", help="score a labelled corpus with Clef-flash: precision, recall, calibration; suggests, never sets, thresholds")
+    tc.add_argument("--corpus", type=Path, required=True)
+    tc.add_argument("--out", type=Path, default=None)
+    tc.add_argument("--no-context", action="store_true", help="send only the scanner's own snippet (the first experiment's setup)")
+    tc.add_argument("--triage-config", type=Path, default=None)
+    tt = tsub.add_parser("eval-tools", help="measure whether a model can drive read_file/grep_repo/find_definition/find_callers")
+    tt.add_argument("--corpus", type=Path, required=True)
+    tt.add_argument("--candidate", required=True, metavar="PROVIDER:MODEL", help="e.g. ollama:qwen2.5:7b or openai:gpt-5.6-luna")
+    tt.add_argument("--out", type=Path, default=None)
+
     bm = sub.add_parser("benchmark", help="evaluate the agentic SAST engine against the reviewed benchmark findings")
     bsub = bm.add_subparsers(dest="bench_cmd", required=True)
     bs = bsub.add_parser("sast", help="DonkAI 9 + PromptMe 9 + anything-llm 42 findings, scored semantically")
@@ -284,6 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     bs.add_argument("--reasoning-model", default=None)
     bs.add_argument("--max-steps", type=int, default=60)
     bs.add_argument("--rounds", type=int, default=2)
+    bs.add_argument("--max-tool-calls", type=int, default=None)
+    bs.add_argument("--max-seconds", type=float, default=None)
     bs.add_argument("--no-coverage", action="store_true", help="no surface queue / ledger")
     bs.add_argument("--blind-findings", action="append", default=[], metavar="NAME=FILE",
                     help="findings-<repo>.json from an earlier --blind run, to fill the 'Blind AI' column of the comparison")
@@ -315,6 +391,16 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_workspace(args)
     if args.cmd == "benchmark":
         return _cmd_benchmark(args)
+    if args.cmd == "triage":
+        return _cmd_triage_tools(args)
+    if args.cmd == "eval":
+        from . import coverage_eval as CE
+        m = CE.run(args.fixtures, external=not args.no_external, only=set(args.only.split(",")) if args.only else None,
+                   progress=lambda c: print(f"[coverage] {c}", file=sys.stderr))
+        print(CE.format_report(m))
+        if args.json_out:
+            args.json_out.write_text(json.dumps(m, indent=1), encoding="utf-8")
+        return 0
 
     try:
         repo = resolve_repo_source(args.path)
@@ -338,7 +424,9 @@ def main(argv: list[str] | None = None) -> int:
         return serve(repo, cache_dir, host=args.host, port=args.port,
                      open_browser=not args.no_browser)
     if args.cmd == "security" and getattr(args, "agentic", False):
-        return _cmd_agentic(args, repo, cache_dir)
+        if getattr(args, "research", False):
+            return _cmd_agentic(args, repo, cache_dir)
+        return _cmd_triage(args, repo, cache_dir)
     if args.cmd in ("analyze", "security"):
         return _cmd_scan(args, repo, cache_dir)
     if args.cmd == "findings":
@@ -372,6 +460,203 @@ def _build_router(args):
         return None
 
 
+def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
+    """`security --agentic`: the production, finding-driven pipeline."""
+    from .triage.config import ConfigError, load_config
+    from .triage.pipeline import Pipeline, build_clients
+    from .triage.report import write_reports
+    from .triage.schema import State
+    say = (lambda m: None) if getattr(args, "quiet", False) else (lambda m: print(f"[triage] {m}", file=sys.stderr))
+    for flag, why in (("blind", "--blind applies to --research (the pipeline always starts from scanner findings)"),
+                      ("multi_repo", "--multi-repo applies to --research"), ("analysts", "--analysts applies to --research")):
+        if getattr(args, flag, None):
+            print(f"error: {why}", file=sys.stderr)
+            return 2
+    try:
+        cfg = load_config(args.triage_config)
+    except ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if args.scanners:
+        cfg.scanners = tuple(x.strip() for x in args.scanners.split(",") if x.strip())
+        cfg.scanners_explicit = True
+    if getattr(args, "osv", False) and "osv" not in cfg.scanners:
+        cfg.scanners = (*cfg.scanners, "osv")                 # opt-in, as everywhere else: it is the one scanner that calls the network
+    if args.ruleset:
+        cfg.semgrep_config = tuple(args.ruleset)
+    if args.max_investigations is not None:
+        cfg.thresholds.max_investigations = args.max_investigations
+    if getattr(args, "history", False):
+        cfg.history = True
+    if getattr(args, "no_history", False):
+        cfg.history = False
+    if getattr(args, "profile", None):
+        from .triage.config import apply_profile
+        apply_profile(cfg, args.profile)
+    if getattr(args, "token_budget", None) is not None:
+        cfg.thresholds.max_run_tokens = args.token_budget or None
+    th = cfg.thresholds
+    if cfg.lean.enabled:
+        say(f"profile: lean (batches of {cfg.lean.batch_size}, assessor: {cfg.lean.assessor} model)")
+    say(f"hosted-token budget: {th.max_run_tokens if th.max_run_tokens else 'unlimited'}; per finding {th.max_tokens_per_finding} tokens / "
+        f"{th.max_model_calls_per_finding} model calls; attack-surface hypotheses {'ON' if cfg.attack_surface.enabled else 'off'}")
+    clients, notes = build_clients(cfg)
+    for n in notes:
+        say(n)
+    investigate_ok = (clients.hypothesis.available or (clients.hypothesis_fallback and clients.hypothesis_fallback.available))
+    no_ai = bool(getattr(args, "no_ai", False))
+    if not no_ai and not (investigate_ok and clients.verifier.available):
+        print("error: the pipeline cannot run: " + "; ".join(n for n in notes if n.startswith(("hypothesis", "verifier")))
+              + ". Configure the models (docs/triage.md) or run `repomap security` for the deterministic report; "
+                "it never substitutes a different model.", file=sys.stderr)
+        return 2
+    from .triage.pipeline import preflight
+    bad = [] if no_ai else preflight(clients)
+    if bad:
+        print("error: a hosted model did not answer a one-line check, so the run was not started (nothing was spent):\n  - "
+              + "\n  - ".join(bad), file=sys.stderr)
+        return 2
+    scope = None
+    if getattr(args, "changed_since", None):
+        from .ci import resolve_base
+        from .core import changed_since
+        base, why = resolve_base(repo, args.changed_since)
+        say(f"base: {base or 'none (whole repository)'} - {why}")
+        scope = changed_since(repo, base) if base else None
+    out = (args.output or (repo / ".repomap")).resolve()
+    out = out.parent if out.suffix else out
+    pipe = Pipeline(cfg, clients, out / "triage", parallel=max(cfg.parallel, getattr(args, "parallel", 1) or 1), progress=say, use_models=not no_ai)
+    try:
+        res = pipe.run(repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope,
+                       rerun=[x.strip() for x in args.rerun.split(",") if x.strip()] if getattr(args, "rerun", None) else None,
+                       only=[x.strip() for x in args.only.split(",") if x.strip()] if getattr(args, "only", None) else None)
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    meta = {"models": res.metrics.get("models", {}), "run_id": res.run_id, "repository": str(repo)}
+    reports = write_reports(res.run_dir, res.verified, res.metrics, meta, notes=notes + res.notes)
+    import json as _json
+    (res.run_dir / "triage-metrics.json").write_text(_json.dumps(res.metrics, indent=1, default=str), encoding="utf-8")
+    fin = res.metrics["final"]
+    served = {k: v["models"] for k, v in res.metrics["cost"]["tokens"].items()}
+    print(f"triage: {fin['confirmed_vulnerabilities']} confirmed, {fin['direct_reports']} direct, {fin['inconclusive']} inconclusive, "
+          f"{fin['false_positives_refuted']} refuted, {fin['low_priority_logged']} low priority, {fin['dropped_by_prefilter']} dropped "
+          f"(of {res.metrics['scanner']['raw']} scanner findings) -> {res.run_dir}")
+    print(f"models actually used: {served}")
+    from .triage.pipeline import format_usage
+    print(format_usage(res.metrics))
+    for n in res.notes:
+        if n.startswith("BUDGET EXHAUSTED"):
+            print("warning: " + n, file=sys.stderr)
+    if any(k.startswith("scanner ") for k in res.notes):
+        print("warning: some scanners did not run: " + "; ".join(res.notes), file=sys.stderr)
+    if getattr(args, "fail_on", None):
+        order = ["info", "low", "medium", "high", "critical"]
+        bar = order.index(args.fail_on)
+        gate = [r for r in res.verified if r["status"] in ("CONFIRMED", "DIRECT_REPORT") and not r.get("by_design") and order.index(r["severity"]) >= bar]
+        if gate:
+            print(f"failing: {len(gate)} confirmed finding(s) at or above --fail-on {args.fail_on}", file=sys.stderr)
+            return 1
+    return 0
+
+
+def _cmd_triage_tools(args) -> int:
+    import json as _json
+    from .triage import scanners as S
+    from .triage.config import ConfigError, ModelSpec, load_config
+    if args.triage_cmd == "doctor":
+        from .sast.providers import OllamaProvider
+        from .triage.pipeline import build_clients
+        try:
+            cfg = load_config(args.triage_config)
+        except ConfigError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        print("scanners:")
+        for name, ok in S.available().items():
+            print(f"  {name:<9} {'installed' if ok else 'NOT INSTALLED'}")
+        have = [m.get("name") for m in OllamaProvider.installed_models()]
+        print(f"ollama models installed: {have or 'none (is Ollama running?)'}")
+        clients, notes = build_clients(cfg)
+        print("stages:")
+        rows = [("prefilter", cfg.prefilter.label, clients.prefilter.available), ("confidence", cfg.confidence.label, clients.clef is not None),
+                ("hypothesis", cfg.hypothesis.label, clients.hypothesis.available),
+                ("hypothesis fallback", cfg.hypothesis_fallback.label if cfg.hypothesis_fallback else "none",
+                 bool(clients.hypothesis_fallback and clients.hypothesis_fallback.available)),
+                ("verification", cfg.verification.label, clients.verifier.available)]
+        for stage, label, ok in rows:
+            print(f"  {stage:<20} {label:<40} {'ready' if ok else 'UNAVAILABLE'}")
+        for n in notes:
+            print(f"  - {n}")
+        led = getattr(clients.clef, "ledger", None)
+        if led is not None:
+            st = led.status()
+            print(f"cloudflare Neurons today (UTC): {st['neurons']:.1f} of {st['budget']:.0f} budgeted "
+                  f"(free allowance {st['free_allowance']}/day, resets 00:00 UTC); {st['requests']} requests, {st['refused']} refused")
+        th = cfg.thresholds
+        print(f"thresholds: clef_low={th.clef_low} clef_high={th.clef_high}"
+              + ("  (uncalibrated: every finding is investigated)" if th.clef_low is None or th.clef_high is None else ""))
+        return 0
+    if args.triage_cmd == "scan":
+        cfg = load_config(None)
+        which = tuple(x.strip() for x in args.scanners.split(",")) if args.scanners else cfg.scanners
+        rep = S.run_scanners(args.path, which, semgrep_config=tuple(args.ruleset) or cfg.semgrep_config or None, history=args.history)
+        out = (args.output or (args.path / ".repomap" / "triage-scan.json")).resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(_json.dumps({"report": rep.as_dict(), "findings": [f.as_dict() for f in rep.findings]}, indent=1), encoding="utf-8")
+        print(f"scanners: {rep.raw_counts} -> {len(rep.findings)} findings ({rep.duplicates_removed} exact duplicates removed) -> {out}")
+        for k, v in rep.errors.items():
+            print(f"  {k}: {v}", file=sys.stderr)
+        return 0 if rep.findings or not rep.errors else 1
+    from .triage import evaluation as EV
+    try:
+        repo, items = EV.load_corpus(args.corpus)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"error: cannot read corpus: {e}", file=sys.stderr)
+        return 2
+    if args.triage_cmd == "eval-clef":
+        from .triage import clef as K
+        cfg = load_config(args.triage_config)
+        try:
+            backend = K.build_backend(cfg.confidence.provider, cfg.confidence.model)
+        except K.ClefUnavailable as e:
+            print(f"error: Clef-flash is not available: {e}", file=sys.stderr)
+            return 2
+        led = getattr(backend, "ledger", None)
+        if led is not None:
+            need = EV.estimate_clef_cost(items, backend, repo)
+            st = led.status()
+            print(f"estimated Cloudflare cost: about {need:.1f} Neurons for {len(items)} findings; "
+                  f"{st['remaining']:.1f} remaining today of a {st['budget']:.0f} budget (free allowance {st['free_allowance']})")
+            if need > st["remaining"]:
+                print("error: the corpus would exceed today's Neuron budget. Run a smaller corpus, wait for 00:00 UTC, or raise "
+                      "CLEF_DAILY_NEURON_BUDGET if you are on a paid plan.", file=sys.stderr)
+                return 2
+        r = EV.clef_experiment(items, backend, repo=repo, with_context=not args.no_context)
+        print(EV.format_clef_report(r))
+        if args.out:
+            args.out.write_text(_json.dumps(r, indent=1), encoding="utf-8")
+        return 0
+    if args.triage_cmd == "eval-tools":
+        from .sast.context import SecurityContext
+        from .sast.tools import ToolBox
+        from .triage.llm import StageClient
+        from .core import analyze_repo
+        provider, _, model = args.candidate.partition(":")
+        client = StageClient(ModelSpec(provider, model))
+        if not client.available:
+            print(f"error: candidate model unavailable: {client.error}", file=sys.stderr)
+            return 2
+        import tempfile
+        ctx = SecurityContext(repo, analyze_repo(repo, Path(tempfile.mkdtemp(prefix="repomap-evaltools-")), security=True))
+        r = EV.toolcall_experiment(items, client, ctx, ToolBox(ctx))
+        print(EV.format_toolcall_report(r))
+        if args.out:
+            args.out.write_text(_json.dumps(r, indent=1, default=str), encoding="utf-8")
+        return 0
+    return 2
+
+
 def _cmd_agentic(args, repo: Path, cache_dir: Path) -> int:
     from .sast.agent import Budget
     from .sast.lead import LeadAgent, build_contexts
@@ -390,7 +675,8 @@ def _cmd_agentic(args, repo: Path, cache_dir: Path) -> int:
     only = [x.strip() for x in args.analysts.split(",")] if args.analysts else None
     try:
         result = LeadAgent(router, contexts, workspace=workspace,
-                           budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds),
+                           budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds,
+                                         max_tool_calls=args.max_tool_calls, max_seconds=args.max_seconds),
                            analysts=only, parallel=args.parallel, progress=say, coverage=not args.no_coverage).run()
     except Exception as e:                                         # ProviderUnavailable mid-run, etc.
         print(f"error: agentic scan failed: {e}", file=sys.stderr)
@@ -438,10 +724,11 @@ def _cmd_benchmark(args) -> int:
         print(f"error: unknown benchmark(s) {bad}; choose from {', '.join(BENCHMARKS)}", file=sys.stderr)
         return 2
     runs, text = run_benchmark(router, which=which, blind=args.blind,
-                               budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds),
+                               budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds,
+                                             max_tool_calls=args.max_tool_calls, max_seconds=args.max_seconds),
                                parallel=args.parallel, paths=paths, checkout_root=args.checkouts,
                                progress=lambda m: print(f"[benchmark] {m}", file=sys.stderr),
-                               coverage=not args.no_coverage)
+                               coverage=not args.no_coverage, checkpoint_dir=args.out)
     from .sast.benchmark import evaluate, format_comparison, load_findings, load_truth
     from .sast.schema import CONFIRMED as _C
     blind_files = {k: Path(v) for k, v in (x.split("=", 1) for x in args.blind_findings)}
@@ -456,12 +743,21 @@ def _cmd_benchmark(args) -> int:
         comparisons.append(format_comparison(r, bm))
     if comparisons:
         text += "\n" + "\n\n".join(comparisons) + "\n"
+    from .sast.benchmark import format_final
+    from .sast.diagnose import format_diagnosis
+    diagnoses = {r.name: format_diagnosis(r.diagnosis, r) for r in runs if r.diagnosis}
+    finals = {r.name: format_final(r, router.describe()) for r in runs if not r.error}
+    text += "\n" + "\n\n".join(diagnoses.values()) + ("\n\n" if diagnoses else "") + "\n\n".join(finals.values()) + "\n"
     print(text)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "benchmark.txt").write_text(text, encoding="utf-8")
         for r, c in zip([r for r in runs if not r.error], comparisons):
             (args.out / f"comparison-{r.name}.txt").write_text(c + "\n", encoding="utf-8")
+        for r in runs:
+            if r.diagnosis:
+                (args.out / f"diagnosis-{r.name}.json").write_text(_json.dumps(r.diagnosis, indent=1), encoding="utf-8")
+                (args.out / f"diagnosis-{r.name}.txt").write_text(diagnoses[r.name] + "\n", encoding="utf-8")
         from .sast.report import to_json as _agent_json
         for r in runs:                                   # what the agent actually reported, for gap analysis
             (args.out / f"findings-{r.name}.json").write_text(_agent_json(r.result), encoding="utf-8")
@@ -472,6 +768,7 @@ def _cmd_benchmark(args) -> int:
                                "likely_or_better": r.detected("likely_or_better"), "metrics": r.result.metrics,
                                "matches": {k: [m.__dict__ for m in v] for k, v in r.matches.items()},
                                "native_matches": [m.__dict__ for m in r.native_matches], "mode": r.mode,
+                               "diagnosis": r.diagnosis, "merge_decisions": r.result.merge_decisions,
                                "ledger": r.result.ledger, "native_candidates": r.result.candidates,
                                "error": r.error} for r in runs}}, indent=1), encoding="utf-8")
     return 0
@@ -614,6 +911,11 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         if s.get("corroborated_findings"):
             print(f"  {s['corroborated_findings']} finding(s) corroborated by "
                   f"{'>1 engine' if s['corroborated_findings'] != 1 else 'a second engine'}")
+        inv = model["security"].get("dependency_inventory") or {}
+        if inv.get("packages"):
+            print(f"  dependencies: {inv['packages']} packages ({inv['direct']} direct, {inv['transitive']} transitive); "
+                  f"{inv['resolved_exactly']} at an exact version, {inv['unresolved']} unresolved"
+                  + (f"; no lockfile for {', '.join(inv['manifests_without_lockfile'][:3])}" if inv.get("manifests_without_lockfile") else ""))
         osv = model["security"].get("osv", {})
         if osv.get("requested"):
             if osv.get("error"):
@@ -674,10 +976,13 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         if not args.quiet:
             print(f"  {'cache' if kind == 'cache' else 'parse'}  {path}", file=sys.stderr)
 
+    from .ci import resolve_base, to_sarif
+    base, base_note = resolve_base(repo, args.base)
+    print(f"base: {base or 'none (whole repository)'} - {base_note}", file=sys.stderr)
     model = analyze_repo(
         repo, cache_dir,
         rebuild=args.rebuild,
-        since=args.base,
+        since=base,
         extra_ignores=tuple(args.ignore),
         security=True,
         external=args.external,
@@ -691,13 +996,18 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
 
     security_model = model["security"]
     changed = set(model["analysis"].get("changed_files") or [])
-    changed_findings = filter_findings_to_changed(security_model, changed)
+    whole = base is None
+    changed_findings = list(security_model.get("findings", [])) if whole else filter_findings_to_changed(security_model, changed)
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     write_json(model, cache_dir / "ci.json")
 
-    summary_md = render_step_summary(security_model, changed_findings, args.base,
+    summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
                                      sorted(changed))
+    if args.sarif:
+        args.sarif.parent.mkdir(parents=True, exist_ok=True)
+        args.sarif.write_text(to_sarif(changed_findings), encoding="utf-8")
+        print(f"wrote {args.sarif}")
     summary_path = args.step_summary or (Path(os.environ["GITHUB_STEP_SUMMARY"])
                                          if os.environ.get("GITHUB_STEP_SUMMARY") else None)
     if summary_path:
@@ -709,7 +1019,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
 
     sv = " ".join(f"{k}:{v}" for k, v in security_model["summary"]["by_severity"].items()) \
         or "none"
-    print(f"\n{repo.name}: {len(changed)} file(s) changed since {args.base} | "
+    print(f"\n{repo.name}: {('whole repository' if whole else str(len(changed)) + ' file(s) changed since ' + str(base))} | "
           f"{security_model['summary']['findings_reported']} finding(s) total ({sv}) | "
           f"{len(changed_findings)} in changed files")
     print(f"wrote {cache_dir / 'ci.json'}")

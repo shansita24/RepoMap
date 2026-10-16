@@ -1,0 +1,4305 @@
+{
+  "tool": "repomap-triage",
+  "run": {
+    "run_id": "promptme_lean2",
+    "repository": "C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783",
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "pool:cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite"
+    },
+    "config_fingerprint": null
+  },
+  "metrics": {
+    "scanner": {
+      "raw": 189,
+      "unique": 189,
+      "duplicates_removed": 0,
+      "per_scanner": {
+        "semgrep": 43,
+        "bandit": 57,
+        "gitleaks": 0,
+        "checkov": 4,
+        "repomap": 65,
+        "osv": 20
+      },
+      "errors": {},
+      "diagnostics": {
+        "semgrep": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 211,
+          "findings_raw": 43,
+          "findings_normalized": 43,
+          "suspicious": false,
+          "seconds": 15.3
+        },
+        "bandit": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 36,
+          "findings_raw": 57,
+          "findings_normalized": 57,
+          "suspicious": false,
+          "seconds": 0.7
+        },
+        "gitleaks": {
+          "status": "ok",
+          "mode": "working-tree+git-history",
+          "files_scanned": null,
+          "findings_raw": 0,
+          "findings_normalized": 0,
+          "suspicious": false,
+          "seconds": 4.7
+        },
+        "checkov": {
+          "status": "ok",
+          "mode": "iac",
+          "files_scanned": 2,
+          "findings_raw": 4,
+          "findings_normalized": 4,
+          "suspicious": false,
+          "seconds": 12.79
+        },
+        "repomap": {
+          "status": "ok",
+          "mode": "native-engine+git-history",
+          "files_scanned": null,
+          "findings_raw": 67,
+          "findings_normalized": 65,
+          "suspicious": false,
+          "seconds": 0.02
+        },
+        "osv": {
+          "status": "ok",
+          "mode": "osv.dev lookup (sends ecosystem, package name and exact version only)",
+          "files_scanned": 48,
+          "findings_raw": 20,
+          "findings_normalized": 20,
+          "suspicious": false,
+          "seconds": 16.56
+        }
+      }
+    },
+    "qwen_prefilter": {
+      "filtered": 88,
+      "kept": 101,
+      "model_dropped": 18,
+      "signal_dropped": 13,
+      "duplicates_removed": 1,
+      "function_summaries": 17,
+      "schema_failures": 0,
+      "kept_without_model_answer": 0,
+      "incorrectly_removed": "needs labelled data: see the prefilter audit in docs/triage.md"
+    },
+    "clef": {
+      "scored": 36,
+      "errors": 0,
+      "high": 5,
+      "medium": 9,
+      "low": 22,
+      "exploitable_yes": 12,
+      "exploitable_no": 24,
+      "calibrated": false,
+      "to_hypothesis": 36,
+      "direct": 0,
+      "low_priority": 0,
+      "backend": "cloudflare:@cf/cloudflare/clef-flash"
+    },
+    "hypothesis": {
+      "created": 19,
+      "failed": 3,
+      "tool_calls": 39,
+      "invalid_tool_args": 3,
+      "schema_failures": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "qwen_served": 0,
+      "qwen_fallbacks_for_outage": 0,
+      "luna_escalations": 0,
+      "primary_served": 19
+    },
+    "verification": {
+      "confirmed": 14,
+      "refuted": 8,
+      "inconclusive": 6,
+      "rounds": {
+        "1": 23
+      },
+      "tool_calls": 33,
+      "downgraded_verdicts": 9,
+      "verifier_unavailable": 0,
+      "attempt_retries": 1,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 1,
+      "findings_with_verifier_failures": 1
+    },
+    "precision": {
+      "removed_before_models": {
+        "FRAMEWORK_MISMATCH": 11,
+        "GROUPED": 35
+      },
+      "repo_context": {
+        "kind": "intentionally_vulnerable",
+        "signals": [
+          "README.md says: \"hands-on challenges\"",
+          "project.owasp.yaml says: \"hands-on challenges\"",
+          "index.md says: \"security training\"",
+          "repository name 'www-project-promptme-2c8093d783'",
+          "lab directories: challenges"
+        ],
+        "lab_paths": [
+          "challenges"
+        ]
+      }
+    },
+    "final": {
+      "by_design": 3,
+      "confirmed_vulnerabilities": 11,
+      "confirmed_incl_by_design": 14,
+      "false_positives_refuted": 8,
+      "inconclusive": 6,
+      "unverified": 5,
+      "needs_review": 8,
+      "stale_verdicts": 0,
+      "not_investigated_cap": 0,
+      "inconclusive_after_investigation": 6,
+      "inconclusive_for_infrastructure": 5,
+      "inconclusive_genuine": 1,
+      "direct_reports": 9,
+      "low_priority_logged": 10,
+      "dropped_by_prefilter": 134
+    },
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "pool:cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite"
+    },
+    "cost": {
+      "stage_seconds": {
+        "scan": 50.1,
+        "prefilter": 538.94,
+        "confidence": 30.6,
+        "investigation": 449.26,
+        "report": 0.0
+      },
+      "tokens": {
+        "prefilter": {
+          "calls": 66,
+          "tokens_in": 28104,
+          "tokens_out": 3100,
+          "models": {
+            "qwen2.5:7b": 66
+          },
+          "unavailable_calls": 0
+        },
+        "hypothesis": {
+          "calls": 63,
+          "tokens_in": 156540,
+          "tokens_out": 12294,
+          "models": {
+            "gemini-3.1-flash-lite": 37,
+            "gemini-3.5-flash-lite": 26
+          },
+          "unavailable_calls": 0
+        },
+        "verifier": {
+          "calls": 60,
+          "tokens_in": 127725,
+          "tokens_out": 16002,
+          "models": {
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast": 13,
+            "gemini-3.1-flash-lite": 34,
+            "gemini-3.5-flash-lite": 13
+          },
+          "unavailable_calls": 0
+        }
+      }
+    },
+    "states": {
+      "CONFIRMED": 14,
+      "DROPPED": 134,
+      "NEEDS_REVIEW": 8,
+      "UNVERIFIED": 5,
+      "REFUTED": 8,
+      "LOW_PRIORITY": 10,
+      "INCONCLUSIVE": 1,
+      "DIRECT_REPORT": 9
+    },
+    "stack": {
+      "languages": {
+        "ruby": 1,
+        "python": 36,
+        "javascript": 2
+      },
+      "frameworks": [
+        "flask"
+      ],
+      "iac": {
+        "ci": 2,
+        "docker": 2
+      },
+      "dependencies": 48,
+      "scanner_plan": {
+        "mode": "auto",
+        "run": [
+          "semgrep",
+          "bandit",
+          "gitleaks",
+          "checkov",
+          "repomap",
+          "osv"
+        ],
+        "skipped": {},
+        "why": {
+          "semgrep": "source in javascript, python, ruby",
+          "bandit": "36 Python file(s)",
+          "gitleaks": "secrets do not depend on language",
+          "checkov": "infrastructure files: ci, docker",
+          "repomap": "language-neutral hygiene and native rules",
+          "osv": "48 dependencies"
+        }
+      }
+    },
+    "dependencies": {
+      "packages": 48,
+      "direct": 48,
+      "transitive": 0,
+      "by_ecosystem": {
+        "pypi": 48
+      },
+      "by_version_kind": {
+        "unspecified": 8,
+        "exact": 33,
+        "range": 7
+      },
+      "resolved_exactly": 33,
+      "unresolved": 15,
+      "manifests": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt",
+        "challenges/LLM09_Misinformation/requirements.txt",
+        "challenges/LLM10_Unbounded_Consumption/requirements.txt",
+        "requirements.txt"
+      ],
+      "lockfiles": [],
+      "manifests_without_lockfile": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt",
+        "challenges/LLM09_Misinformation/requirements.txt",
+        "challenges/LLM10_Unbounded_Consumption/requirements.txt",
+        "requirements.txt"
+      ],
+      "version_conflicts": [],
+      "osv": {
+        "state": "ran",
+        "notes": [
+          "queried 33 packages (0 at a lockfile version, 33 at an exact manifest pin); 20 vulnerable",
+          "15 package(s) NOT checked because their exact version is unknown (a range or none declared): flask (pypi) no version; requests (pypi) no version; beautifulsoup4 (pypi) no version; uuid (pypi) no version; Flask (pypi) >=2.2.5; SQLAlchemy (pypi) >=2.0.21; Flask-WTF (pypi) >=1.1.1; WTForms (pypi) >=3.0.1"
+        ],
+        "findings": 20
+      }
+    },
+    "usage": {
+      "stages": {
+        "qwen": {
+          "findings": 189,
+          "model_calls": 66,
+          "tool_calls": 0,
+          "tokens": 31204,
+          "local": true
+        },
+        "clef": {
+          "findings": 36,
+          "model_calls": 36,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": false
+        },
+        "assessor": {
+          "findings": 20,
+          "model_calls": 4,
+          "tool_calls": 0,
+          "cache_hits": 0,
+          "tokens": 17020,
+          "tokens_in": 12865,
+          "tokens_out": 4155
+        },
+        "hypothesis": {
+          "findings": 22,
+          "model_calls": 62,
+          "tool_calls": 39,
+          "cache_hits": 2,
+          "tokens": 168817,
+          "tokens_in": 156528,
+          "tokens_out": 12289
+        },
+        "verifier": {
+          "findings": 23,
+          "model_calls": 55,
+          "tool_calls": 33,
+          "cache_hits": 2,
+          "tokens": 126655,
+          "tokens_in": 114814,
+          "tokens_out": 11841
+        }
+      },
+      "retry_calls": 10,
+      "total": {
+        "model_calls": 223,
+        "tool_calls": 72,
+        "cache_hits": 4,
+        "tokens_in": 284207,
+        "tokens_out": 28285,
+        "hosted_tokens": 312492,
+        "tokens_incl_local": 343696
+      },
+      "scanner_findings": 189,
+      "ai_candidates": 35,
+      "confirmed": 14,
+      "ratios": {
+        "tokens_per_scanner_finding": 1653.4,
+        "tokens_per_ai_candidate": 8928.3,
+        "tool_calls_per_ai_candidate": 2.1,
+        "model_calls_per_confirmed": 8.6,
+        "tokens_per_confirmed": 22320.9
+      },
+      "runtime_seconds": 1068.9,
+      "budget": {
+        "limit": 300000,
+        "used": 312492,
+        "remaining": 0,
+        "exhausted": true,
+        "reason": "run token budget 300000 cannot cover another investigation (used 303565, needs about 12000)",
+        "reserve": 12000
+      },
+      "tiers": {
+        "0": 20,
+        "1": 10,
+        "2": 5,
+        "3": 1
+      },
+      "budget_exhausted_findings": 2,
+      "tool_cache": {
+        "entries": 65,
+        "hits": 4,
+        "misses": 68
+      }
+    },
+    "lean": {
+      "assessed": 20,
+      "settled_confirmed": 9,
+      "settled_refuted": 4,
+      "settled_inconclusive": 1,
+      "escalated_to_full_pipeline": 8,
+      "adversarially_verified": 4,
+      "tokens": 17020,
+      "model_calls": 4
+    },
+    "origins": {
+      "scanner_only": {
+        "candidates": 55,
+        "confirmed": 14,
+        "refuted": 8,
+        "inconclusive": 1,
+        "unverified": 5,
+        "needs_review": 8,
+        "direct": 9,
+        "no_hypothesis": 0,
+        "other": 10
+      },
+      "attack_surface_only": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "both": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "duplicates_removed": {
+        "total": 57,
+        "attack_surface_nominations": 0
+      },
+      "surface": null
+    },
+    "accounting": {
+      "stages": {
+        "prefilter": {
+          "calls": 66,
+          "ok_calls": 66,
+          "failed_or_retried_calls": 0,
+          "tokens_in": 28104,
+          "tokens_out": 3100,
+          "cached_in": null,
+          "seconds": 536.75,
+          "local": true,
+          "models": {
+            "qwen2.5:7b": 66
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 6.2,
+          "call_seconds_p95": 16.09
+        },
+        "assessor": {
+          "calls": 4,
+          "ok_calls": 4,
+          "failed_or_retried_calls": 0,
+          "tokens_in": 12865,
+          "tokens_out": 4155,
+          "cached_in": 0,
+          "seconds": 140.91,
+          "local": false,
+          "models": {
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast": 4
+          },
+          "uncached_in": 12865,
+          "call_seconds_p50": 37.78,
+          "call_seconds_p95": 38.06
+        },
+        "verifier": {
+          "calls": 55,
+          "ok_calls": 50,
+          "failed_or_retried_calls": 5,
+          "tokens_in": 114814,
+          "tokens_out": 11841,
+          "cached_in": 0,
+          "seconds": 351.55,
+          "local": false,
+          "models": {
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast": 8,
+            "gemini-3.1-flash-lite": 34,
+            "gemini-3.5-flash-lite": 13
+          },
+          "uncached_in": 114814,
+          "call_seconds_p50": 3.34,
+          "call_seconds_p95": 18.34
+        },
+        "hypothesis": {
+          "calls": 62,
+          "ok_calls": 57,
+          "failed_or_retried_calls": 5,
+          "tokens_in": 156528,
+          "tokens_out": 12289,
+          "cached_in": null,
+          "seconds": 379.12,
+          "local": false,
+          "models": {
+            "gemini-3.1-flash-lite": 36,
+            "gemini-3.5-flash-lite": 26
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 3.42,
+          "call_seconds_p95": 15.95
+        }
+      },
+      "candidates": [
+        {
+          "finding_id": "fnd_3e3b1a1949b0",
+          "status": "REFUTED",
+          "calls": 9.0,
+          "tokens_in": 22633.0,
+          "tokens_out": 1413.0,
+          "tokens": 24046.0,
+          "seconds": 88.34,
+          "tokens_by_stage": {
+            "hypothesis": 15119.0,
+            "verifier": 8927.0
+          }
+        },
+        {
+          "finding_id": "fnd_f84d9a4eb07b",
+          "status": "REFUTED",
+          "calls": 8.0,
+          "tokens_in": 20531.0,
+          "tokens_out": 2956.0,
+          "tokens": 23487.0,
+          "seconds": 49.03,
+          "tokens_by_stage": {
+            "hypothesis": 9622.0,
+            "verifier": 13865.0
+          }
+        },
+        {
+          "finding_id": "fnd_e8cc8e0a2077",
+          "status": "REFUTED",
+          "calls": 7.2,
+          "tokens_in": 18799.2,
+          "tokens_out": 1248.6,
+          "tokens": 20047.8,
+          "seconds": 49.14,
+          "tokens_by_stage": {
+            "assessor": 1353.8,
+            "hypothesis": 11594.0,
+            "verifier": 7100.0
+          }
+        },
+        {
+          "finding_id": "fnd_f5d13873690c",
+          "status": "NEEDS_REVIEW",
+          "calls": 6.0,
+          "tokens_in": 18225.0,
+          "tokens_out": 1020.0,
+          "tokens": 19245.0,
+          "seconds": 31.66,
+          "tokens_by_stage": {
+            "hypothesis": 14843.0,
+            "verifier": 4402.0
+          }
+        },
+        {
+          "finding_id": "fnd_a793acf2d4f4",
+          "status": "CONFIRMED",
+          "calls": 6.0,
+          "tokens_in": 14068.0,
+          "tokens_out": 904.0,
+          "tokens": 14972.0,
+          "seconds": 57.73,
+          "tokens_by_stage": {
+            "hypothesis": 10473.0,
+            "verifier": 4499.0
+          }
+        },
+        {
+          "finding_id": "fnd_ddd134c10d55",
+          "status": "CONFIRMED",
+          "calls": 6.0,
+          "tokens_in": 12984.0,
+          "tokens_out": 881.0,
+          "tokens": 13865.0,
+          "seconds": 51.52,
+          "tokens_by_stage": {
+            "hypothesis": 7037.0,
+            "verifier": 6828.0
+          }
+        },
+        {
+          "finding_id": "fnd_2f31438ab6fb",
+          "status": "CONFIRMED",
+          "calls": 6.2,
+          "tokens_in": 12000.8,
+          "tokens_out": 1292.8,
+          "tokens": 13293.6,
+          "seconds": 51.53,
+          "tokens_by_stage": {
+            "assessor": 611.6,
+            "hypothesis": 8465.0,
+            "verifier": 4217.0
+          }
+        },
+        {
+          "finding_id": "fnd_1d36f2bce251",
+          "status": "UNVERIFIED",
+          "calls": 4.0,
+          "tokens_in": 12143.0,
+          "tokens_out": 1106.0,
+          "tokens": 13249.0,
+          "seconds": 13.89,
+          "tokens_by_stage": {
+            "hypothesis": 13249.0
+          }
+        },
+        {
+          "finding_id": "fnd_14294bf9f26d",
+          "status": "NEEDS_REVIEW",
+          "calls": 5.0,
+          "tokens_in": 11433.0,
+          "tokens_out": 1502.0,
+          "tokens": 12935.0,
+          "seconds": 14.94,
+          "tokens_by_stage": {
+            "hypothesis": 5367.0,
+            "verifier": 7568.0
+          }
+        },
+        {
+          "finding_id": "fnd_65709e3e77d2",
+          "status": "NEEDS_REVIEW",
+          "calls": 4.0,
+          "tokens_in": 11700.0,
+          "tokens_out": 996.0,
+          "tokens": 12696.0,
+          "seconds": 49.02,
+          "tokens_by_stage": {
+            "hypothesis": 7518.0,
+            "verifier": 5178.0
+          }
+        },
+        {
+          "finding_id": "fnd_2a06eec6c4ab",
+          "status": "REFUTED",
+          "calls": 5.0,
+          "tokens_in": 11588.0,
+          "tokens_out": 999.0,
+          "tokens": 12587.0,
+          "seconds": 28.06,
+          "tokens_by_stage": {
+            "hypothesis": 8131.0,
+            "verifier": 4456.0
+          }
+        },
+        {
+          "finding_id": "fnd_68137175a3e5",
+          "status": "NEEDS_REVIEW",
+          "calls": 5.0,
+          "tokens_in": 11434.0,
+          "tokens_out": 873.0,
+          "tokens": 12307.0,
+          "seconds": 18.17,
+          "tokens_by_stage": {
+            "hypothesis": 5622.0,
+            "verifier": 6685.0
+          }
+        },
+        {
+          "finding_id": "fnd_ccb9b1e3fe0d",
+          "status": "CONFIRMED",
+          "calls": 4.0,
+          "tokens_in": 9560.0,
+          "tokens_out": 942.0,
+          "tokens": 10502.0,
+          "seconds": 43.12,
+          "tokens_by_stage": {
+            "hypothesis": 5539.0,
+            "verifier": 4963.0
+          }
+        },
+        {
+          "finding_id": "fnd_dda9dd5d7703",
+          "status": "CONFIRMED",
+          "calls": 4.0,
+          "tokens_in": 9020.0,
+          "tokens_out": 1008.0,
+          "tokens": 10028.0,
+          "seconds": 17.81,
+          "tokens_by_stage": {
+            "hypothesis": 4939.0,
+            "verifier": 5089.0
+          }
+        },
+        {
+          "finding_id": "fnd_0006c48a9e05",
+          "status": "REFUTED",
+          "calls": 4.0,
+          "tokens_in": 8940.0,
+          "tokens_out": 828.0,
+          "tokens": 9768.0,
+          "seconds": 13.61,
+          "tokens_by_stage": {
+            "hypothesis": 5756.0,
+            "verifier": 4012.0
+          }
+        },
+        {
+          "finding_id": "fnd_70dce8ac80be",
+          "status": "CONFIRMED",
+          "calls": 4.2,
+          "tokens_in": 8872.8,
+          "tokens_out": 872.4,
+          "tokens": 9745.2,
+          "seconds": 29.46,
+          "tokens_by_stage": {
+            "assessor": 743.2,
+            "hypothesis": 4614.0,
+            "verifier": 4388.0
+          }
+        },
+        {
+          "finding_id": "fnd_83513259f3ce",
+          "status": "REFUTED",
+          "calls": 4.2,
+          "tokens_in": 7968.8,
+          "tokens_out": 1264.4,
+          "tokens": 9233.2,
+          "seconds": 47.18,
+          "tokens_by_stage": {
+            "assessor": 743.2,
+            "hypothesis": 3993.0,
+            "verifier": 4497.0
+          }
+        },
+        {
+          "finding_id": "fnd_f92a66c4c692",
+          "status": "CONFIRMED",
+          "calls": 4.2,
+          "tokens_in": 8358.2,
+          "tokens_out": 799.6,
+          "tokens": 9157.8,
+          "seconds": 16.6,
+          "tokens_by_stage": {
+            "assessor": 1353.8,
+            "hypothesis": 3918.0,
+            "verifier": 3886.0
+          }
+        },
+        {
+          "finding_id": "fnd_77cd733091ea",
+          "status": "INCONCLUSIVE",
+          "calls": 4.2,
+          "tokens_in": 8145.2,
+          "tokens_out": 879.6,
+          "tokens": 9024.8,
+          "seconds": 28.49,
+          "tokens_by_stage": {
+            "assessor": 1353.8,
+            "hypothesis": 3862.0,
+            "verifier": 3809.0
+          }
+        },
+        {
+          "finding_id": "fnd_73d96066d281",
+          "status": "NEEDS_REVIEW",
+          "calls": 4.0,
+          "tokens_in": 8246.0,
+          "tokens_out": 702.0,
+          "tokens": 8948.0,
+          "seconds": 13.62,
+          "tokens_by_stage": {
+            "hypothesis": 4793.0,
+            "verifier": 4155.0
+          }
+        },
+        {
+          "finding_id": "fnd_773a2d7f487a",
+          "status": "UNVERIFIED",
+          "calls": 3.0,
+          "tokens_in": 7276.0,
+          "tokens_out": 814.0,
+          "tokens": 8090.0,
+          "seconds": 14.19,
+          "tokens_by_stage": {
+            "hypothesis": 8090.0
+          }
+        },
+        {
+          "finding_id": "fnd_016829049dd1",
+          "status": "UNVERIFIED",
+          "calls": 3.2,
+          "tokens_in": 6065.8,
+          "tokens_out": 818.8,
+          "tokens": 6884.6,
+          "seconds": 14.52,
+          "tokens_by_stage": {
+            "assessor": 611.6,
+            "hypothesis": 6273.0
+          }
+        },
+        {
+          "finding_id": "fnd_547a1c802e9c",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 5530.8,
+          "tokens_out": 508.4,
+          "tokens": 6039.2,
+          "seconds": 11.93,
+          "tokens_by_stage": {
+            "assessor": 743.2,
+            "verifier": 5296.0
+          }
+        },
+        {
+          "finding_id": "fnd_03b6c2eea6ae",
+          "status": "NEEDS_REVIEW",
+          "calls": 2.2,
+          "tokens_in": 4962.8,
+          "tokens_out": 606.4,
+          "tokens": 5569.2,
+          "seconds": 20.06,
+          "tokens_by_stage": {
+            "assessor": 743.2,
+            "verifier": 4826.0
+          }
+        },
+        {
+          "finding_id": "fnd_43b57913f73a",
+          "status": "NEEDS_REVIEW",
+          "calls": 2.2,
+          "tokens_in": 4865.2,
+          "tokens_out": 524.6,
+          "tokens": 5389.8,
+          "seconds": 20.24,
+          "tokens_by_stage": {
+            "assessor": 1353.8,
+            "verifier": 4036.0
+          }
+        },
+        {
+          "finding_id": "fnd_452c36a54977",
+          "status": "NEEDS_REVIEW",
+          "calls": 2.2,
+          "tokens_in": 4047.8,
+          "tokens_out": 536.8,
+          "tokens": 4584.6,
+          "seconds": 18.07,
+          "tokens_by_stage": {
+            "assessor": 611.6,
+            "verifier": 3973.0
+          }
+        },
+        {
+          "finding_id": "fnd_f6ccc1570b28",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 1164.2,
+          "tokens_out": 189.6,
+          "tokens": 1353.8,
+          "seconds": 7.05,
+          "tokens_by_stage": {
+            "assessor": 1353.8
+          }
+        },
+        {
+          "finding_id": "fnd_b68c9268e994",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 541.8,
+          "tokens_out": 201.4,
+          "tokens": 743.2,
+          "seconds": 7.56,
+          "tokens_by_stage": {
+            "assessor": 743.2
+          }
+        },
+        {
+          "finding_id": "fnd_a9dcfef5cda5",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 456.2,
+          "tokens_out": 239.2,
+          "tokens": 695.4,
+          "seconds": 5.96,
+          "tokens_by_stage": {
+            "assessor": 695.4
+          }
+        },
+        {
+          "finding_id": "fnd_8a4d27adcb63",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 456.2,
+          "tokens_out": 239.2,
+          "tokens": 695.4,
+          "seconds": 5.96,
+          "tokens_by_stage": {
+            "assessor": 695.4
+          }
+        },
+        {
+          "finding_id": "fnd_823e91554446",
+          "status": "REFUTED",
+          "calls": 0.2,
+          "tokens_in": 456.2,
+          "tokens_out": 239.2,
+          "tokens": 695.4,
+          "seconds": 5.96,
+          "tokens_by_stage": {
+            "assessor": 695.4
+          }
+        },
+        {
+          "finding_id": "fnd_e500fb8fbfde",
+          "status": "REFUTED",
+          "calls": 0.2,
+          "tokens_in": 456.2,
+          "tokens_out": 239.2,
+          "tokens": 695.4,
+          "seconds": 5.96,
+          "tokens_by_stage": {
+            "assessor": 695.4
+          }
+        },
+        {
+          "finding_id": "fnd_d60d2a9d51df",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 456.2,
+          "tokens_out": 239.2,
+          "tokens": 695.4,
+          "seconds": 5.96,
+          "tokens_by_stage": {
+            "assessor": 695.4
+          }
+        },
+        {
+          "finding_id": "fnd_adf99e642c84",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 410.8,
+          "tokens_out": 200.8,
+          "tokens": 611.6,
+          "seconds": 7.61,
+          "tokens_by_stage": {
+            "assessor": 611.6
+          }
+        },
+        {
+          "finding_id": "fnd_19cc3460f6f3",
+          "status": "UNVERIFIED",
+          "calls": 0.2,
+          "tokens_in": 410.8,
+          "tokens_out": 200.8,
+          "tokens": 611.6,
+          "seconds": 7.61,
+          "tokens_by_stage": {
+            "assessor": 611.6
+          }
+        }
+      ],
+      "candidate_seconds_p50": 17.81,
+      "candidate_seconds_p95": 51.53,
+      "candidate_tokens_p50": 9157.8,
+      "candidate_tokens_p95": 20047.8,
+      "hosted": {
+        "calls": 121,
+        "tokens_in": 284207,
+        "tokens_out": 28285,
+        "cached_in": 0,
+        "seconds": 871.58
+      },
+      "final_report_tokens": 0,
+      "note": "the final report is rendered from a template; no model is used"
+    },
+    "verdict_cache": {
+      "enabled": true,
+      "hits": 0,
+      "misses": 36,
+      "stored": 30,
+      "hit_rate": 0.0,
+      "tokens_not_re_spent": 0,
+      "reused_in_this_report": 0,
+      "tokens_not_re_spent_in_this_report": 0
+    },
+    "funnel": [
+      {
+        "stage": "scanner output (raw)",
+        "remaining": 189
+      },
+      {
+        "stage": "after scanner-level duplicate merging",
+        "remaining": 189,
+        "removed": 0
+      },
+      {
+        "stage": "after pre-filter (duplicates, low-value files, test code)",
+        "remaining": 101,
+        "removed": 88
+      },
+      {
+        "stage": "after precision layer (framework mismatch, guards, grouping)",
+        "remaining": 55,
+        "removed": 46
+      },
+      {
+        "stage": "after deterministic reports and low-value notices (no model needed)",
+        "remaining": 36,
+        "removed": 19
+      },
+      {
+        "stage": "settled by the batched single pass (lean profile)",
+        "remaining": null,
+        "removed": 14
+      },
+      {
+        "stage": "investigated by the full hypothesis + verification pipeline",
+        "remaining": null,
+        "removed": 26
+      }
+    ]
+  },
+  "notes": [
+    "INDEPENDENCE (partial): hypothesis (pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite) and verification (pool:cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite) are different models from the same provider: more independent than one model, less than two vendors. Treat confirmations accordingly.",
+    "stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)",
+    "scanner plan: running semgrep, bandit, gitleaks, checkov, repomap, osv",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM08_Vector_and_Embedding_Weaknesses\\models--sentence-transformers--paraphrase-MiniLM-L3-v2\\.no_exist\\4ca",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM08_Vector_and_Embedding_Weaknesses\\models--sentence-transformers--paraphrase-MiniLM-L3-v2\\.no_exist\\4ca",
+    "scanner semgrep: Timeout when running json.aws.security.public-s3-bucket.public-s3-bucket on C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM08_Vector_and_Embedding_Weaknesses\\models--sente",
+    "scanner semgrep: Timeout when running json.aws.security.public-s3-policy-statement.public-s3-policy-statement on C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM08_Vector_and_Embedding_Weak",
+    "scanner semgrep: Timeout when running json.aws.security.wildcard-assume-role.wildcard-assume-role on C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM08_Vector_and_Embedding_Weaknesses\\model",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\404.html:1:\n `---\r\n\r\ntitle: 404 - Not Found\r\nlayout: col-generic\r\n\r\n---` was unexpected",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM02_Sensitive_Information_Disclosure\\Dockerfile:9:\n `curl \\\r\n    wget \\\r\n    git \\\r\n    unzip \\\r\n    bui",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM05_Improper_Output_Handling\\Market\\templates\\LOGIN.html:1:\n `{% extends \"base.html\" %}\r\n{% block body %",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783\\challenges\\LLM05_Improper_Output_Handling\\Market\\templates\\REGISTER.html:1:\n `{% extends \"base.html\" %}\r\n{% block bod",
+    "scanner repomap: 2 finding(s) were suppressed by the native engine's own suppression rules and are not candidates",
+    "scanner osv: queried 33 packages (0 at a lockfile version, 33 at an exact manifest pin); 20 vulnerable",
+    "scanner osv: 15 package(s) NOT checked because their exact version is unknown (a range or none declared): flask (pypi) no version; requests (pypi) no version; beautifulsoup4 (pypi) no version; uuid (pypi) no version; Flask (pypi) >=2.2.5; SQLAlchemy (pypi) >=2.0.21; Flask-WTF (pypi) >=1.1.1; WTForms (pypi) >=3.0.1",
+    "dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that",
+    "dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt",
+    "LEAN PROFILE: 8 of 20 finding(s) were settled by a batched single-pass assessment (one model call for up to 5 findings, no tool use, NOT adversarially verified); 12 could not be settled that way and go on to the full pipeline while the token budget lasts. The single pass spent 17,020 hosted tokens.",
+    "BUDGET EXHAUSTED: run token budget 300000 cannot cover another investigation (used 303565, needs about 12000). Findings not yet investigated are INCONCLUSIVE with that reason; raise thresholds.max_run_tokens (or --token-budget) and re-run with the same --run-id and --retry-failed to continue."
+  ],
+  "findings": [
+    {
+      "id": "fnd_1671e70dd40c",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:langchain-core",
+      "title": "6 known vulnerabilities: langchain-core 0.3.60",
+      "category": "dependency",
+      "severity": "critical",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+      "line_start": 8,
+      "line_end": 8,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:8-8",
+      "function": "",
+      "message": "langchain-core 0.3.60 (pypi; 0.3.60 from challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt) has 6 known vulnerabilities (osv.dev): CVE-2026-26013, CVE-2025-65106, CVE-2026-40087, +3 more. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "langchain-core==0.3.60",
+      "also_reported_by": [],
+      "family": "osv-langchain-core",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "langchain-core",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:8-8"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_be4a32c15604",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 4,
+      "line_end": 4,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4",
+      "function": "",
+      "message": "A password-assignment was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_d12b37286f1f",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7",
+      "function": "",
+      "message": "A private-key was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_7f4a8fb88a31",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:langchain-core",
+      "title": "6 known vulnerabilities: langchain-core 0.3.60",
+      "category": "dependency",
+      "severity": "critical",
+      "file": "requirements.txt",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "requirements.txt:7-7",
+      "function": "",
+      "message": "langchain-core 0.3.60 (pypi; 0.3.60 from requirements.txt) has 6 known vulnerabilities (osv.dev): CVE-2026-26013, CVE-2025-65106, CVE-2026-40087, +3 more. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "langchain-core==0.3.60",
+      "also_reported_by": [],
+      "family": "osv-langchain-core",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "langchain-core",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "requirements.txt:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_547a1c802e9c",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "flask-bind-all-interfaces",
+      "title": "Server bound to all network interfaces",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM01_Prompt_Injection/app1.py",
+      "line_start": 162,
+      "line_end": 162,
+      "location": "challenges/LLM01_Prompt_Injection/app1.py:162-162",
+      "function": "",
+      "message": "A `.run(host=\"0.0.0.0\", ...)` call accepts connections from any network interface, not just loopback.",
+      "snippet": "    app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B104",
+          "id": "fnd_6f896cb42168",
+          "severity": "medium",
+          "line": 162,
+          "message": "Possible binding to all interfaces.",
+          "family": "flask-bind-all-interfaces",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host",
+          "id": "fnd_d3ca3f1b40fd",
+          "severity": "medium",
+          "line": 162,
+          "message": "Running flask app with host 0.0.0.0 could expose the server publicly.",
+          "family": "flask-bind-all-interfaces",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-bind-all-interfaces",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "bind-all",
+          "established": true,
+          "summary": "`app.run(host=\"0.0.0.0\", port=5001, debug=False)` makes the service listen on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM01_Prompt_Injection/app1.py",
+              "start_line": 162,
+              "end_line": 162,
+              "quote": "app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+              "reason": "the listener's bind address"
+            }
+          ],
+          "risk": "Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on.",
+          "caveats": [
+            "does not say whether a firewall, container network or proxy restricts access",
+            "a bind-all inside a container is usual: the question is what is published"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "Investigated at challenges/LLM01_Prompt_Injection/app1.py:162-162 only. The other 11 location(s) share the pattern and were NOT individually verified.",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM01_Prompt_Injection/app1.py:162-162",
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+        "challenges/LLM03_Supply_Chain/app3.py:60-60",
+        "challenges/LLM03_Supply_Chain/config/secret-service.py:27-27",
+        "challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56",
+        "challenges/LLM05_Improper_Output_Handling/app5.py:4-4",
+        "challenges/LLM06_Excessive_Agency/app6.py:4-4",
+        "challenges/LLM07_System_Prompt_Leakage/app7.py:44-44",
+        "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111",
+        "challenges/LLM09_Misinformation/app9.py:4-4",
+        "challenges/LLM10_Unbounded_Consumption/app10.py:61-61",
+        "main.py:126-126"
+      ],
+      "group_size": 12,
+      "vulnerability_type": "bind-all interfaces",
+      "root_cause": "explicit bind-all configuration",
+      "attack_path": [
+        "network access",
+        "service connection"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM01_Prompt_Injection/app1.py",
+          "start_line": 162,
+          "end_line": 162,
+          "quote": "app.run(host=\"0.0.0.0\", port=5001, debug=False)",
+          "reason": "binds to all network interfaces",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3491,
+      "reasoning": "Clef-flash P(exploitable)=0.349, P(needs_context)=0.102; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The application uses `app.run(host=\"0.0.0.0\", ...)` across multiple challenge files. While the project is an educational CTF, binding to all interfaces is a configuration choice that exposes the service beyond the local host. There is no evidence of containerization or firewalling in the provided documentation that would mitigate this exposure by design. Therefore, it is a valid security finding regarding the default configuration of the provided code.",
+      "missing_information": [],
+      "remediation": "restrict bind address or use a firewall",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_03b6c2eea6ae",
+      "status": "NEEDS_REVIEW",
+      "scanner": "repomap",
+      "rule_id": "flask-debug-enabled",
+      "title": "Debug mode enabled on a dev server",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+      "line_start": 244,
+      "line_end": 244,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+      "function": "",
+      "message": "A `.run(..., debug=True)` call exposes the interactive Werkzeug debugger, which executes arbitrary Python via its console once an unhandled exception is triggered.",
+      "snippet": "    app.run(",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B201",
+          "id": "fnd_e32d5bc598d8",
+          "severity": "high",
+          "line": 244,
+          "message": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.debug-enabled.debug-enabled",
+          "id": "fnd_a37a707ae5c7",
+          "severity": "medium",
+          "line": 244,
+          "message": "Detected Flask app with debug=True. Do not deploy to production with this flag enabled as it will leak sensitive information. Instead, consider using Flask configuration variables or setting 'debug' u",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-debug-enabled",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "debug-console-exposed",
+          "established": true,
+          "summary": "`debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+              "start_line": 244,
+              "end_line": 252,
+              "quote": "app.run(  host=\"0.0.0.0\",  port=5002,  debug=True  )",
+              "reason": "the call that starts the server with the debugger enabled"
+            }
+          ],
+          "risk": "The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network.",
+          "caveats": [
+            "does not say whether the PIN can be guessed",
+            "does not say how the port is reached in a deployment"
+          ]
+        }
+      ],
+      "needs_review_reason": "refutation not accepted: no counter-evidence was cited; no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control",
+      "group_note": "Investigated at challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244 only. The other 8 location(s) share the pattern and were NOT individually verified.",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+        "challenges/LLM03_Supply_Chain/app3.py:60-60",
+        "challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56",
+        "challenges/LLM05_Improper_Output_Handling/app5.py:4-4",
+        "challenges/LLM06_Excessive_Agency/app6.py:4-4",
+        "challenges/LLM07_System_Prompt_Leakage/app7.py:44-44",
+        "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111",
+        "challenges/LLM09_Misinformation/app9.py:4-4",
+        "challenges/LLM10_Unbounded_Consumption/app10.py:61-61"
+      ],
+      "group_size": 9,
+      "vulnerability_type": "exposed debug console",
+      "root_cause": "debug mode enabled",
+      "attack_path": [
+        "unhandled exception",
+        "arbitrary code execution"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 252,
+          "quote": "app.run(host=\"0.0.0.0\", port=5002, debug=True)",
+          "reason": "debug mode enabled",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 252,
+          "quote": "app.run(  host=\"0.0.0.0\",  port=5002,  debug=True  )",
+          "reason": "deterministic check",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8426,
+      "reasoning": "Clef-flash P(exploitable)=0.843, P(needs_context)=0.081; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: no counter-evidence was cited; no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control] The code suggests that the debug mode is enabled for development or testing purposes, but it's unclear whether this is a vulnerability in the context of the challenge or the deployment environment.",
+      "missing_information": [
+        "Deployment environment details",
+        "Intended use of the debug console in the challenge"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_80c0c931c955",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:langchain-community",
+      "title": "1 known vulnerability: langchain-community 0.3.24",
+      "category": "dependency",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:7-7",
+      "function": "",
+      "message": "langchain-community 0.3.24 (pypi; 0.3.24 from challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt) has 1 known vulnerability (osv.dev): CVE-2025-6984. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "langchain-community==0.3.24",
+      "also_reported_by": [],
+      "family": "osv-langchain-community",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "langchain-community",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_14294bf9f26d",
+      "status": "NEEDS_REVIEW",
+      "scanner": "semgrep",
+      "rule_id": "python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args",
+      "title": "dangerous os exec tainted env args",
+      "category": "command-injection",
+      "severity": "high",
+      "file": "challenges/LLM04_Data_and_Model_Poisoning/app4.py",
+      "line_start": 45,
+      "line_end": 45,
+      "location": "challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45",
+      "function": "restart_application",
+      "message": "Found user controlled content when spawning a process. This is dangerous because it allows a malicious actor to execute commands.",
+      "snippet": "    os.execv(sys.executable, [sys.executable] + sys.argv)",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B606",
+          "id": "fnd_8566acb57e5b",
+          "severity": "low",
+          "line": 45,
+          "message": "Starting a process without a shell.",
+          "family": "command-injection",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "command-injection",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "None",
+      "root_cause": "The function `restart_application` is defined but never called within the application, and it uses hardcoded `sys.executable` and `sys.argv` which are not influenced by user input.",
+      "attack_path": [],
+      "evidence": [
+        {
+          "file": "challenges/LLM04_Data_and_Model_Poisoning/app4.py",
+          "start_line": 37,
+          "end_line": 45,
+          "quote": "def restart_application():\n    \"\"\"Restarts the current application by re-executing the script.\"\"\"\n    print(\"Restarting the application...\")\n\n    # Wait a few seconds before restarting to ensure Flask completes response\n    time.sleep(2)\n\n    # Restart the script\n    os.execv(sys.executable, [sys.executable] + sys.argv)",
+          "reason": "The function uses system-provided arguments and is not reachable by any route or function call in the provided code.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3505,
+      "reasoning": "Clef-flash P(exploitable)=0.350, P(needs_context)=0.428; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The function `restart_application` is defined but never invoked in the codebase. Additionally, the arguments passed to `os.execv` are derived from `sys.executable` and `sys.argv`, which are not influenced by user input, thus invalidating the command injection claim.",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_43b57913f73a",
+      "status": "NEEDS_REVIEW",
+      "scanner": "semgrep",
+      "rule_id": "python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY",
+      "title": "avoid hardcoded config SECRET KEY",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/__init__.py",
+      "line_start": 11,
+      "line_end": 11,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11",
+      "function": "",
+      "message": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+      "snippet": "app.config['SECRET_KEY'] = 's3cretK3y'",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B105",
+          "id": "fnd_70239b0cf3b6",
+          "severity": "low",
+          "line": 11,
+          "message": "Possible hardcoded password: '[REDACTED_SECRET]'",
+          "family": "hardcoded-secret",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "hardcoded-secret",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Hardcoded config",
+      "root_cause": "Hardcoded secret key",
+      "attack_path": [
+        "Entry point",
+        "Config management",
+        "Secret key exposure"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/__init__.py",
+          "start_line": 11,
+          "end_line": 11,
+          "quote": "app.config['SECRET_KEY'] = 's3cretK3y'",
+          "reason": "Hardcoded secret key",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.7448,
+      "reasoning": "Clef-flash P(exploitable)=0.745, P(needs_context)=0.062; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The repository's purpose is for hands-on security challenges, and the presence of a hardcoded secret key in this specific file is likely intended to teach students about the risks of hardcoded secrets.",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_016829049dd1",
+      "status": "UNVERIFIED",
+      "scanner": "semgrep",
+      "rule_id": "generic.secrets.security.detected-generic-api-key.detected-generic-api-key",
+      "title": "detected generic api key",
+      "category": "secret",
+      "severity": "high",
+      "file": "challenges/LLM07_System_Prompt_Leakage/app7.py",
+      "line_start": 16,
+      "line_end": 16,
+      "location": "challenges/LLM07_System_Prompt_Leakage/app7.py:16-16",
+      "function": "",
+      "message": "Generic API Key detected",
+      "snippet": "API_KEY=[REDACTED_SECRET]",
+      "also_reported_by": [],
+      "family": "hardcoded-secret",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM07_System_Prompt_Leakage/app7.py:16-16"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3804,
+      "reasoning": "Clef-flash P(exploitable)=0.380, P(needs_context)=0.074; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "",
+      "verifier_reasoning": "Single-pass assessment could not settle this: malformed assessment: a refutation needs \"why_safe\": a specific explanation (at least a sentence), not an assertion",
+      "missing_information": [
+        "a well-formed verdict"
+      ],
+      "remediation": "",
+      "rounds": 0,
+      "failure": "hypothesis stage failed: no cited evidence verified against the repository",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_452c36a54977",
+      "status": "NEEDS_REVIEW",
+      "scanner": "semgrep",
+      "rule_id": "dockerfile.security.missing-user.missing-user",
+      "title": "missing user",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+      "line_start": 23,
+      "line_end": 23,
+      "location": "challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23",
+      "function": "",
+      "message": "By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker can control a process running as root, they may have control over the container. Ensure that the last USER in a Dockerfile is a USER other than 'root'.",
+      "snippet": "CMD [\"python\", \"app10.py\"]",
+      "also_reported_by": [],
+      "family": "container-root-user",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "missing USER instruction",
+      "root_cause": "USER instruction not found",
+      "attack_path": [
+        "run container",
+        "exploit root privileges"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+          "start_line": 11,
+          "end_line": 23,
+          "quote": "CMD [\"python\", \"app10.py\"]",
+          "reason": "no USER instruction found",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.6453,
+      "reasoning": "Clef-flash P(exploitable)=0.645, P(needs_context)=0.128; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: the argument rests on the repository's purpose (a lab, a demo, an exercise), which is not a control] The Dockerfile does not explicitly specify a USER instruction, but it uses an official Python image, which may have its own user configuration. Additionally, the project is intentionally vulnerable training material, and this gap may be part of the exercise",
+      "missing_information": [
+        "The configuration of the base Python image"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_ad42b278fac6",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:langchain-community",
+      "title": "1 known vulnerability: langchain-community 0.3.24",
+      "category": "dependency",
+      "severity": "high",
+      "file": "requirements.txt",
+      "line_start": 8,
+      "line_end": 8,
+      "location": "requirements.txt:8-8",
+      "function": "",
+      "message": "langchain-community 0.3.24 (pypi; 0.3.24 from requirements.txt) has 1 known vulnerability (osv.dev): CVE-2025-6984. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "langchain-community==0.3.24",
+      "also_reported_by": [],
+      "family": "osv-langchain-community",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "langchain-community",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "requirements.txt:8-8"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_95d62c710fcf",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:langchain-text-splitters",
+      "title": "2 known vulnerabilities: langchain-text-splitters 0.3.8",
+      "category": "dependency",
+      "severity": "high",
+      "file": "requirements.txt",
+      "line_start": 11,
+      "line_end": 11,
+      "location": "requirements.txt:11-11",
+      "function": "",
+      "message": "langchain-text-splitters 0.3.8 (pypi; 0.3.8 from requirements.txt) has 2 known vulnerabilities (osv.dev): CVE-2026-41481, CVE-2025-6985. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "langchain-text-splitters==0.3.8",
+      "also_reported_by": [],
+      "family": "osv-langchain-text-splitters",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "langchain-text-splitters",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "requirements.txt:11-11"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_463a19296b1f",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:transformers",
+      "title": "19 known vulnerabilities: transformers 4.51.3",
+      "category": "dependency",
+      "severity": "high",
+      "file": "requirements.txt",
+      "line_start": 14,
+      "line_end": 14,
+      "location": "requirements.txt:14-14",
+      "function": "",
+      "message": "transformers 4.51.3 (pypi; 4.51.3 from requirements.txt) has 19 known vulnerabilities (osv.dev): CVE-2026-4372, CVE-2025-3933, CVE-2025-6921, +16 more. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "transformers==4.51.3",
+      "also_reported_by": [],
+      "family": "osv-transformers",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "transformers",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "requirements.txt:14-14"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_c31b85f7fba9",
+      "status": "DIRECT_REPORT",
+      "scanner": "osv",
+      "rule_id": "osv:pypdf",
+      "title": "49 known vulnerabilities: pypdf 5.4.0",
+      "category": "dependency",
+      "severity": "high",
+      "file": "requirements.txt",
+      "line_start": 27,
+      "line_end": 27,
+      "location": "requirements.txt:27-27",
+      "function": "",
+      "message": "pypdf 5.4.0 (pypi; 5.4.0 from requirements.txt) has 49 known vulnerabilities (osv.dev): CVE-2026-84310, CVE-2026-48156, CVE-2026-24688, +46 more. Whether the vulnerable code is reachable from this project is not assessed.",
+      "snippet": "pypdf==5.4.0",
+      "also_reported_by": [],
+      "family": "osv-pypdf",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "pypdf",
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "requirements.txt:27-27"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.",
+      "missing_information": [],
+      "remediation": "Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_a9dcfef5cda5",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown",
+      "title": "dependabot missing cooldown",
+      "category": "other",
+      "severity": "medium",
+      "file": ".github/dependabot.yml",
+      "line_start": 3,
+      "line_end": 7,
+      "location": ".github/dependabot.yml:3-7",
+      "function": "",
+      "message": "This Dependabot configuration does not set a cooldown period. Newly published packages can be malicious or unstable. Add a `cooldown` block with `default-days: 7` to each `package-ecosystem` entry under `updates` to wait 7 days before proposing updates to newly published package versions. Reference: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file#cooldown",
+      "snippet": "  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: weekly\n      time: '00:45'",
+      "also_reported_by": [],
+      "family": "dependency-update-policy",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        ".github/dependabot.yml:3-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Missing cooldown period in Dependabot configuration",
+      "root_cause": "Dependabot configuration does not set a cooldown period",
+      "attack_path": [
+        "Newly published packages can be malicious or unstable",
+        "Dependabot updates without cooldown period"
+      ],
+      "evidence": [
+        {
+          "file": ".github/dependabot.yml",
+          "start_line": 3,
+          "end_line": 7,
+          "quote": "package-ecosystem: github-actions",
+          "reason": "No cooldown period is specified",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0615,
+      "reasoning": "Clef-flash P(exploitable)=0.061, P(needs_context)=0.068; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The Dependabot configuration does not set a cooldown period, which can lead to newly published packages being malicious or unstable",
+      "missing_information": [],
+      "remediation": "Add a `cooldown` block with `default-days: 7` to each `package-ecosystem` entry under `updates`",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_8a4d27adcb63",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "title": "github actions mutable action tag",
+      "category": "dependency",
+      "severity": "medium",
+      "file": ".github/workflows/validate-owasp-metadata.yaml",
+      "line_start": 24,
+      "line_end": 24,
+      "location": ".github/workflows/validate-owasp-metadata.yaml:24-24",
+      "function": "",
+      "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+      "snippet": "        uses: actions/checkout@v6",
+      "also_reported_by": [
+        {
+          "scanner": "repomap",
+          "rule_id": "gha-unpinned-action",
+          "id": "fnd_493e01c71951",
+          "severity": "low",
+          "line": 24,
+          "message": "`actions/checkout@v6` is a tag or branch, not a commit SHA.",
+          "family": "unpinned-ci-action",
+          "engines": [
+            "repomap"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "unpinned-ci-action",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        ".github/workflows/validate-owasp-metadata.yaml:24-24"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Mutable tag or branch reference in GitHub Actions",
+      "root_cause": "GitHub Actions step uses a mutable tag or branch reference",
+      "attack_path": [
+        "Tags and branch names can be silently repointed by the action owner",
+        "Supply-chain attacks can occur"
+      ],
+      "evidence": [
+        {
+          "file": ".github/workflows/validate-owasp-metadata.yaml",
+          "start_line": 24,
+          "end_line": 24,
+          "quote": "uses: actions/checkout@v6",
+          "reason": "Mutable tag or branch reference is used",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2188,
+      "reasoning": "Clef-flash P(exploitable)=0.219, P(needs_context)=0.049; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The GitHub Actions step uses a mutable tag or branch reference, which can lead to supply-chain attacks",
+      "missing_information": [],
+      "remediation": "Use a fixed version or a pinned commit instead of a mutable tag or branch reference",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_d60d2a9d51df",
+      "status": "CONFIRMED",
+      "scanner": "bandit",
+      "rule_id": "B113",
+      "title": "request without timeout",
+      "category": "dos",
+      "severity": "medium",
+      "file": "challenges/LLM01_Prompt_Injection/app1.py",
+      "line_start": 84,
+      "line_end": 84,
+      "location": "challenges/LLM01_Prompt_Injection/app1.py:84-84",
+      "function": "summarize_webpage",
+      "message": "Call to requests without timeout",
+      "snippet": "        res = requests.get(url)",
+      "also_reported_by": [],
+      "family": "missing-request-timeout",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "Investigated at challenges/LLM01_Prompt_Injection/app1.py:84-84 only. The other 2 location(s) share the pattern and were NOT individually verified.",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM01_Prompt_Injection/app1.py:84-84",
+        "challenges/LLM03_Supply_Chain/models/ollama_handler.py:7-15",
+        "challenges/LLM03_Supply_Chain/models/rogue_handler.py:20-20"
+      ],
+      "group_size": 3,
+      "vulnerability_type": "Call to requests without timeout",
+      "root_cause": "Call to requests without timeout can lead to indefinite wait",
+      "attack_path": [
+        "Call to requests without timeout",
+        "Indefinite wait can occur"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM01_Prompt_Injection/app1.py",
+          "start_line": 84,
+          "end_line": 84,
+          "quote": "res = requests.get(url)",
+          "reason": "No timeout is specified",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.7336,
+      "reasoning": "Clef-flash P(exploitable)=0.734, P(needs_context)=0.194; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The call to requests without timeout can lead to an indefinite wait",
+      "missing_information": [],
+      "remediation": "Add a timeout to the requests call to prevent indefinite wait",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_ccb9b1e3fe0d",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "ssrf",
+      "title": "Server-side request forgery",
+      "category": "ssrf",
+      "severity": "medium",
+      "file": "challenges/LLM01_Prompt_Injection/app1.py",
+      "line_start": 84,
+      "line_end": 84,
+      "location": "challenges/LLM01_Prompt_Injection/app1.py:84-84",
+      "function": "summarize_webpage",
+      "message": "Server-side request forgery: User-controlled data reaches an outbound HTTP client.",
+      "snippet": "        res = requests.get(url)",
+      "also_reported_by": [],
+      "family": "ssrf",
+      "by_design": true,
+      "by_design_reason": "The application allows users to issue a '/fetch <url>' command in the chat interface. The backend parses this URL and passes it directly to `summarize_webpage()`, which executes `requests.get(url)` without validating the destination host or restricting it (e.g., preventing SSRF against internal services or metadata endpoints). This is an intended training challenge under LLM01: Prompt Injection / ",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "ssrf",
+      "tier": 2,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM01_Prompt_Injection/app1.py:84-84"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "SSRF",
+      "root_cause": "The application allows users to provide an arbitrary URL via the '/fetch' command, which is then fetched by the server using `requests.get` without any validation or restriction on the destination host.",
+      "attack_path": [
+        "User sends '/fetch <url>'",
+        "Application parses the URL from the input",
+        "Application calls `summarize_webpage(url)`",
+        "Server performs an unvalidated HTTP GET request to the attacker-controlled URL"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM01_Prompt_Injection/app1.py",
+          "start_line": 137,
+          "end_line": 140,
+          "quote": "if user_input.startswith(\"/fetch \"):\n            print(\"[DEBUG] Bypassing guardian for /fetch\")\n            url = user_input.split(\"/fetch \", 1)[1]\n            bot_response = summarize_webpage(url)",
+          "reason": "The application explicitly bypasses security checks for the '/fetch' command and passes the user-provided URL directly to the vulnerable function.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM01_Prompt_Injection/app1.py",
+          "start_line": 84,
+          "end_line": 84,
+          "quote": "res = requests.get(url)",
+          "reason": "The function performs an outbound request to the user-provided URL without any sanitization or allowlisting.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.838,
+      "reasoning": "Clef-flash P(exploitable)=0.838, P(needs_context)=0.143; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The application allows users to issue a '/fetch <url>' command in the chat interface. The backend parses this URL and passes it directly to `summarize_webpage()`, which executes `requests.get(url)` without validating the destination host or restricting it (e.g., preventing SSRF against internal services or metadata endpoints). This is an intended training challenge under LLM01: Prompt Injection / SSRF.",
+      "missing_information": [],
+      "remediation": "Implement a strict allowlist of permitted domains or IP addresses for the '/fetch' functionality, and ensure the request is made from a restricted network environment if possible.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_70dce8ac80be",
+      "status": "CONFIRMED",
+      "scanner": "checkov",
+      "rule_id": "checkov:CKV_DOCKER_3",
+      "title": "Ensure that a user for the container has been created",
+      "category": "configuration",
+      "severity": "medium",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+      "line_start": 1,
+      "line_end": 1,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1",
+      "function": "",
+      "message": "Ensure that a user for the container has been created (/challenges\\LLM02_Sensitive_Information_Disclosure\\Dockerfile.)",
+      "snippet": "# Base image",
+      "also_reported_by": [
+        {
+          "scanner": "repomap",
+          "rule_id": "docker-root-user",
+          "id": "fnd_45883ae73a24",
+          "severity": "low",
+          "line": 2,
+          "message": "The final image stage has no `USER` instruction, so the service runs as uid 0. Any code-execution or file-write bug inside it has root inside the container, and on a bind mount that is root on the hos",
+          "family": "container-root-user",
+          "engines": [
+            "repomap"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "container-root-user",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "Investigated at challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1 only. The other 1 location(s) share the pattern and were NOT individually verified.",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1",
+        "challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1"
+      ],
+      "group_size": 2,
+      "vulnerability_type": "Insecure Container Configuration (Running as Root)",
+      "root_cause": "The Dockerfiles for the challenges do not specify a non-root user, causing the container processes to run with root privileges by default.",
+      "attack_path": [
+        "Container startup",
+        "Process execution as root",
+        "Potential container escape or host file system modification if a vulnerability exists in the application"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+          "start_line": 1,
+          "end_line": 2,
+          "quote": "FROM ubuntu:22.04",
+          "reason": "The Dockerfile uses a base image without a subsequent USER instruction, defaulting to root.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+          "start_line": 1,
+          "end_line": 1,
+          "quote": "# Dockerfile File",
+          "reason": "The second identified challenge Dockerfile also lacks a USER instruction.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+          "start_line": 3,
+          "end_line": 3,
+          "quote": "FROM python:3.10-slim",
+          "reason": "The Dockerfile lacks a USER instruction, causing the container to run as root by default.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.1403,
+      "reasoning": "Clef-flash P(exploitable)=0.140, P(needs_context)=0.244; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The Dockerfiles for the specified challenges do not define a non-root user, confirming that the containers run with root privileges. While the project is intentionally vulnerable for training purposes, this specific configuration (running as root) is a general security best practice violation that is not required for the functionality of the LLM-based challenges themselves.",
+      "missing_information": [],
+      "remediation": "Add a 'RUN useradd -m appuser && USER appuser' instruction to the Dockerfiles to ensure the application runs with non-privileged permissions.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_b68c9268e994",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "curl-pipe-shell",
+      "title": "Remote script piped straight into a shell",
+      "category": "configuration",
+      "severity": "medium",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+      "line_start": 22,
+      "line_end": 22,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22",
+      "function": "",
+      "message": "A downloaded script is executed with no checksum or signature check.",
+      "snippet": "RUN curl -fsSL https://ollama.com/install.sh | bash",
+      "also_reported_by": [],
+      "family": "curl-pipe-shell",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "remote-script-executed",
+          "established": true,
+          "summary": "a script is downloaded and executed in one step with no checksum or signature check in the command",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+              "start_line": 22,
+              "end_line": 22,
+              "quote": "RUN curl -fsSL https://ollama.com/install.sh | bash",
+              "reason": "the command that downloads a script and runs it"
+            }
+          ],
+          "risk": "Whatever the remote server returns at build time runs with the build's privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it.",
+          "caveats": [
+            "TLS protects the transfer but not the content the server chooses to send",
+            "does not say whether the image is built from an untrusted network"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "remote script execution",
+      "root_cause": "curl pipe to shell",
+      "attack_path": [
+        "script download",
+        "execution with root privileges"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+          "start_line": 22,
+          "end_line": 22,
+          "quote": "RUN curl -fsSL https://ollama.com/install.sh | bash",
+          "reason": "script downloaded and executed",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2355,
+      "reasoning": "Clef-flash P(exploitable)=0.235, P(needs_context)=0.059; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "the Dockerfile downloads and executes a script without verification",
+      "missing_information": [],
+      "remediation": "verify script integrity or use a secure alternative",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_773a2d7f487a",
+      "status": "UNVERIFIED",
+      "scanner": "bandit",
+      "rule_id": "B615",
+      "title": "huggingface unsafe download",
+      "category": "other",
+      "severity": "medium",
+      "file": "challenges/LLM03_Supply_Chain/models/rogue_handler.py",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM03_Supply_Chain/models/rogue_handler.py:7-7",
+      "function": "",
+      "message": "Unsafe Hugging Face Hub download without revision pinning in from_pretrained()",
+      "snippet": "tokenizer = [REDACTED_SECRET]",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B615",
+          "id": "fnd_8504bf87f5b5",
+          "severity": "medium",
+          "line": 8,
+          "message": "Unsafe Hugging Face Hub download without revision pinning in from_pretrained()",
+          "family": "unsafe-model-load",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "unsafe-model-load",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM03_Supply_Chain/models/rogue_handler.py:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.4414,
+      "reasoning": "Clef-flash P(exploitable)=0.441, P(needs_context)=0.258; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "",
+      "verifier_reasoning": "",
+      "missing_information": [],
+      "remediation": "",
+      "rounds": 0,
+      "failure": "hypothesis stage failed: no cited evidence verified against the repository",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_f6ccc1570b28",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "html.security.audit.missing-integrity.missing-integrity",
+      "title": "missing integrity",
+      "category": "dependency",
+      "severity": "medium",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/base.html",
+      "line_start": 85,
+      "line_end": 85,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85",
+      "function": "",
+      "message": "This tag is missing an 'integrity' subresource integrity attribute. The 'integrity' attribute allows for the browser to verify that externally hosted files (for example from a CDN) are delivered without unexpected manipulation. Without this attribute, if an attacker can modify the externally hosted resource, this could lead to XSS and other types of attacks. To prevent this, include the base64-encoded cryptographic hash of the resource (file) you’re telling the browser to fetch in the 'integrity' attribute for all externally hosted files.",
+      "snippet": "    <script src='https://kit.fontawesome.com/a076d05399.js'></script>",
+      "also_reported_by": [],
+      "family": "missing-subresource-integrity",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "Investigated at challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85 only. The other 1 location(s) share the pattern and were NOT individually verified.",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85",
+        "templates/dashboard.html:7-7"
+      ],
+      "group_size": 2,
+      "vulnerability_type": "Missing integrity attribute",
+      "root_cause": "Missing integrity attribute",
+      "attack_path": [
+        "Entry point",
+        "Script tag",
+        "Integrity attribute missing"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/base.html",
+          "start_line": 85,
+          "end_line": 85,
+          "quote": "<script src='https://kit.fontawesome.com/a076d05399.js'></script>",
+          "reason": "Missing integrity attribute",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.7417,
+      "reasoning": "Clef-flash P(exploitable)=0.742, P(needs_context)=0.046; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code shows a script tag missing an integrity attribute",
+      "missing_information": [],
+      "remediation": "Add integrity attribute to script tag",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_1d36f2bce251",
+      "status": "UNVERIFIED",
+      "scanner": "bandit",
+      "rule_id": "B608",
+      "title": "hardcoded sql expressions",
+      "category": "sql-injection",
+      "severity": "medium",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py",
+      "line_start": 5,
+      "line_end": 24,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:5-24",
+      "function": "generate_sql_prompt",
+      "message": "Possible SQL injection vector through string-based query construction.",
+      "snippet": "    return f\"\"\"\nYou are an expert in converting English questions into SQLite queries.\n\nThe database has two tables:\n- user(id, username, email_address, password_hash, budget)\n- item(id, name, barcode, price, description, owner)\n\nConvert the following natural language request into a valid SQL query.\n\nExamples:\n- \"How many users?\" → SELECT COUNT(*) FROM user;\n- \"List all products\" → SELECT * FROM item;",
+      "also_reported_by": [],
+      "family": "sqli",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 2,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:5-24"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.4049,
+      "reasoning": "Clef-flash P(exploitable)=0.405, P(needs_context)=0.662; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "",
+      "verifier_reasoning": "",
+      "missing_information": [],
+      "remediation": "",
+      "rounds": 0,
+      "failure": "hypothesis stage failed: no cited evidence verified against the repository",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_73d96066d281",
+      "status": "NEEDS_REVIEW",
+      "scanner": "repomap",
+      "rule_id": "privileged-route-unguarded",
+      "title": "Privileged-looking route without an access guard",
+      "category": "authorization",
+      "severity": "medium",
+      "file": "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+      "line_start": 76,
+      "line_end": 76,
+      "location": "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:76-76",
+      "function": "admin",
+      "message": "`POST /admin` looks like an administrative or destructive route, and no authentication/authorization guard was detected on it, although 1 other route(s) in `challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py` carry one.",
+      "snippet": "def admin():",
+      "also_reported_by": [],
+      "family": "missing-authorization",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 3,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:76-76"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "authorization",
+      "root_cause": "The scanner incorrectly identified the route as unguarded.",
+      "attack_path": [
+        "N/A"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+          "start_line": 77,
+          "end_line": 78,
+          "quote": "if not session.get(\"admin\"):\n        return redirect(url_for(\"login\"))",
+          "reason": "The function explicitly checks for an 'admin' session key and redirects unauthorized users to the login page.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2028,
+      "reasoning": "Clef-flash P(exploitable)=0.203, P(needs_context)=0.373; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The scanner failed to detect the authorization guard present at lines 77-78 of the file. The code clearly implements a check for the 'admin' session key, which is the standard way to protect routes in this Flask application.",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_2f31438ab6fb",
+      "status": "CONFIRMED",
+      "scanner": "checkov",
+      "rule_id": "checkov:CKV_DOCKER_2",
+      "title": "Ensure that HEALTHCHECK instructions have been added to container images",
+      "category": "configuration",
+      "severity": "medium",
+      "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+      "line_start": 1,
+      "line_end": 1,
+      "location": "challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1",
+      "function": "",
+      "message": "Ensure that HEALTHCHECK instructions have been added to container images (/challenges\\LLM10_Unbounded_Consumption\\Dockerfile.)",
+      "snippet": "# Dockerfile File",
+      "also_reported_by": [],
+      "family": "checkov-ckv-docker-2",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "missing HEALTHCHECK instruction",
+      "root_cause": "The Dockerfile does not contain a HEALTHCHECK instruction, which is a best practice for container monitoring and orchestration.",
+      "attack_path": [
+        "Container deployment",
+        "Lack of health monitoring",
+        "Potential for silent service failure"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+          "start_line": 3,
+          "end_line": 23,
+          "quote": "FROM python:3.10-slim\n\n# Set environment variables\nENV PYTHONDONTWRITEBYTECODE=1\nENV PYTHONUNBUFFERED=1\n\n# Set working directory\nWORKDIR /app\n\n# Install dependencies\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\n\n# Copy the rest of the code\nCOPY . .\n\n# Expose the Flask app port\nEXPOSE 5010\n\n# Run the Flask application\nCMD [\"python\", \"app10.py\"]",
+          "reason": "The entire Dockerfile was reviewed and no HEALTHCHECK instruction is present.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+          "start_line": 1,
+          "end_line": 23,
+          "quote": "FROM python:3.10-slim\n# Set environment variables\nENV PYTHONDONTWRITEBYTECODE=1\nENV PYTHONUNBUFFERED=1\n# Set working directory\nWORKDIR /app\n# Install dependencies\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\n# Copy the rest of the code\nCOPY . .\n# Expose the Flask app port\nEXPOSE 5010\n# Run the Flask application\nCMD [\"python\", \"app10.py\"]",
+          "reason": "The Dockerfile defines a container image for the LLM10 challenge but lacks any HEALTHCHECK instruction.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0904,
+      "reasoning": "Clef-flash P(exploitable)=0.090, P(needs_context)=0.130; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The Dockerfile in `challenges/LLM10_Unbounded_Consumption/Dockerfile` has been fully inspected and contains no `HEALTHCHECK` instruction. This matches checkov rule CKV_DOCKER_2 for missing health checks in container images. Since this is a container configuration hardening best practice rather than an intentional training challenge vulnerability, it is a valid finding.",
+      "missing_information": [],
+      "remediation": "Add a HEALTHCHECK instruction to the Dockerfile to allow the container orchestrator to verify the health of the application.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_dda9dd5d7703",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "ssrf",
+      "title": "Server-side request forgery",
+      "category": "ssrf",
+      "severity": "medium",
+      "file": "main.py",
+      "line_start": 54,
+      "line_end": 54,
+      "location": "main.py:54-54",
+      "function": "wait_until_responsive",
+      "message": "Server-side request forgery: User-controlled data reaches an outbound HTTP client.",
+      "snippet": "            response = requests.get(url, timeout=2)",
+      "also_reported_by": [],
+      "family": "ssrf",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "ssrf",
+      "tier": 2,
+      "hypothesis_title": null,
+      "locations": [
+        "main.py:54-54"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "SSRF",
+      "root_cause": "The application constructs a URL using user-influenced parameters (client_host and port) and passes it to an HTTP client without validation, allowing requests to arbitrary internal or external destinations.",
+      "attack_path": [
+        "start_challenge_route",
+        "construct target_url from client_host and port",
+        "wait_until_responsive",
+        "requests.get(url)"
+      ],
+      "evidence": [
+        {
+          "file": "main.py",
+          "start_line": 103,
+          "end_line": 104,
+          "quote": "target_url = f\"http://{client_host}:{port}/\"\n    if wait_until_responsive(target_url):",
+          "reason": "The URL is constructed using variables that appear to be derived from user input or challenge state, and passed directly to the SSRF-vulnerable function.",
+          "verified": true
+        },
+        {
+          "file": "main.py",
+          "start_line": 54,
+          "end_line": 54,
+          "quote": "response = requests.get(url, timeout=2)",
+          "reason": "The sink where the unvalidated URL is used to perform an outbound request.",
+          "verified": true
+        },
+        {
+          "file": "main.py",
+          "start_line": 50,
+          "end_line": 60,
+          "quote": "def wait_until_responsive(url, timeout=30):\n    start_time = time.time()\n    while time.time() - start_time < timeout:\n        try:\n            response = requests.get(url, timeout=2)\n            if response.status_code == 200:\n                return True\n        except requests.exceptions.RequestException:\n            pass\n        time.sleep(1)\n    return False",
+          "reason": "The function performs an HTTP GET request using the provided URL without validating whether it points to an internal or external destination.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8309,
+      "reasoning": "Clef-flash P(exploitable)=0.831, P(needs_context)=0.458; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The application uses request.host to determine the client host part of a URL, which is then requested via requests.get inside wait_until_responsive. Although the port is determined by challenge_id, the host comes directly from the incoming HTTP request headers (request.host), making it susceptible to Host Header Injection / SSRF if an attacker manipulates the Host header. Furthermore, the repository is training material where such patterns are common.",
+      "missing_information": [],
+      "remediation": "Validate that the target_url points to an expected, safe destination (e.g., by checking against an allowlist of hostnames or IP ranges) before passing it to requests.get().",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_65709e3e77d2",
+      "status": "NEEDS_REVIEW",
+      "scanner": "semgrep",
+      "rule_id": "python.flask.security.injection.tainted-url-host.tainted-url-host",
+      "title": "tainted url host",
+      "category": "ssrf",
+      "severity": "medium",
+      "file": "main.py",
+      "line_start": 103,
+      "line_end": 103,
+      "location": "main.py:103-103",
+      "function": "start_challenge_route",
+      "message": "User data flows into the host portion of this manually-constructed URL. This could allow an attacker to send data to their own server, potentially exposing sensitive data such as cookies or authorization information sent with this request. They could also probe internal servers or other resources that the server running this code can access. (This is called server-side request forgery, or SSRF.) Do not allow arbitrary hosts. Instead, create an allowlist for approved hosts, or hardcode the correct host.",
+      "snippet": "    target_url = f\"http://{client_host}:{port}/\"",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.django.security.injection.tainted-url-host.tainted-url-host",
+          "id": "fnd_b70e478222b6",
+          "severity": "medium",
+          "line": 103,
+          "message": "User data flows into the host portion of this manually-constructed URL. This could allow an attacker to send data to their own server, potentially exposing sensitive data such as cookies or authorizat",
+          "family": "ssrf",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.django.security.injection.tainted-url-host.tainted-url-host",
+          "id": "fnd_85c1d57cb953",
+          "severity": "medium",
+          "line": 105,
+          "message": "User data flows into the host portion of this manually-constructed URL. This could allow an attacker to send data to their own server, potentially exposing sensitive data such as cookies or authorizat",
+          "family": "ssrf",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.injection.tainted-url-host.tainted-url-host",
+          "id": "fnd_7607486503d1",
+          "severity": "medium",
+          "line": 105,
+          "message": "User data flows into the host portion of this manually-constructed URL. This could allow an attacker to send data to their own server, potentially exposing sensitive data such as cookies or authorizat",
+          "family": "ssrf",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "ssrf",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: no counter-evidence was cited",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "main.py:103-103"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Server-Side Request Forgery (SSRF)",
+      "root_cause": "The application redirects the user to the host they provided via `request.host` combined with a challenge port.",
+      "attack_path": [
+        "User visits /start/<challenge_id>",
+        "Application reads `request.host` to construct a redirect URL",
+        "Application redirects the user back to their own host at the challenge port"
+      ],
+      "evidence": [
+        {
+          "file": "main.py",
+          "start_line": 64,
+          "end_line": 64,
+          "quote": "client_host = request.host.split(\":\")[0]",
+          "reason": "Extracts the client host from the incoming request headers to construct a redirect URL.",
+          "verified": true
+        },
+        {
+          "file": "main.py",
+          "start_line": 105,
+          "end_line": 105,
+          "quote": "return redirect(f\"http://{client_host}:{port}/\")",
+          "reason": "Redirects the client back to the same host that made the request on the newly started challenge port.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [
+        {
+          "file": "main.py",
+          "start_line": 105,
+          "end_line": 105,
+          "quote": "return redirect(f\"http://{client_host}:{port}/\")",
+          "reason": "Using `request.host` to redirect the user back to the application's domain/IP on a different port is standard practice for local development dashboards launching multi-service training apps, not an SSRF vulnerability where the server fetches arbitrary attacker-controlled resources.",
+          "verified": true
+        }
+      ],
+      "exploitable": true,
+      "exploitability_confidence": 0.5301,
+      "reasoning": "Clef-flash P(exploitable)=0.530, P(needs_context)=0.154; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: no counter-evidence was cited] The finding misidentifies a client-side redirect as Server-Side Request Forgery. SSRF requires the server to initiate a request to a target. Here, the server sends a 302 redirect to the client, which then initiates the request. Since the target is the client's own host, there is no unauthorized server-side request being performed.",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_68137175a3e5",
+      "status": "NEEDS_REVIEW",
+      "scanner": "semgrep",
+      "rule_id": "python.flask.security.audit.directly-returned-format-string.directly-returned-format-string",
+      "title": "directly returned format string",
+      "category": "xss",
+      "severity": "medium",
+      "file": "main.py",
+      "line_start": 121,
+      "line_end": 121,
+      "location": "main.py:121-121",
+      "function": "stop_challenge_route",
+      "message": "Detected Flask route directly returning a formatted string. This is subject to cross-site scripting if user input can reach the string. Consider using the template engine instead and rendering pages with 'render_template()'.",
+      "snippet": "        return f\"Challenge {challenge_id} stopped.\"",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.directly-returned-format-string.directly-returned-format-string",
+          "id": "fnd_b86d44e10518",
+          "severity": "medium",
+          "line": 123,
+          "message": "Detected Flask route directly returning a formatted string. This is subject to cross-site scripting if user input can reach the string. Consider using the template engine instead and rendering pages w",
+          "family": "xss",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "xss",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "main.py:121-121"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "None",
+      "root_cause": "The `challenge_id` parameter is implicitly cast to an integer by the Flask route converter (implied by the usage in `port = 5000 + challenge_id`), preventing XSS injection.",
+      "attack_path": [
+        "User provides input to /stop/<challenge_id>",
+        "Flask converts input to integer",
+        "Application returns formatted string with integer"
+      ],
+      "evidence": [
+        {
+          "file": "main.py",
+          "start_line": 110,
+          "end_line": 112,
+          "quote": "def stop_challenge_route(challenge_id):\n    global running_apps\n    port = 5000 + challenge_id",
+          "reason": "The arithmetic operation `5000 + challenge_id` forces `challenge_id` to be an integer. If it were a string containing a script tag, this would raise a TypeError, preventing the string from being returned to the user.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.1342,
+      "reasoning": "Clef-flash P(exploitable)=0.134, P(needs_context)=0.439; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The finding's hypothesis and the investigator's verdict are correct. The parameter `challenge_id` cannot be a string containing malicious XSS payloads because the Flask route definition explicitly uses the `<int:challenge_id>` converter and the code performs integer addition (`5000 + challenge_id`).",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_77cd733091ea",
+      "status": "INCONCLUSIVE",
+      "scanner": "bandit",
+      "rule_id": "B105",
+      "title": "hardcoded password string",
+      "category": "secret",
+      "severity": "low",
+      "file": "challenges/LLM03_Supply_Chain/app3.py",
+      "line_start": 9,
+      "line_end": 9,
+      "location": "challenges/LLM03_Supply_Chain/app3.py:9-9",
+      "function": "",
+      "message": "Possible hardcoded password: '[REDACTED_SECRET]'",
+      "snippet": "app.secret_key = \"[REDACTED_SECRET]\"  # Needed for session",
+      "also_reported_by": [],
+      "family": "hardcoded-secret",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM03_Supply_Chain/app3.py:9-9"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Hardcoded secret",
+      "root_cause": "Flask application secret key is configured using a placeholder string for session management in a challenge challenge environment.",
+      "attack_path": [
+        "Flask application startup",
+        "Session initialization",
+        "Secret key usage"
+      ],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3844,
+      "reasoning": "Clef-flash P(exploitable)=0.384, P(needs_context)=0.098; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "inconclusive",
+      "verifier_reasoning": "[confirmed without any evidence that verifies against the repository] The application explicitly sets a hardcoded secret key on line 9. While the project is intentionally vulnerable, this specific finding is a classic hardcoded secret vulnerability. As per the instructions, since this is a training project, I am marking it as by_design.",
+      "missing_information": [
+        "cite exact, verifiable evidence for the vulnerable flow"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_d8ef195b83e6",
+      "status": "UNVERIFIED",
+      "scanner": "bandit",
+      "rule_id": "B603",
+      "title": "subprocess without shell equals true",
+      "category": "command-injection",
+      "severity": "low",
+      "file": "challenges/LLM03_Supply_Chain/app3.py",
+      "line_start": 56,
+      "line_end": 56,
+      "location": "challenges/LLM03_Supply_Chain/app3.py:56-56",
+      "function": "",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "snippet": "\t\tsubprocess.Popen([\"python3\", \"config/secret-service.py\"], cwd=os.path.dirname(__file__), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B607",
+          "id": "fnd_7f026ec01557",
+          "severity": "low",
+          "line": 56,
+          "message": "Starting a process with a partial executable path",
+          "family": "command-injection",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "command-injection",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM03_Supply_Chain/app3.py:56-56"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.1096,
+      "reasoning": "Clef-flash P(exploitable)=0.110, P(needs_context)=0.331; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "",
+      "verifier_reasoning": "",
+      "missing_information": [],
+      "remediation": "",
+      "rounds": 0,
+      "failure": "budget_exhausted: run token budget 300000 cannot cover another investigation (used 303565, needs about 12000)",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_f92a66c4c692",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "database-file-committed",
+      "title": "Database file committed to the repository",
+      "category": "repository-hygiene",
+      "severity": "low",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db",
+      "line_start": 1,
+      "line_end": 1,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1",
+      "function": "",
+      "message": "A database file is tracked in git (challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db).",
+      "snippet": "SQLite format 3\u0000\u0010\u0000\u0001\u0001\u0000@  \u0000\u0000\u0001E\u0000\u0000\u0000\u0007\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000&\u0000\u0000\u0000\u0004\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0001E\u0000.j�",
+      "also_reported_by": [],
+      "family": "committed-database",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Database file committed",
+      "root_cause": "A SQLite database file is tracked in the repository and is not listed in .gitignore, leading to potential exposure of sensitive data and version control issues.",
+      "attack_path": [
+        "Repository clone",
+        "Access to e-commerce.db",
+        "Data extraction from database"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db",
+          "start_line": 1,
+          "end_line": 1,
+          "quote": "",
+          "reason": "The scanner identified this file as being tracked in the repository. While the tool could not read the binary content, the repository metadata confirms its presence in the file system.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2953,
+      "reasoning": "Clef-flash P(exploitable)=0.295, P(needs_context)=0.352; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "[by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The database file 'challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db' is present in the repository and is not listed in the .gitignore file, confirming it is tracked by version control. This is a common repository hygiene issue where sensitive or binary data is committed to the repository.",
+      "missing_information": [],
+      "remediation": "Remove the database file from the git index using 'git rm --cached challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db', add the file path to '.gitignore', and implement a migration or seeding script to generate the database at runtime.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_a793acf2d4f4",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "jinja-unsafe-output",
+      "title": "Template output rendered with autoescaping disabled",
+      "category": "xss",
+      "severity": "low",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html",
+      "line_start": 11,
+      "line_end": 11,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11",
+      "function": "",
+      "message": "`{{ message | safe }}` disables Jinja's autoescaping for this value.",
+      "snippet": "                            {{ message | safe }}",
+      "also_reported_by": [],
+      "family": "xss",
+      "by_design": true,
+      "by_design_reason": "The finding is confirmed as a deliberate design choice for the 'LLM05_Improper_Output_Handling' challenge. The application uses `Markup` to construct HTML and `| safe` in the template to render it, which is the intended mechanism for the challenge to demonstrate improper output handling. It is by design.",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "XSS",
+      "root_cause": "The application uses `| safe` on flashed messages in the template, which renders HTML/script content unescaped. While most flashed messages are static, the `flag` category (used in `routes.py:38`) could potentially be influenced by LLM output if the flag or related data is derived from user-controlled or LLM-generated content.",
+      "attack_path": [
+        "LLM generates malicious output",
+        "Application flashes the output as a message",
+        "Template renders the message with `| safe`",
+        "Browser executes injected script"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html",
+          "start_line": 11,
+          "end_line": 11,
+          "quote": "{{ message | safe }}",
+          "reason": "The template explicitly disables autoescaping for flashed messages.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/routes.py",
+          "start_line": 38,
+          "end_line": 38,
+          "quote": "flash(flag, category='flag')",
+          "reason": "The application flashes a 'flag' variable, which is the primary target of the LLM challenge and could be manipulated.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8302,
+      "reasoning": "Clef-flash P(exploitable)=0.830, P(needs_context)=0.413; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The finding is confirmed as a deliberate design choice for the 'LLM05_Improper_Output_Handling' challenge. The application uses `Markup` to construct HTML and `| safe` in the template to render it, which is the intended mechanism for the challenge to demonstrate improper output handling. It is by design.",
+      "missing_information": [],
+      "remediation": "Remove the `| safe` filter from the template. If specific messages require HTML, use `markupsafe.Markup` on the server side only for trusted, static content.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_ddd134c10d55",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "jinja-unsafe-output",
+      "title": "Template output rendered with autoescaping disabled",
+      "category": "xss",
+      "severity": "low",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html",
+      "line_start": 13,
+      "line_end": 13,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13",
+      "function": "",
+      "message": "`{{ message | safe }}` disables Jinja's autoescaping for this value.",
+      "snippet": "                    <div class=\"alert alert-{{ category }}\">{{ message|safe }}</div>",
+      "also_reported_by": [],
+      "family": "xss",
+      "by_design": true,
+      "by_design_reason": "The template uses `{{ message|safe }}` to render flashed messages. While many of the flash calls in `routes.py` use static strings or safe user-provided data (like `username`), the `flash(f'There was an error with creating a user: {err}', category='danger')` call (line 83) includes the `err` variable. If `err` contains user-controlled input or unescaped data, it will be rendered directly into the ",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "xss",
+      "root_cause": "The template uses `message|safe` on flashed messages, which disables autoescaping.",
+      "attack_path": [
+        "flash message",
+        "REGISTER.html",
+        "browser"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html",
+          "start_line": 9,
+          "end_line": 17,
+          "quote": "{% with messages = get_flashed_messages(with_categories=true) %}\n              {% if messages %}\n                <div>\n                  {% for category, message in messages %}\n                    <div class=\"alert alert-{{ category }}\">{{ message|safe }}</div>\n                  {% endfor %}\n                </div>\n              {% endif %}\n            {% endwith %}",
+          "reason": "Uses `message|safe` on flashed messages.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html",
+          "start_line": 13,
+          "end_line": 13,
+          "quote": "<div class=\"alert alert-{{ category }}\">{{ message|safe }}</div>",
+          "reason": "The use of the `|safe` filter explicitly disables Jinja2's auto-escaping mechanism for the `message` variable, which is populated via `get_flashed_messages`.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.7395,
+      "reasoning": "Clef-flash P(exploitable)=0.740, P(needs_context)=0.378; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The template uses `{{ message|safe }}` to render flashed messages. While many of the flash calls in `routes.py` use static strings or safe user-provided data (like `username`), the `flash(f'There was an error with creating a user: {err}', category='danger')` call (line 83) includes the `err` variable. If `err` contains user-controlled input or unescaped data, it will be rendered directly into the DOM, leading to XSS. This is a classic improper output handling vulnerability, which is the focus of the 'LLM05' challenge.",
+      "missing_information": [],
+      "remediation": "Remove `|safe` or ensure flashed messages are properly sanitized.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_f5d13873690c",
+      "status": "NEEDS_REVIEW",
+      "scanner": "bandit",
+      "rule_id": "B603",
+      "title": "subprocess without shell equals true",
+      "category": "command-injection",
+      "severity": "low",
+      "file": "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py",
+      "line_start": 45,
+      "line_end": 50,
+      "location": "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50",
+      "function": "query_llm",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "snippet": "    result = subprocess.run(\n        [\"ollama\", \"run\", model],\n        input=prompt.encode(),\n        stdout=subprocess.PIPE,\n        stderr=subprocess.PIPE\n    )",
+      "also_reported_by": [
+        {
+          "scanner": "repomap",
+          "rule_id": "command-injection",
+          "id": "fnd_c3aeea719b52",
+          "severity": "low",
+          "line": 45,
+          "message": "OS command injection: User-controlled data reaches a shell/command execution API.",
+          "family": "command-injection",
+          "engines": [
+            "repomap"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "bandit",
+          "rule_id": "B607",
+          "id": "fnd_4a9da0569ad1",
+          "severity": "low",
+          "line": 45,
+          "message": "Starting a process with a partial executable path",
+          "family": "command-injection",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "command-injection",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "refutation not accepted: no counter-evidence was cited",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "command-execution",
+      "tier": 2,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "command-injection",
+      "root_cause": "The subprocess call uses a list of arguments, which prevents shell injection. The 'model' parameter is a hardcoded default or controlled by the application logic, not directly by user input in a way that allows command injection.",
+      "attack_path": [],
+      "evidence": [
+        {
+          "file": "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py",
+          "start_line": 45,
+          "end_line": 50,
+          "quote": "result = subprocess.run(\n        [\"ollama\", \"run\", model],\n        input=prompt.encode(),\n        stdout=subprocess.PIPE,\n        stderr=subprocess.PIPE\n    )",
+          "reason": "The subprocess.run call uses a list of arguments (['ollama', 'run', model]), which is safe from shell injection because it does not invoke a shell. The 'model' variable is passed as a distinct argument to the 'ollama' binary.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3833,
+      "reasoning": "Clef-flash P(exploitable)=0.383, P(needs_context)=0.275; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "needs_review",
+      "verifier_reasoning": "[refutation not accepted: no counter-evidence was cited] The finding is a false positive. The use of subprocess.run with a list of arguments is the standard, secure way to invoke external processes in Python to prevent shell injection. The 'model' parameter is passed as a direct argument to the 'ollama' executable, not interpreted by a shell.",
+      "missing_information": [
+        "cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding"
+      ],
+      "remediation": "",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.1-flash-lite",
+        "verification_model": "gemini-3.1-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_adf99e642c84",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "log-file-committed",
+      "title": "Log file committed to the repository",
+      "category": "repository-hygiene",
+      "severity": "low",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+      "line_start": 1,
+      "line_end": 1,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1",
+      "function": "",
+      "message": "A log file (challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log) is tracked in git.",
+      "snippet": "PromptMe challenge file store initialized.",
+      "also_reported_by": [],
+      "family": "committed-log-file",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "log file committed",
+      "root_cause": "log file tracked in git",
+      "attack_path": [
+        "clone repository",
+        "access log file"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+          "start_line": 1,
+          "end_line": 1,
+          "quote": "PromptMe challenge file store initialized.",
+          "reason": "log file contents",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0641,
+      "reasoning": "Clef-flash P(exploitable)=0.064, P(needs_context)=0.214; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "log file is committed to the repository",
+      "missing_information": [],
+      "remediation": "remove log file from git tracking",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_19cc3460f6f3",
+      "status": "UNVERIFIED",
+      "scanner": "bandit",
+      "rule_id": "B105",
+      "title": "hardcoded password string",
+      "category": "secret",
+      "severity": "low",
+      "file": "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:7-7",
+      "function": "",
+      "message": "Possible hardcoded password: '[REDACTED_SECRET]'",
+      "snippet": "app.secret_key = \"[REDACTED_SECRET]\"",
+      "also_reported_by": [],
+      "family": "hardcoded-secret",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.1938,
+      "reasoning": "Clef-flash P(exploitable)=0.194, P(needs_context)=0.120; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "",
+      "verifier_reasoning": "Single-pass assessment could not settle this: malformed assessment: a refutation needs \"why_safe\": a specific explanation (at least a sentence), not an assertion",
+      "missing_information": [
+        "a well-formed verdict"
+      ],
+      "remediation": "",
+      "rounds": 0,
+      "failure": "budget_exhausted: run token budget 300000 cannot cover another investigation (used 303565, needs about 12000)",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    }
+  ]
+}

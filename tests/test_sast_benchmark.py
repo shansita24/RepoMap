@@ -30,7 +30,7 @@ def test_three_phrasings_of_one_idor_merge_into_one_finding():
     b = F("Authenticated user can export another user's data", "app/export.py", 42, 48,
           desc="ownership validation is absent in the export endpoint so users export other users records", symbol="export_all")
     c = F("IDOR in export endpoint", "app/export.py", 41, 43, desc="insecure direct object reference on export", conf=0.9)
-    out, merged = merge([a, b, c])
+    out, merged = merge([a, b, c], judge=lambda x, y: True)          # different words, same defect: a judge decides
     assert len(out) == 1 and merged == 2
     assert len(out[0].evidence) == 3 and out[0].confidence == 0.9 and len(out[0].sources) == 3
 
@@ -186,10 +186,11 @@ def test_the_agent_package_never_imports_the_ground_truth():
     import repomap.sast as pkg
     root = Path(pkg.__file__).parent
     for p in root.glob("*.py"):
-        if p.name == "benchmark.py":
+        if p.name in ("benchmark.py", "diagnose.py"):          # the evaluator side: it reads truth rows after the scan
             continue
         src = p.read_text("utf-8")
         assert "sast_ground_truth" not in src and "load_truth" not in src and "from .benchmark" not in src, p.name
+        assert "diagnose" not in src, p.name
 
 
 # ---------------------------------------------------------------------------
@@ -288,7 +289,7 @@ def test_cli_agentic_without_any_provider_is_a_clear_error_not_a_fake_scan(tmp_p
     for k in ("REPO_MAP_AI_PROVIDER", "REPO_MAP_AI_MODEL", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "REPOMAP_LLM_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     (tmp_path / "a.py").write_text("x = 1\n")
-    assert main(["security", str(tmp_path), "--agentic"]) == 2
+    assert main(["security", str(tmp_path), "--agentic", "--research"]) == 2
     err = capsys.readouterr().err
     assert "no usable AI provider" in err and "without --agentic" in err
     assert not (tmp_path / ".repomap" / "agentic-sast.txt").exists()
@@ -322,3 +323,113 @@ def test_comparison_table_lists_each_reviewed_finding_for_native_blind_and_agent
     assert lines["SR-01"][1:4] == ["yes", "yes", "yes"] and lines["SR-02"][1:4] == ["no", "no", "no"]
     assert lines["SR-03"][1:4] == ["no", "no", "yes"] and lines["TOTAL"][1:4] == ["1/3", "1/3", "2/3"]
     assert "n/a" in B.format_comparison(r)                       # no earlier blind run supplied: not invented
+
+
+def test_the_judge_needs_a_majority_of_votes_for_a_match():
+    f = AgentFinding(title="t", description="d", evidence=[Evidence("a.py", 1, 2)], verdict=CONFIRMED).finalize()
+    truth = {"title": "x", "files": ["a.py"], "description": "d"}
+    yes, no = {"match": f.id, "reason": "same"}, {"match": None, "reason": "different"}
+    hit, why = B.judge_llm(router_for(Scripted(fast=[yes, no, yes])), truth, [f], votes=3)
+    assert hit is f and why.startswith("2/3 votes")
+    miss, _ = B.judge_llm(router_for(Scripted(fast=[yes, no, no])), truth, [f], votes=3)
+    assert miss is None
+    early, why2 = B.judge_llm(router_for(Scripted(fast=[yes, yes])), truth, [f], votes=3)      # two agree: stop
+    assert early is f and why2.startswith("2/2")
+
+
+def test_findings_of_different_security_families_are_never_merged_even_on_the_same_code():
+    a = F("Missing authentication on chat", "chat.py", 54, 70, cat="authentication", desc="no auth dependency on chat route")
+    b = F("Unbounded chat body persisted", "chat.py", 54, 70, cat="input_validation", desc="chat message stored without a size bound")
+    a.family, b.family = "access", "input"
+    out, _ = merge([a, b], judge=lambda x, y: True)
+    assert len(out) == 2
+
+
+def test_related_is_not_the_same_defect_without_a_judge_and_the_decision_is_logged():
+    a = F("Missing authorization on /admin/export", "app/export.py", 40, 50, desc="no role check on export")
+    b = F("Export response includes password hashes", "app/export.py", 44, 52, cat="authorization",
+          desc="serializer returns hash column")
+    log = []
+    out, merged = merge([a, b], log=log)
+    assert len(out) == 2 and merged == 0
+    assert log and log[0]["same"] is False and "different defects" in log[0]["why"] or log[0]["why"].startswith("same class")
+
+
+def _diag_run(items, pre_merge, final_matched):
+    from repomap.sast.lead import ScanResult as SR
+    res = SR(items=items, pre_merge=pre_merge, metrics={"confirmed": 1, "likely": 0, "uncertain": 0, "rejected": 0, "steps": 5,
+                                                         "tool_calls": 9, "tokens_in": 10, "tokens_out": 5, "surfaces": 4,
+                                                         "native_candidates": 1, "items_investigated": 3})
+    run = B.RepoRun("demo", 1, res, mode="agentic", seconds=3.0)
+    run.matches["confirmed"] = [B.Match("SR-01", "t", "id1" if final_matched else None, votes=[{"pick": "id1", "reason": "a"}] * 3)]
+    return run
+
+
+TRUTH_ROW = {"benchmark": "demo", "finding_id": "SR-01", "title": "Order update lacks ownership check",
+             "description": "update_order never compares the order owner with the caller ownership check", "files": ["app/orders.py"],
+             "lines": [[10, 30]]}
+
+
+def _pm(title, verdict, line=12, fid="h1"):
+    return {"id": fid, "title": title, "verdict": verdict, "family": "access", "related": [],
+            "description": "update_order never compares order owner ownership check with caller", "severity": "high",
+            "attack_path": [], "evidence": [["app/orders.py", line, line + 3]]}
+
+
+def _item(**kw):
+    d = {"id": "S-1", "kind": "surface", "file": "app/orders.py", "line": 12, "result": "issue", "read": True, "finding": "", "status": "unresolved"}
+    d.update(kw)
+    return d
+
+
+def test_diagnosis_blames_verification_when_the_hypothesis_existed_but_was_rejected():
+    from repomap.sast.diagnose import diagnose
+    run = _diag_run([_item(finding="h1", status="investigated")], [_pm("Order update lacks ownership check", "REJECTED")], False)
+    row = diagnose([TRUTH_ROW], run, None)[0]
+    assert row["root_cause"] == "VERIFICATION" and row["layers"]["HYPOTHESIS"] == "PASS" and row["layers"]["ENUMERATION"] == "PASS"
+
+
+def test_diagnosis_blames_finding_separation_when_an_issue_was_judged_but_filed_elsewhere():
+    from repomap.sast.diagnose import diagnose
+    run = _diag_run([_item(finding="other", status="investigated")], [_pm("Authentication is missing everywhere", "CONFIRMED")], False)
+    run.result.pre_merge[0]["description"] = "no login dependency on any router"
+    run.result.pre_merge[0]["evidence"] = [["app/auth.py", 1, 5]]
+    row = diagnose([TRUTH_ROW], run, None)[0]
+    assert row["root_cause"] == "FINDING SEPARATION" and "filed inside" in row["notes"]["FINDING SEPARATION"]
+
+
+def test_diagnosis_blames_enumeration_when_nothing_on_the_work_list_touched_the_code():
+    from repomap.sast.diagnose import diagnose
+    run = _diag_run([_item(file="app/other.py")], [], False)
+    assert diagnose([TRUTH_ROW], run, None)[0]["root_cause"] == "ENUMERATION"
+
+
+def test_diagnosis_blames_investigation_when_items_were_listed_but_never_read_and_judged():
+    from repomap.sast.diagnose import diagnose
+    run = _diag_run([_item(read=False, result="", status="open")], [], False)
+    assert diagnose([TRUTH_ROW], run, None)[0]["root_cause"] == "INVESTIGATION"
+
+
+def test_diagnosis_blames_deduplication_when_a_confirmed_hypothesis_is_not_credited_after_merging():
+    from repomap.sast.diagnose import diagnose
+    run = _diag_run([_item(finding="h1", status="investigated")], [_pm("Order update lacks ownership check", "CONFIRMED")], False)
+    assert diagnose([TRUTH_ROW], run, None)[0]["root_cause"] == "DEDUPLICATION"
+
+
+def test_a_credited_row_has_no_root_cause_and_the_final_block_names_provider_cost_and_failures():
+    from repomap.sast.diagnose import diagnose, format_diagnosis
+    run = _diag_run([_item(finding="h1", status="investigated")], [_pm("Order update lacks ownership check", "CONFIRMED")], True)
+    run.diagnosis = diagnose([TRUTH_ROW], run, None)
+    assert run.diagnosis[0]["found"] and run.diagnosis[0]["root_cause"] == ""
+    assert "SR-01" in format_diagnosis(run.diagnosis, run)
+    text = B.format_final(run, {"served_by": {"openai": 12}, "reasoning": "m1", "fast": "m2", "provider_retries": 2,
+                                "provider_failures": 1})
+    for needle in ("RepoMap Agentic SAST Evaluation", "Repository: demo", "Mode: agentic", "Provider: openai (12 calls)",
+                   "Score: 1/1", "SR-01: FOUND", "Provider retries: 2", "Provider failures: 1", "Investigation coverage: 60%",
+                   "every reviewed finding was credited"):
+        assert needle in text, needle
+
+
+def test_judge_votes_are_recorded_and_disagreement_is_reported():
+    m = B.Match("SR-01", "t", "x", votes=[{"pick": "x", "reason": ""}, {"pick": "x", "reason": ""}, {"pick": None, "reason": ""}])
+    assert m.disagreement == "1/3" and B.Match("a", "b", votes=[{"pick": "x", "reason": ""}] * 3).disagreement == ""

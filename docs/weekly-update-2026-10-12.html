@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<title>RepoMap Weekly Update</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column, a stat strip on top, then sections that each lead with their numbers. Presenting: scroll or use the section links. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --ink:#15202b; --muted:#5a6672; --line:#dde2e8;
+  --accent:#0a6b63; --accent-soft:#dff1ee; --num:#0a6b63;
+  --good:#1f7a3d; --good-soft:#e0f2e6; --warn:#a15c00; --warn-soft:#fbeed6; --bad:#b3261e; --bad-soft:#fbe3e1; --info:#1d5fa8; --info-soft:#e0ebf8;
+  --display:"IBM Plex Serif",Georgia,serif; --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10171d; --surface:#18222b; --ink:#e7edf2; --muted:#9aa8b4; --line:#2a3743;
+  --accent:#4fc3b4; --accent-soft:#16342f; --num:#6fd9ca;
+  --good:#6cd08a; --good-soft:#173324; --warn:#f0b35a; --warn-soft:#3a2b12; --bad:#ff8a80; --bad-soft:#3d1a18; --info:#7db4ee; --info-soft:#16283b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10171d; --surface:#18222b; --ink:#e7edf2; --muted:#9aa8b4; --line:#2a3743;
+  --accent:#4fc3b4; --accent-soft:#16342f; --num:#6fd9ca;
+  --good:#6cd08a; --good-soft:#173324; --warn:#f0b35a; --warn-soft:#3a2b12; --bad:#ff8a80; --bad-soft:#3d1a18; --info:#7db4ee; --info-soft:#16283b; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);padding-inline:16px;padding-block:0 64px}
+.wrap{max-width:1040px;margin-inline:auto}
+a{color:var(--accent)}
+h1,h2,h3{text-wrap:balance;margin:0}
+.top{padding-block:40px 24px;display:flex;flex-direction:column;gap:10px}
+.eyebrow{font:500 .78rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font:600 clamp(1.9rem,4.5vw,2.9rem)/1.1 var(--display)}
+.lede{max-width:62ch;color:var(--muted);font-size:1.05rem;margin:0}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-block:1px solid var(--line);padding-block:8px;margin-block:8px 28px;display:flex;gap:6px 16px;flex-wrap:wrap;font:500 .82rem var(--mono)}
+nav a{text-decoration:none;color:var(--muted);padding:4px 2px;border-bottom:2px solid transparent}
+nav a:hover,nav a:focus-visible{color:var(--ink);border-color:var(--accent);outline:none}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.stat b{font:600 clamp(1.9rem,4vw,2.6rem)/1 var(--mono);color:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:.9rem}
+.stat.warnstat b{color:var(--warn)}
+section{padding-block:36px 8px;scroll-margin-top:60px}
+h2{font:600 clamp(1.4rem,3vw,1.85rem)/1.2 var(--display);margin-bottom:6px}
+.sub{color:var(--muted);margin:0 0 20px;max-width:64ch}
+h3{font:600 1.05rem/1.3 var(--body);margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;min-width:0}
+.card p{margin:0 0 8px}
+.card p:last-child{margin-bottom:0}
+ul{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:6px}
+li::marker{color:var(--accent)}
+.n{font-family:var(--mono);font-weight:600;color:var(--num);font-variant-numeric:tabular-nums;background:var(--accent-soft);padding:0 .3em;border-radius:3px;white-space:nowrap}
+.n.warn{color:var(--warn);background:var(--warn-soft)}
+.n.good{color:var(--good);background:var(--good-soft)}
+.n.bad{color:var(--bad);background:var(--bad-soft)}
+.pill{display:inline-block;font:600 .72rem/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:3px;white-space:nowrap}
+.p-good{background:var(--good-soft);color:var(--good)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-bad{background:var(--bad-soft);color:var(--bad)}.p-info{background:var(--info-soft);color:var(--info)}.p-mute{background:var(--line);color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px;font:500 .85rem var(--mono)}
+.flow span{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+.flow i{color:var(--muted);font-style:normal}
+.bar{display:flex;height:44px;border-radius:5px;overflow:hidden;border:1px solid var(--line);margin:14px 0 10px}
+.bar div{display:flex;align-items:center;justify-content:center;font:600 .85rem var(--mono);color:#fff;min-width:0}
+.bar .s-conf{background:#1f7a3d}.bar .s-ref{background:#1d5fa8}.bar .s-inc{background:#a15c00}.bar .s-unv{background:#6b7682}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.88rem;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.funnel{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.funnel div{height:34px;border-radius:4px;display:flex;align-items:center;padding-inline:12px;font:600 .88rem var(--mono);color:#fff;white-space:nowrap}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.93rem}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 .74rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.id{font:600 .85rem var(--mono);color:var(--num)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);padding:14px 16px;border-radius:0 6px 6px 0;margin-block:16px;color:var(--ink)}
+.note.info{border-color:var(--info);background:var(--info-soft)}
+.note p{margin:0 0 6px}.note p:last-child{margin:0}
+.steps{counter-reset:s;list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px 12px 52px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:11px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--bg);font:600 .85rem/26px var(--mono);text-align:center}
+code{font:500 .86em var(--mono);background:var(--accent-soft);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;overflow-x:auto;font:500 .82rem/1.5 var(--mono)}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+@media (max-width:520px){.steps li{padding-left:48px}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">RepoMap · Agentic SAST · weekly update</div>
+  <h1>5–12 October 2026</h1>
+  <p class="lede">What changed since last week's update (7 Oct), what the latest PromptMe run showed, and the first live results from the corrected verifier (13 Oct).</p>
+</header>
+
+<nav aria-label="Sections">
+  <a href="#last-week">Last week</a><a href="#prefilter">Fewer candidates</a><a href="#run">Latest run</a><a href="#v2">Verification v2</a><a href="#live">Live result</a><a href="#deps">Dependencies</a><a href="#ci">Stack &amp; CI</a><a href="#quality">Testing</a><a href="#next">Next</a>
+</nav>
+
+<div class="strip" role="list">
+  <div class="stat" role="listitem"><b>169 → 38</b><span>findings reaching the AI models in the PromptMe run (−78%)</span></div>
+  <div class="stat" role="listitem"><b>1,306</b><span>tests passed, 0 failed, 4 skipped</span></div>
+  <div class="stat" role="listitem"><b>27</b><span>new tests for verification v2</span></div>
+  <div class="stat" role="listitem"><b>0 of 4</b><span>wrong refutations in the live v2 rerun (the old run had 3 of 4)</span></div>
+</div>
+
+<section id="last-week">
+  <h2>Last week, in short (6–7 Oct)</h2>
+  <p class="sub">The first update covered adding checks, then making the AI pipeline cheaper. This week built on both.</p>
+  <div class="grid">
+    <div class="card">
+      <h3>Checks added</h3>
+      <ul>
+        <li>OWASP Top 10 for LLM applications: static checks for the LLM-specific weaknesses.</li>
+        <li>OSV (open source vulnerability) scanner added; promptfoo being set up locally.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Cost and speed controls</h3>
+      <ul>
+        <li>Baseline PromptMe run: <span class="n">3.7M</span> tokens, <span class="n">1,372</span> tool calls, <span class="n">37.5 min</span>, for <span class="n">65</span> candidates.</li>
+        <li>Hard limits per finding and per run (default <span class="n">2M</span> tokens); tool-call caps by complexity tier. The new caps total <span class="n">312</span> calls against <span class="n">1,372</span> used.</li>
+        <li>A per-run cache, a short plan the agent must state, and a compact packet for the verifier.</li>
+        <li>Low-value notices (<code>assert</code>, <code>import subprocess</code>, swallowed exceptions) are logged, not investigated: <span class="n">15</span> of the 65 candidates, which cost about <span class="n">57k</span> tokens each to refute.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>The blocker then</h3>
+      <p>The OpenAI key returned “Invalid API Key”, so the savings could not be measured.</p>
+      <p>This week: Gemini Flash models for the hypothesis step and Cloudflare AI for verification, as a working alternative.</p>
+    </div>
+  </div>
+</section>
+
+<section id="prefilter">
+  <h2>1. Fewer candidates reach the AI</h2>
+  <p class="sub">Findings are cleaned up before any model sees them, because each one that gets through costs tokens and time.</p>
+  <div class="two">
+    <div class="card">
+      <h3>What is removed first</h3>
+      <ul>
+        <li>Duplicates (the same issue reported by two scanners).</li>
+        <li>Framework mismatches (a Django rule on a Flask project).</li>
+        <li>Findings in test code.</li>
+        <li>Low-priority notices, logged with the reason.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Grouping</h3>
+      <p>The same pattern across many apps (for example the same debug flag in ten challenge apps) becomes one finding. One location is investigated; every location stays in the report.</p>
+      <p>The report says which locations were <strong>not</strong> individually checked.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>PromptMe findings, step by step (run <code>promptme_split2</code>)</h3>
+    <div class="funnel" aria-label="169 scanner findings reduced to 38 sent to the models">
+      <div style="width:100%;background:#6b7682">169 scanner findings</div>
+      <div style="width:56%;min-width:150px;background:#5a6672">94 after duplicates, low-value files and test code</div>
+      <div style="width:28%;min-width:150px;background:#0a6b63">48 after framework mismatch and grouping</div>
+      <div style="width:23%;min-width:130px;background:var(--accent)">38 sent to the AI</div>
+    </div>
+  </div>
+  <div class="note info"><p>Stack detection also picks scanners by language, framework and infrastructure files, so a repo is not scanned with rules for frameworks it does not use.</p></div>
+</section>
+
+<section id="run">
+  <h2>2. Latest PromptMe run</h2>
+  <p class="sub">Split-model setup: Gemini Flash-family models write the hypothesis; Cloudflare AI (a different vendor) verifies it.</p>
+  <div class="card">
+    <h3>Outcome of the 38 candidates</h3>
+    <div class="bar" role="img" aria-label="4 confirmed, 7 refuted, 2 inconclusive, 25 unverified">
+      <div class="s-conf" style="flex:4">4</div><div class="s-ref" style="flex:7">7</div><div class="s-inc" style="flex:2">2</div><div class="s-unv" style="flex:25">25</div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#1f7a3d"></i>Confirmed (4, all flagged “by design”)</span>
+      <span><i style="background:#1d5fa8"></i>Refuted (7)</span>
+      <span><i style="background:#a15c00"></i>Inconclusive (2)</span>
+      <span><i style="background:#6b7682"></i>Unverified (25): the verifier was unavailable</span>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="stat"><b>25 of 38</b><span>ended without a verdict, because the verifier’s daily quota ran out. They are infrastructure failures, not security results.</span></div>
+    <div class="stat"><b>182</b><span>model calls in the run, <span class="n">287,977</span> hosted tokens, <span class="n">954 s</span></span></div>
+    <div class="stat"><b>4 of 4</b><span>findings reviewed by hand (SR-01, 02, 03, 05) had a wrong or weak verdict (see section 3)</span></div>
+  </div>
+  <div class="note">
+    <p><strong>Read the cost numbers carefully.</strong> The baseline (3.7M tokens, 37.5 min) and this run (about 288k tokens, 16 min) used different models, and most verifications in this run failed early. They are not a like-for-like saving.</p>
+    <p>These are benchmark observations, not ground truth. An accuracy improvement has not been shown.</p>
+  </div>
+</section>
+
+<section id="v2">
+  <h2>3. Verification v2: fixing the wrong verdicts</h2>
+  <p class="sub">A manual review of that run found four findings the pipeline got wrong. Each fix is a rule in code, not a prompt change.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Finding</th><th>What the run said</th><th>Why that was wrong</th><th>What v2 does</th></tr></thead>
+      <tbody>
+        <tr><td class="id">SR-01<br><small>Secret in git history</small></td><td><span class="pill p-bad">Refuted</span></td><td>The verifier only sees the current files, so it said “file does not exist”.</td><td>Git itself is asked. If the commit exists it is reported directly, with “still live?” marked <em>not assessed</em>. No model call.</td></tr>
+        <tr><td class="id">SR-02<br><small>Debug console exposed</small></td><td><span class="pill p-warn">Confirmed, then “by design”</span></td><td>“Intentionally vulnerable lab” is not a control.</td><td>Condition checked in the file. “By design” can no longer clear this family.</td></tr>
+        <tr><td class="id">SR-03<br><small>Listens on all interfaces</small></td><td><span class="pill p-bad">Refuted</span></td><td>Dismissed because the project is a training lab.</td><td>A refutation based on purpose becomes <code>NEEDS_REVIEW</code>, not “refuted”.</td></tr>
+        <tr><td class="id">SR-05<br><small><code>curl | bash</code> in Docker</small></td><td><span class="pill p-bad">Refuted</span></td><td>Generic reasoning, no evidence from the Dockerfile.</td><td>Dockerfile line and missing checksum read from the file; a refutation must cite relevant evidence.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="card">
+      <h3>A refutation now needs proof</h3>
+      <ul>
+        <li>A file and line, a quote that really exists, why it contradicts the claim, and why the impact does not apply.</li>
+        <li>Made-up files, wrong lines, the vulnerable line itself, docs, and “it’s a lab” are all rejected.</li>
+        <li>A failed refutation is never turned into a confirmation either.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Three states, never “clean”</h3>
+      <p><span class="pill p-mute">Unverified</span> no verdict could be obtained (quota, outage).</p>
+      <p><span class="pill p-warn">Inconclusive</span> the verifier honestly could not decide.</p>
+      <p><span class="pill p-info">Needs review</span> a refutation was tried but its evidence did not hold.</p>
+    </div>
+    <div class="card">
+      <h3>Safer reruns</h3>
+      <ul>
+        <li>Old reports are never overwritten. A corrected run gets a new run ID.</li>
+        <li><code>--retry-failed</code> redoes only unfinished work.</li>
+        <li><code>--rerun</code> invalidates chosen verdicts; the old one is kept as history.</li>
+        <li><code>--only</code> investigates just selected findings.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note info">
+    <p><strong>Checked now, without any AI.</strong> On the real PromptMe checkout, the program establishes all four conditions from the files and from git. For SR-01, git shows the credentials file was added in one commit and removed in a later one: exactly what the old run called “file does not exist”.</p>
+  </div>
+</section>
+
+<section id="deps">
+  <h2>4. Dependency scanning (OSV)</h2>
+  <p class="sub">Builds on the OSV tool added last week.</p>
+  <div class="grid">
+    <div class="card"><h3>More accurate</h3><ul><li>Reads manifests and lockfiles for several ecosystems and uses the exact resolved version.</li><li>Batched OSV queries and severity handling.</li></ul></div>
+    <div class="card"><h3>Honest about gaps</h3><ul><li>Reports packages whose version could not be resolved, and packages that could not be checked.</li><li>Partial failures are shown, not hidden.</li></ul></div>
+    <div class="card"><h3>Tested live</h3><p>Scans completed on <span class="n">4</span> repositories: PromptMe, DonkAI, DVWA, Unguard.</p><p>A match means a <em>potentially</em> vulnerable dependency, not an exploitable one.</p></div>
+  </div>
+</section>
+
+<section id="ci">
+  <h2>5. Stack detection and GitHub CI</h2>
+  <div class="grid">
+    <div class="card"><h3>Stack detection</h3><p>Looks at languages, frameworks and infrastructure files first, then chooses the scanners. PromptMe: Python, JavaScript, Ruby; Flask; Docker and CI files.</p></div>
+    <div class="card"><h3><code>repomap ci</code></h3><ul><li>Picks the base branch automatically.</li><li>SARIF output for GitHub.</li><li>Fails only on findings the branch introduced.</li></ul></div>
+    <div class="card"><h3>Optional agentic job</h3><p>A GitHub Actions job switched on by the <code>REPOMAP_AGENTIC</code> repository variable. Git-branch comparison and changed-file scanning are tested.</p></div>
+  </div>
+  <div class="note"><p>The workflow YAML is valid, but it has <strong>not been run on GitHub yet</strong>.</p></div>
+</section>
+
+<section id="quality">
+  <h2>6. Testing and quality</h2>
+  <div class="strip">
+    <div class="stat"><b>1,306</b><span>passed</span></div>
+    <div class="stat"><b>0</b><span>failed</span></div>
+    <div class="stat"><b>4</b><span>skipped (optional live checks and tools not installed)</span></div>
+    <div class="stat"><b>27</b><span>new verification v2 tests</span></div>
+  </div>
+  <div class="card">
+    <ul>
+      <li>New tests cover: history secrets absent from the working tree, “by design” dismissals, <code>curl | bash</code> refuted without evidence, made-up evidence, grouped findings, resume without stale results, and rerun of selected findings.</li>
+      <li>All model and network calls are mocked, so the tests cost nothing.</li>
+      <li>Python compile check and workflow YAML check passed. No lint tool is installed, so linting is not done.</li>
+      <li>Nothing is committed yet.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="live">
+  <h2>Live result: the four findings re-checked (13 Oct)</h2>
+  <p class="sub">Same four findings, corrected verifier. Gemini Flash wrote the hypothesis and Cloudflare llama-3.3-70b verified, on free tiers.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Finding</th><th>Old run</th><th>New run</th><th>Call</th></tr></thead>
+      <tbody>
+        <tr><td class="id">SR-01<br><small>History secret</small></td><td><span class="pill p-bad">Refuted</span></td><td><span class="pill p-good">Direct report</span> Git shows the file added in <code>fdec285</code> and removed in <code>9f8c55c</code>. No model call. Liveness not assessed.</td><td>Correct</td></tr>
+        <tr><td class="id">SR-02<br><small>Debug console, 6 apps</small></td><td><span class="pill p-warn">Confirmed, then by design</span></td><td><span class="pill p-info">Needs review</span> The verifier's &ldquo;it's a lab&rdquo; refutation was rejected, and its other reference cited the wrong lines.</td><td>Held for a person</td></tr>
+        <tr><td class="id">SR-03<br><small>Bind-all, 12 apps</small></td><td><span class="pill p-bad">Refuted</span></td><td><span class="pill p-warn">Inconclusive</span> after 2 rounds. Whether the host is exposed is unknown.</td><td>Held for a person</td></tr>
+        <tr><td class="id">SR-05<br><small><code>curl | bash</code></small></td><td><span class="pill p-bad">Refuted</span></td><td><span class="pill p-good">Confirmed</span> The by-design claim was rejected. No checksum or signature in the command.</td><td>Correct</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="stat"><b>3 &rarr; 0</b><span>wrong refutations out of 4 (old run vs new run)</span></div>
+    <div class="stat"><b>2 of 4</b><span>settled correctly. The other 2 are held for a person, not dismissed.</span></div>
+    <div class="stat"><b>80,449</b><span>hosted tokens in <span class="n">35</span> model calls, about <span class="n">14 min</span>, <span class="n good">$0</span> (free tiers)</span></div>
+  </div>
+  <div class="note">
+    <p><strong>How to read this.</strong> The manual review says all four are real weaknesses, so a dismissal would have been wrong. n = 4 and one run each, so this shows behaviour, not an accuracy rate.</p>
+    <p>SR-02 and SR-03 were investigated through one representative each; the report says the other locations were not individually verified. A first attempt on OpenAI stopped at its pre-check (no credit) and spent nothing. My first run left out RepoMap's own scanner, so SR-01 and SR-05 needed a second run.</p>
+  </div>
+</section>
+
+<section id="next">
+  <h2>Next steps</h2>
+  <ol class="steps">
+    <li>A person decides SR-02 and SR-03 (needs review and inconclusive) from the deployment facts.</li>
+    <li>Check SR-01 and SR-05 by hand against the repository evidence.</li>
+    <li>Compare with the earlier Luna/Sol benchmark on the same four findings.</li>
+    <li>Run a broader benchmark once the four are validated.</li>
+    <li>Test GitHub Actions and the live model providers end to end.</li>
+    <li>Commit, after the checks above.</li>
+  </ol>
+</section>
+
+<footer>Figures come from the PromptMe runs <code>promptme_split2</code>, <code>promptme_v2</code> and <code>promptme_v2b</code> and the full test suite (12&ndash;13 Oct 2026). Earlier results are observations, not ground truth.</footer>
+</div>
+
+</body></html>

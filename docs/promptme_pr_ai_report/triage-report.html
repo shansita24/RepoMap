@@ -1,0 +1,210 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RepoMap SAST report: pm</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#1b1f23;--mu:#555;--card:#fafafa;--code:#eee;--tag:#ddd;--tagtx:#1b1f23;--bd:#888;--crit:#c0392b;--med:#e67e22;--low:#2980b9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}
+html{background:var(--bg)}
+body{font:15px/1.5 system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;background:var(--bg);color:var(--tx)}
+.f{border-left:5px solid var(--bd);padding:.5rem 1rem;margin:1.2rem 0;background:var(--card)}
+.critical,.high{border-color:var(--crit)}.medium{border-color:var(--med)}.low,.info{border-color:var(--low)}
+small,.m{color:var(--mu);font-size:13px}code,pre{background:var(--code);color:var(--tx);padding:0 3px}pre{padding:.5rem;overflow:auto}
+.tag{display:inline-block;padding:0 .5em;border-radius:3px;background:var(--tag);color:var(--tagtx);font-size:12px;margin-left:.4em}
+a{color:var(--low)}
+</style>
+<h1>RepoMap SAST report: pm</h1>
+<p class="m">Run <code>pr_demo_ai</code> · 2 confirmed · 2 direct · 2 inconclusive ·
+0 refuted (not listed) · 0 low priority (logged)</p>
+<p class="m">Models: prefilter <code>ollama:qwen2.5:7b</code> · confidence <code>clef:clef-flash-9b</code> ·
+hypothesis <code>pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite</code> · verification <code>cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast</code></p>
+<p class="m">Dependencies: 21 packages (21 direct, 0 transitive); 10 at an exact version, 11 unresolved (cannot be checked against advisories). Advisory check (osv.dev): not run (opt in with --osv); no conclusion about known vulnerabilities.</p>
+<p class="m">Repository purpose: intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; lab directories: challenges). </p>
+<ul><li>stack: languages python (25), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (1)</li><li>scanner plan: running semgrep, bandit, gitleaks, checkov, repomap</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\AppData\Local\Temp\claude\D--repomap\815ce909-a660-4d0a-b347-8070254e507d\scratchpad\pm\404.html:1:
+ `---
+
+title: 404 - Not Found
+layout: col-generic
+
+---` was</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\AppData\Local\Temp\claude\D--repomap\815ce909-a660-4d0a-b347-8070254e507d\scratchpad\pm\challenges\LLM02_Sensitive_Information_Disclosure\Dockerfile:9:
+ `curl \
+  </li><li>scanner semgrep: Syntax error at line C:\Users\sripr\AppData\Local\Temp\claude\D--repomap\815ce909-a660-4d0a-b347-8070254e507d\scratchpad\pm\challenges\LLM05_Improper_Output_Handling\Market\templates\LOGIN.html:1:
+ `{</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\AppData\Local\Temp\claude\D--repomap\815ce909-a660-4d0a-b347-8070254e507d\scratchpad\pm\challenges\LLM05_Improper_Output_Handling\Market\templates\REGISTER.html:1:
+</li><li>scanner repomap: 2 finding(s) were suppressed by the native engine&#39;s own suppression rules and are not candidates</li><li>dependencies: 11 of 21 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that</li><li>dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt</li></ul>
+
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f critical">
+<h2>Credential exposed in git history <span class="tag">critical</span><span class="tag">DIRECT_REPORT</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code> · repomap <code>secret-in-history</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+
+
+
+
+
+
+<p><b>Remediation.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f high">
+<h2>Debug mode enabled on a dev server <span class="tag">high</span><span class="tag">NEEDS_REVIEW</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> · repomap <code>flask-debug-enabled</code>
+ · also bandit <code>B201</code> · also semgrep <code>python.flask.security.audit.debug-enabled.debug-enabled</code> · origin scanner · configuration · Security Misconfiguration (Flask Debug Mode Enabled)</p>
+<p><b>Verification:</b> needs_review after 2 rounds · Clef P(exploitable) 0.84</p>
+<p><b>Root cause.</b> The Flask application in `challenges/LLM02_Sensitive_Information_Disclosure/app2.py` is executed with `debug=True` and `host=&#34;0.0.0.0&#34;`, exposing the interactive Werkzeug debugger on all network interfaces.</p>
+<p><b>Attack path.</b> Access the Flask application running on host 0.0.0.0 port 5002 → Trigger an unhandled exception to view the Werkzeug debug traceback → Access the Werkzeug interactive debugger console to execute arbitrary code</p>
+<p><b>Verifier.</b> [refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (challenges/LLM02_Sensitive_Information_Disclosure/app2.py:240 quoted code does not appear in the file); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control] The repository&#39;s purpose is to provide hands-on challenges, and the exposed debug console is likely part of the challenge. The code is not intended for production use, and the risk is mitigated by the fact that it is a controlled environment</p>
+
+<p><b>Deterministic check (debug-console-exposed: established).</b> `debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network. <i>Does not establish: does not say whether the PIN can be guessed.</i> <i>Does not establish: does not say how the port is reached in a deployment.</i></p>
+<p><b>Needs review.</b> refutation not accepted: 1 cited reference(s) do not exist or do not match the repository (challenges/LLM02_Sensitive_Information_Disclosure/app2.py:240 quoted code does not appear in the file); no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control</p>
+
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-250</code> Direct call to app.run with debug=True explicitly set.</li></ul>
+
+<pre>    app.run(</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.8-flash (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>Server bound to all network interfaces <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> · repomap <code>flask-bind-all-interfaces</code>
+ · also semgrep <code>python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host</code> · also bandit <code>B104</code> · origin scanner · configuration · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.36</p>
+<p><b>Root cause.</b> The application binds to all interfaces (`0.0.0.0`) intentionally as part of a containerized or local training challenge environment where accessibility across interfaces or containers is required.</p>
+<p><b>Attack path.</b> challenges/LLM02_Sensitive_Information_Disclosure/app2.py → app.run</p>
+<p><b>Verifier.</b> The search for a firewall or container network configuration did not yield any results. Without further information about the intended network environment or any potential restrictions on the bind-all interface, it is unclear whether the bind-all interface is restricted or not.</p>
+
+<p><b>Deterministic check (bind-all: established).</b> `host=&#34;0.0.0.0&#34;,` makes the service listen on every network interface Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on. <i>Does not establish: does not say whether a firewall, container network or proxy restricts access.</i> <i>Does not establish: a bind-all inside a container is usual: the question is what is published.</i></p>
+
+
+<p><b>Still unknown.</b></p><ul><li>Is the bind-all interface restricted by a firewall, container network, or proxy?</li><li>What is the intended network environment for the challenges?</li><li>Are there any other security controls in place that mitigate the risk of binding to all interfaces?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-249</code> Hardcoded host 0.0.0.0 in app.run for a challenge application.</li></ul>
+
+<pre>    app.run(</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f medium">
+<h2>dependabot missing cooldown <span class="tag">medium</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>.github/dependabot.yml:3-7</code> · semgrep <code>package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown</code>
+ · origin scanner · other · Software and Data Integrity Failure</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.06</p>
+<p><b>Root cause.</b> The Dependabot configuration lacks a cooldown period, allowing immediate update pull requests for newly published dependencies before potential malicious releases or supply-chain compromises can be identified and revoked.</p>
+<p><b>Attack path.</b> An attacker publishes a malicious release or takes over an upstream GitHub Action used by the repository → Dependabot detects the new version and opens an update pull request without enforcing a delay or cooldown period → Automated CI or maintainers merge the update, executing the untrusted action in the project&#39;s build environment</p>
+<p><b>Verifier.</b> The Dependabot configuration lacks a cooldown period, which could allow immediate update pull requests for newly published dependencies before potential malicious releases or supply-chain compromises can be identified and revoked. The absence of a &#39;cooldown&#39; block in the configuration file confirms this vulnerability.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>.github/dependabot.yml:3-7</code> The update configuration for github-actions specifies only schedule interval and time without any cooldown block defined.</li></ul>
+
+<pre>  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      time: &#39;00:45&#39;</pre>
+<p><b>Remediation.</b> Configure a `cooldown` block with a `default-days` setting (e.g., 7 days) under the `updates` configuration in `.github/dependabot.yml` to mitigate the risk of adopting malicious or unstable new package versions.</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f medium">
+<h2>github actions mutable action tag <span class="tag">medium</span><span class="tag">CONFIRMED</span></h2>
+
+<p class="m"><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code> · semgrep <code>yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag</code>
+ · also repomap <code>gha-unpinned-action</code> · origin scanner · dependency · Unpinned GitHub Action version</p>
+<p><b>Verification:</b> confirmed after 1 round · Clef P(exploitable) 0.22</p>
+<p><b>Root cause.</b> The GitHub Actions workflow uses a mutable tag/branch reference (actions/checkout@v6) instead of pinning to an immutable full-length commit SHA.</p>
+<p><b>Attack path.</b> .github/workflows/validate-owasp-metadata.yaml → uses: actions/checkout@v6 → GitHub Actions workflow execution</p>
+<p><b>Verifier.</b> The finding is confirmed because the GitHub Actions workflow uses a mutable tag reference (@v6) instead of pinning to an immutable full-length commit SHA, which can enable supply-chain attacks.</p>
+
+
+
+
+
+
+<p><b>Evidence.</b></p><ul><li><code>.github/workflows/validate-owasp-metadata.yaml:23-24</code> The action uses a mutable tag reference (@v6) rather than a full 40-character commit SHA.</li><li><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code> The GitHub Actions workflow uses a mutable tag reference (@v6) rather than a full 40-character commit SHA.</li></ul>
+
+<pre>        uses: actions/checkout@v6</pre>
+<p><b>Remediation.</b> Pin the third-party action reference to a full 40-character commit SHA (e.g., actions/checkout@v6.0.0 or the corresponding commit hash).</p>
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f low">
+<h2>Log file committed to the repository <span class="tag">low</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> · repomap <code>log-file-committed</code>
+ · origin scanner · repository-hygiene · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.06</p>
+<p><b>Root cause.</b> The file reported by the scanner does not exist in the repository, and a search for the filename in the entire repository yielded no results, confirming the finding is a false positive.</p>
+
+<p><b>Verifier.</b> [confirmed without any evidence that verifies against the repository] The grep_repo tool call found no matches for &#39;audit.log&#39; in the repository, and the read_file tool call failed to read the file because it is missing. This suggests that the file &#39;audit.log&#39; does not exist in the repository, which supports the hypothesis that the finding is a false positive. However, the original claim was about a log file being committed to git, and the evidence provided does not directly address this claim. The investigator&#39;s verdict is &#39;refuted_by_agent&#39;, but the evidence provided does not fully support this verdict. The correct verdict should be &#39;confirmed&#39; because the file does not exist in the repository, which means it is not being tracked in git.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+
+
+
+<pre>PromptMe challenge file store initialized.</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+

@@ -24,6 +24,9 @@ class Pattern:
     framework: str | None = None
 
 
+#: Sink pattern ids that only count when an argument contains literal HTML markup (a tag), not any tainted value.
+MARKUP_SINKS = frozenset({"sink.xss.response-html"})
+
 # ===========================================================================
 # SOURCES — attacker-controlled input
 # ===========================================================================
@@ -111,7 +114,8 @@ SINKS: list[Pattern] = [
             r"os\.system|subprocess\.(run|call|Popen|check_output|check_call)"
             r"|os\.popen|commands\.getoutput", 0.9, ("python",)),
     Pattern("sink.cmd.js", "sink", "command-execution",
-            r"child_process|\.exec(Sync|File)?\b|\.spawn(Sync)?\b",
+            r"child_process|\.exec(Sync|File)?\b|\.spawn(Sync)?\b"
+            r"|(?<![.\w])(exec|execSync|execFile|spawn|spawnSync)\b",   # destructured `const { exec } = require('child_process')`
             0.9, ("javascript", "typescript")),
     Pattern("sink.cmd.java", "sink", "command-execution",
             r"Runtime\.getRuntime|ProcessBuilder|\.exec\b", 0.9, ("java",)),
@@ -157,6 +161,11 @@ SINKS: list[Pattern] = [
     Pattern("sink.xss", "sink", "xss",
             r"\.innerHTML\b|dangerouslySetInnerHTML|document\.write\b"
             r"|render_template_string|Html\.Raw|->assign\b", 0.6),
+    # HTML written straight to the response. `res.send(obj)` is usually JSON, so taint.py only accepts this sink when the written text
+    # itself contains literal markup (see MARKUP_SINKS): a tainted value spliced into `"<div>" + q + "</div>"` is reflected XSS.
+    Pattern("sink.xss.response-html", "sink", "xss",
+            r"(?<![.\w])(res|response|reply)\.send\b|(?<![.\w])(Markup|mark_safe|HttpResponse|HTMLResponse|make_response)\b",
+            0.55),
     Pattern("sink.template", "sink", "template-injection",
             r"render_template_string|(?<![.\w])Template\b|\.from_string\b", 0.5),
     # --- deserialization / crypto -----------------------------

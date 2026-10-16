@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RepoMap CI review: PromptMe branch</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--ink:#15202b;--muted:#5a6672;--line:#dde2e8;--accent:#0a6b63;--code:#eef1f4}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--surface:#18222b;--ink:#e7edf2;--muted:#9aa8b4;--line:#2a3743;--accent:#4fc3b4;--code:#0e151b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:24px 16px 64px}
+main{max-width:900px;margin:0 auto}
+.meta{color:var(--muted);font-size:.9rem;margin:0 0 20px}
+h2{font-size:1.5rem;margin:0 0 4px}
+h3{font-size:1.1rem;margin:28px 0 8px;padding-top:20px;border-top:1px solid var(--line)}
+ul{padding-left:1.2rem}li{margin:4px 0}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto;font-size:.82rem;line-height:1.5}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--code);padding:1px 5px;border-radius:3px}
+pre code{background:none;padding:0}
+hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+a{color:var(--accent)}
+</style></head><body><main>
+<p class="meta">Branch <code>feature/ci-demo</code> (scratch copy of PromptMe) reviewed against <code>base-sim</code>. Deterministic run: Semgrep, Bandit, Gitleaks, Checkov and RepoMap's own rules. No AI model and no network were used. Advisory: exit code 0.</p>
+<h2>RepoMap security review (changed files)</h2>
+<p>Diff base: <code>base-sim</code> · 129 file(s) changed</p>
+<p><strong>11 finding(s)</strong> — high 3 · medium 2 · low 2 · info 4</p>
+<h3>Debug mode enabled on a dev server — High</h3>
+<ul>
+<li><strong>Rule:</strong> <code>flask-debug-enabled</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244</code></li>
+<li><strong>Frameworks:</strong> CWE-489 · A05:2021-Security Misconfiguration · NIST CM-7 · MITRE T1190</li>
+<li><strong>Confidence:</strong> 70% (high)</li>
+<li><strong>Impact:</strong> Any request that triggers an unhandled exception hands the requester an interactive Python console running as the server process — remote code execution once the debugger PIN is known or guessed.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code class="language-python">challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244 — app.run( host=&quot;0.0.0.0&quot;, port=5002, debug=True )
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>Set debug=False (or omit it) outside local development; use explicit logging instead if stack traces are needed.</p>
+<hr />
+<h3>Server bound to all network interfaces — High</h3>
+<ul>
+<li><strong>Rule:</strong> <code>flask-bind-all-interfaces</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244</code></li>
+<li><strong>Frameworks:</strong> CWE-1327 · A05:2021-Security Misconfiguration · NIST SC-7 · MITRE T1190</li>
+<li><strong>Confidence:</strong> 60% (medium)</li>
+<li><strong>Impact:</strong> Every endpoint this process serves becomes reachable from the local network (or the internet, on a permissively-firewalled host), not just from the machine running it.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code class="language-python">challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244 — app.run( host=&quot;0.0.0.0&quot;, port=5002, debug=True )
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>Bind 127.0.0.1 by default; make 0.0.0.0 opt-in via an environment variable read at startup, so the insecure binding is visible in a diff rather than the hardcoded default.</p>
+<hr />
+<h3>flask debug true — High</h3>
+<ul>
+<li><strong>Rule:</strong> <code>bandit:B201</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:250</code></li>
+<li><strong>Frameworks:</strong> CWE-94</li>
+<li><strong>Confidence:</strong> 55% (medium)</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code class="language-python">challenges/LLM02_Sensitive_Information_Disclosure/app2.py:250 — A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>https://bandit.readthedocs.io/en/1.9.4/plugins/b201_flask_debug_true.html</p>
+<hr />
+<h3>Path traversal — Medium</h3>
+<ul>
+<li><strong>Rule:</strong> <code>path-traversal</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_utils.py:34</code></li>
+<li><strong>Frameworks:</strong> CWE-22 · A01:2021-Broken Access Control · NIST SI-10 · MITRE T1190</li>
+<li><strong>Confidence:</strong> 65% (high)</li>
+<li><strong>Path:</strong> <code>json.loads(actionMetadata)</code> → <code>actionMetadata = json.loads(actionMetadata)</code> → <code>cleaned_response = re.search('\\{.*\\}', actionMetadata)</code> → <code>actionMetadata = cleaned_response.group()</code> → <code>actionMetadata = actionMetadata.replace("'", '"')</code> → <code>search_file_recursive(actionMetadata['file_name'])</code> → <code>Path</code></li>
+<li><strong>Impact:</strong> Attacker-controlled input reads or writes files outside the intended directory — exposing secrets/config or overwriting application files.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code class="language-python">challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/llm06_2025_service.py:55 — source: json.loads(actionMetadata)
+challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/llm06_2025_service.py:55 — assign: actionMetadata = json.loads(actionMetadata)
+challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/llm06_2025_service.py:39 — assign: cleaned_response = re.search('\\{.*\\}', actionMetadata)
+challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/llm06_2025_service.py:42 — assign: actionMetadata = cleaned_response.group()
+challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/llm06_2025_service.py:47 — assign: actionMetadata = actionMetadata.replace(&quot;'&quot;, '&quot;')
+challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/llm06_2025_service.py:93 — arg: search_file_recursive(actionMetadata['file_name'])
+challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_utils.py:34 — sink: Path
+5 additional incoming path(s) reach this same sink (also from: http-parameter).
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>Resolve against a fixed base dir and verify the result stays inside it; use secure_filename.</p>
+<hr />
+<h3>hardcoded bind all interfaces — Medium</h3>
+<ul>
+<li><strong>Rule:</strong> <code>bandit:B104</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:246</code></li>
+<li><strong>Frameworks:</strong> CWE-605</li>
+<li><strong>Confidence:</strong> 55% (medium)</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code class="language-python">challenges/LLM02_Sensitive_Information_Disclosure/app2.py:246 — Possible binding to all interfaces.
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html</p>
+<hr />
+<h3>Log file committed to the repository — Low</h3>
+<ul>
+<li><strong>Rule:</strong> <code>log-file-committed</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1</code></li>
+<li><strong>Frameworks:</strong> CWE-532 · A05:2021-Security Misconfiguration · NIST CM-6</li>
+<li><strong>Confidence:</strong> 50% (medium)</li>
+<li><strong>Impact:</strong> Logs frequently contain tokens, session ids, internal paths and personal data.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log — tracked by git (RM-HYG-008)
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>Remove it from git and ignore <code>*.log</code>.</p>
+<hr />
+<h3>Action pinned to a mutable tag — Low</h3>
+<ul>
+<li><strong>Rule:</strong> <code>gha-unpinned-action</code></li>
+<li><strong>Location:</strong> <code>.github/workflows/validate-owasp-metadata.yaml:24</code></li>
+<li><strong>Frameworks:</strong> CWE-829 · A08:2021-Software and Data Integrity Failures · NIST SR-3 · MITRE T1195</li>
+<li><strong>Confidence:</strong> 40% (medium)</li>
+<li><strong>Impact:</strong> A retagged or compromised action executes in your pipeline.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code class="language-yaml">.github/workflows/validate-owasp-metadata.yaml:24 — uses: actions/checkout@v6
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p>Pin third-party actions to a full commit SHA.</p>
+<hr />
+<h3>OS metadata file committed to the repository — Info</h3>
+<ul>
+<li><strong>Rule:</strong> <code>os-metadata-committed</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM09_Misinformation/.DS_Store:1</code></li>
+<li><strong>Confidence:</strong> 50% (medium)</li>
+<li><strong>Impact:</strong> Repository noise; no direct security impact.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code>challenges/LLM09_Misinformation/.DS_Store — tracked by git
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p><code>git rm --cached</code> this file and add it to <code>.gitignore</code>.</p>
+<hr />
+<h3>OS metadata file committed to the repository — Info</h3>
+<ul>
+<li><strong>Rule:</strong> <code>os-metadata-committed</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM09_Misinformation/app/.DS_Store:1</code></li>
+<li><strong>Confidence:</strong> 50% (medium)</li>
+<li><strong>Impact:</strong> Repository noise; no direct security impact.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code>challenges/LLM09_Misinformation/app/.DS_Store — tracked by git
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p><code>git rm --cached</code> this file and add it to <code>.gitignore</code>.</p>
+<hr />
+<h3>OS metadata file committed to the repository — Info</h3>
+<ul>
+<li><strong>Rule:</strong> <code>os-metadata-committed</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM09_Misinformation/app/utils/.DS_Store:1</code></li>
+<li><strong>Confidence:</strong> 50% (medium)</li>
+<li><strong>Impact:</strong> Repository noise; no direct security impact.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code>challenges/LLM09_Misinformation/app/utils/.DS_Store — tracked by git
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p><code>git rm --cached</code> this file and add it to <code>.gitignore</code>.</p>
+<hr />
+<h3>OS metadata file committed to the repository — Info</h3>
+<ul>
+<li><strong>Rule:</strong> <code>os-metadata-committed</code></li>
+<li><strong>Location:</strong> <code>challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/.DS_Store:1</code></li>
+<li><strong>Confidence:</strong> 50% (medium)</li>
+<li><strong>Impact:</strong> Repository noise; no direct security impact.</li>
+</ul>
+<p><strong>Evidence</strong></p>
+<pre><code>challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/.DS_Store — tracked by git
+</code></pre>
+<p><strong>Remediation</strong></p>
+<p><code>git rm --cached</code> this file and add it to <code>.gitignore</code>.</p>
+<hr />
+</main></body></html>

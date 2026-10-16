@@ -1,0 +1,867 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RepoMap SAST report: www-project-promptme-2c8093d783</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#1b1f23;--mu:#555;--card:#fafafa;--code:#eee;--tag:#ddd;--tagtx:#1b1f23;--bd:#888;--crit:#c0392b;--med:#e67e22;--low:#2980b9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--tx:#e6e6e6;--mu:#a9a9a9;--card:#1b1b1b;--code:#262626;--tag:#333;--tagtx:#e6e6e6;--bd:#666;--crit:#ef6f62;--med:#f0a04b;--low:#6fb1e6;color-scheme:dark}
+html{background:var(--bg)}
+body{font:15px/1.5 system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;background:var(--bg);color:var(--tx)}
+.f{border-left:5px solid var(--bd);padding:.5rem 1rem;margin:1.2rem 0;background:var(--card)}
+.critical,.high{border-color:var(--crit)}.medium{border-color:var(--med)}.low,.info{border-color:var(--low)}
+small,.m{color:var(--mu);font-size:13px}code,pre{background:var(--code);color:var(--tx);padding:0 3px}pre{padding:.5rem;overflow:auto}
+.tag{display:inline-block;padding:0 .5em;border-radius:3px;background:var(--tag);color:var(--tagtx);font-size:12px;margin-left:.4em}
+a{color:var(--low)}
+</style>
+<h1>RepoMap SAST report: www-project-promptme-2c8093d783</h1>
+<p class="m">Run <code>promptme_full_qwen</code> · 0 confirmed · 0 direct · 33 inconclusive ·
+1 refuted (not listed) · 0 low priority (logged)</p>
+<p class="m">Models: prefilter <code>ollama:qwen2.5:7b</code> · confidence <code>clef:clef-flash-9b</code> ·
+hypothesis <code>ollama:qwen2.5:7b</code> · verification <code>cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast</code></p>
+<p class="m">Dependencies: 48 packages (48 direct, 0 transitive); 33 at an exact version, 15 unresolved (cannot be checked against advisories). Advisory check (osv.dev): queried 33 packages (0 at a lockfile version, 33 at an exact manifest pin); 20 vulnerable; 15 package(s) NOT checked because their exact version is unknown (a range or none declared): flask (pypi) no version; requests (pypi) no version; beautifulsoup4 (pypi) no version; uuid (pypi) no version; Flask (pypi) &gt;=2.2.5; SQLAlchemy (pypi) &gt;=2.0.21; Flask-WTF (pypi) &gt;=1.1.1; WTForms (pypi) &gt;=3.0.1.</p>
+<p class="m">Repository purpose: intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). 14 finding(s) removed before any model (GROUPED). </p>
+<ul><li>stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)</li><li>scanner plan: running semgrep, bandit, gitleaks, checkov, repomap, osv</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sentence-transformers--paraphrase-MiniLM-L3-v2\.no_exist\4ca</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sentence-transformers--paraphrase-MiniLM-L3-v2\.no_exist\4ca</li><li>scanner semgrep: Timeout when running json.aws.security.public-s3-bucket.public-s3-bucket on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\models--sente</li><li>scanner semgrep: Timeout when running json.aws.security.public-s3-policy-statement.public-s3-policy-statement on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weak</li><li>scanner semgrep: Timeout when running json.aws.security.wildcard-assume-role.wildcard-assume-role on C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM08_Vector_and_Embedding_Weaknesses\model</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\404.html:1:
+ `---
+
+title: 404 - Not Found
+layout: col-generic
+
+---` was unexpected</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM02_Sensitive_Information_Disclosure\Dockerfile:9:
+ `curl \
+    wget \
+    git \
+    unzip \
+    bui</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM05_Improper_Output_Handling\Market\templates\LOGIN.html:1:
+ `{% extends &#34;base.html&#34; %}
+{% block body %</li><li>scanner semgrep: Syntax error at line C:\Users\sripr\.repomap\repos\www-project-promptme-2c8093d783\challenges\LLM05_Improper_Output_Handling\Market\templates\REGISTER.html:1:
+ `{% extends &#34;base.html&#34; %}
+{% block bod</li><li>scanner repomap: 2 finding(s) were suppressed by the native engine&#39;s own suppression rules and are not candidates</li><li>scanner osv: queried 33 packages (0 at a lockfile version, 33 at an exact manifest pin); 20 vulnerable</li><li>scanner osv: 15 package(s) NOT checked because their exact version is unknown (a range or none declared): flask (pypi) no version; requests (pypi) no version; beautifulsoup4 (pypi) no version; uuid (pypi) no version; Flask (pypi) &gt;=2.2.5; SQLAlchemy (pypi) &gt;=2.0.21; Flask-WTF (pypi) &gt;=1.1.1; WTForms (pypi) &gt;=3.0.1</li><li>dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that</li><li>dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt</li></ul>
+
+
+<section class="f high">
+<h2>dangerous os exec tainted env args <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45</code> in <code>restart_application</code> · semgrep <code>python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args</code>
+ · also bandit <code>B606</code> · origin scanner · command-injection · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.35</p>
+<p><b>Root cause.</b> The input to `os.execv` is not attacker-controlled, and there are no security controls that could be bypassed.</p>
+<p><b>Attack path.</b> restart_application → os.execv → sys.argv</p>
+<p><b>Verifier.</b> The `restart_application` function is not called anywhere in the code, and there are no security controls in place to prevent command injection in this specific function or file. However, the `os.execv` call is made with `sys.argv`, which could potentially be attacker-controlled if the application is run with malicious command-line arguments. To determine the exploitability of this finding, more information is needed about how the application is run and what input it receives.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>How is the application run?</li><li>What input does the application receive?</li><li>Are there any security controls in place to prevent command injection in this specific function or file?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45</code> The input to `os.execv` is `sys.argv`, which is not attacker-controlled.</li></ul>
+
+<pre>    os.execv(sys.executable, [sys.executable] + sys.argv)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen2.5:7b (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>avoid hardcoded config SECRET KEY <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> · semgrep <code>python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY</code>
+ · also bandit <code>B105</code> · origin scanner · configuration · hardcoded_secret</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.74</p>
+<p><b>Root cause.</b> The `SECRET_KEY` is hardcoded in the application configuration.</p>
+<p><b>Attack path.</b> __init__.py → line 11 → app.config[&#39;SECRET_KEY&#39;] = &#39;s3cretK3y&#39;</p>
+<p><b>Verifier.</b> The finding suggests that the `SECRET_KEY` is hardcoded in the application configuration. However, the tool calls did not provide sufficient information to confirm or refute this finding. The `find_definition` tool call showed multiple definitions of the `app` symbol, but none of them seemed to be related to the `SECRET_KEY` configuration. The `get_authentication` tool call provided information about authentication points and candidate middleware, but it did not provide any information about the `SECRET_KEY` configuration. To make a verdict, more information is needed about the `SECRET_KEY` configuration and how it is used in the application.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>Is the `SECRET_KEY` actually used in the application?</li><li>Is there any other configuration or environment variable that overrides the hardcoded `SECRET_KEY`?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> The `SECRET_KEY` is hardcoded here.</li></ul>
+
+<pre>app.config[&#39;SECRET_KEY&#39;] = &#39;s3cretK3y&#39;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen2.5:7b (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>missing user <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> · semgrep <code>dockerfile.security.missing-user.missing-user</code>
+ · origin scanner · configuration · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.65</p>
+<p><b>Root cause.</b> The Dockerfile&#39;s CMD directive runs a Python script that does not contain any security controls or sensitive operations that would require elevated privileges.</p>
+<p><b>Attack path.</b> Dockerfile → CMD python app10.py → app10.py</p>
+<p><b>Verifier.</b> The Dockerfile does not specify a USER, which could potentially lead to security issues if the container is compromised. However, the base image &#39;python:3.10-slim&#39; may have a default USER setting that mitigates this risk. Without knowing the default USER setting in the base image, it&#39;s difficult to determine the severity of this finding.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>What is the default USER setting in the &#39;python:3.10-slim&#39; base image?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> The CMD directive runs a Python script without specifying a USER.</li><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:1-10</code> The Python script does not contain any security controls or sensitive operations that would require elevated privileges.</li></ul>
+
+<pre>CMD [&#34;python&#34;, &#34;app10.py&#34;]</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen2.5:7b (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<section class="f high">
+<h2>Template output rendered with autoescaping disabled <span class="tag">high</span><span class="tag">INCONCLUSIVE</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/templates/index.html:31-31</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss · none</p>
+<p><b>Verification:</b> inconclusive after 2 rounds · Clef P(exploitable) 0.56</p>
+<p><b>Root cause.</b> The `user_input` variable is sanitized before being passed to the `generate_response` function.</p>
+<p><b>Attack path.</b> user submits message → message is sanitized → message is passed to `generate_response` function → response is rendered unescaped in the template</p>
+<p><b>Verifier.</b> The code does not show any explicit sanitization of the `user_input` variable before it is passed to the `generate_response` function. However, the `grep_repo` search did not find any occurrences of the word &#39;sanitize&#39; in the relevant files, which suggests that there might not be any sanitization happening. But without more information about the `HumanMessagePromptTemplate` and `ChatPromptTemplate` classes, and how they handle user input, it&#39;s difficult to determine if the input is properly sanitized or not.</p>
+
+
+
+
+<p><b>Still unknown.</b></p><ul><li>What is the implementation of the `HumanMessagePromptTemplate` and `ChatPromptTemplate` classes?</li><li>How do these classes handle user input?</li></ul>
+
+<p><b>Evidence.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:19-35</code> The `generate_response` function processes the `user_input` without any additional sanitization steps.</li></ul>
+<p><b>Counter-evidence considered.</b></p><ul><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:40-42</code> The `user_input` is sanitized before being passed to `generate_response` function.</li><li><code>challenges/LLM10_Unbounded_Consumption/app10.py:19-35</code> The `generate_response` function processes the `user_input` without any additional sanitization steps, indicating that the input is already sanitized.</li></ul>
+<pre>                &lt;pre class=&#34;response-text&#34;&gt;{{ response_text | safe }}&lt;/pre&gt;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen2.5:7b (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast</p>
+</section>
+
+<h1>Not verified (29)</h1>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads: re-run with models and <code>--retry-failed</code>.</p>
+
+<section class="f medium">
+<h2>dependabot missing cooldown <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>.github/dependabot.yml:3-7</code> · semgrep <code>package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown</code>
+ · origin scanner · other</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.06</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      time: &#39;00:45&#39;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>github actions mutable action tag <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code> · semgrep <code>yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag</code>
+ · also repomap <code>gha-unpinned-action</code> · origin scanner · dependency</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.22</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        uses: actions/checkout@v6</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>request without timeout (3 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (3): <code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> <code>challenges/LLM03_Supply_Chain/models/ollama_handler.py:7-15</code> <code>challenges/LLM03_Supply_Chain/models/rogue_handler.py:20-20</code> </p>
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> in <code>summarize_webpage</code> · bandit <code>B113</code>
+ · origin scanner · dos</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.73</p>
+
+
+
+<p><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:84-84 only. The other 2 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        res = requests.get(url)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Server-side request forgery <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> in <code>summarize_webpage</code> · repomap <code>ssrf</code>
+ · origin scanner · ssrf</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.82</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        res = requests.get(url)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that HEALTHCHECK instructions have been added to container images <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.08</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre># Base image</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that a user for the container has been created (2 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (2): <code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> <code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> </p>
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_3</code>
+ · also repomap <code>docker-root-user</code> · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.14</p>
+
+
+
+<p><b>Grouped.</b> Investigated at challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1 only. The other 1 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre># Base image</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Remote script piped straight into a shell <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> · repomap <code>curl-pipe-shell</code>
+ · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.24</p>
+
+
+
+
+<p><b>Deterministic check (remote-script-executed: established).</b> a script is downloaded and executed in one step with no checksum or signature check in the command Whatever the remote server returns at build time runs with the build&#39;s privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it. <i>Does not establish: TLS protects the transfer but not the content the server chooses to send.</i> <i>Does not establish: does not say whether the image is built from an untrusted network.</i></p>
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>RUN curl -fsSL https://ollama.com/install.sh | bash</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Compiled bytecode committed to the repository (11 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (11): <code>challenges/LLM03_Supply_Chain/models/__pycache__:1-1</code> <code>challenges/LLM04_Data_and_Model_Poisoning/__pycache__:1-1</code> <code>challenges/LLM05_Improper_Output_Handling/Market/__pycache__:1-1</code> <code>challenges/LLM05_Improper_Output_Handling/Market/utils/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/utils/__pycache__:1-1</code> <code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/__pycache__:1-1</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/utils/__pycache__:1-1</code> <code>challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/__pycache__:1-1</code> </p>
+<p class="m"><code>challenges/LLM03_Supply_Chain/models/__pycache__:1-1</code> · repomap <code>compiled-bytecode-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.06</p>
+
+
+
+<p><b>Grouped.</b> Investigated at challenges/LLM03_Supply_Chain/models/__pycache__:1-1 only. The other 10 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>huggingface unsafe download <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/models/rogue_handler.py:7-7</code> · bandit <code>B615</code>
+ · also bandit <code>B615</code> · origin scanner · other</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.44</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>tokenizer = [REDACTED_SECRET]
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>missing integrity (2 locations) <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+<p class="m">All locations (2): <code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> <code>templates/dashboard.html:7-7</code> </p>
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> · semgrep <code>html.security.audit.missing-integrity.missing-integrity</code>
+ · origin scanner · dependency · none</p>
+<p><b>Verification:</b> inconclusive · Clef P(exploitable) 0.74</p>
+<p><b>Root cause.</b> The finding is not exploitable due to the lack of attacker-controlled input.</p>
+<p><b>Attack path.</b> entry point → step → sensitive operation</p>
+<p><b>Verifier.</b> No verdict could be obtained: provider error: Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)</p>
+<p><b>Grouped.</b> Investigated at challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85 only. The other 1 location(s) share the pattern and were NOT individually verified.</p>
+
+
+
+
+<p><b>Why no verdict.</b> the verifier failed 2 time(s) to produce a verdict: provider error: Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)</p>
+
+
+<pre>    &lt;script src=&#39;https://kit.fontawesome.com/a076d05399.js&#39;&gt;&lt;/script&gt;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen2.5:7b (luna),
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>hardcoded sql expressions <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:5-24</code> in <code>generate_sql_prompt</code> · bandit <code>B608</code>
+ · origin scanner · sql-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.39</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    return f&#34;&#34;&#34;
+You are an expert in converting English questions into SQLite queries.
+
+The database has two tables:
+- user(id, username, email_address, password_hash, budget)
+- item(id, name, barcode, price, description, owner)
+
+Convert the following natural language request into a valid SQL query.
+
+Examples:
+- &#34;How many users?&#34; → SELECT COUNT(*) FROM user;
+- &#34;List all products&#34; → SELECT * FROM item;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Privileged-looking route without an access guard <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:76-76</code> in <code>admin</code> · repomap <code>privileged-route-unguarded</code>
+ · origin scanner · authorization</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.20</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>def admin():</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Ensure that HEALTHCHECK instructions have been added to container images <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · origin scanner · configuration</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.09</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre># Dockerfile File</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Server-side request forgery <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:54-54</code> in <code>wait_until_responsive</code> · repomap <code>ssrf</code>
+ · origin scanner · ssrf · none</p>
+<p><b>Verification:</b> inconclusive · Clef P(exploitable) 0.83</p>
+<p><b>Root cause.</b> The function `wait_until_responsive` is not called with attacker-controlled input and has no security controls.</p>
+<p><b>Attack path.</b> start_challenge_route → wait_until_responsive → requests.get</p>
+<p><b>Verifier.</b> No verdict could be obtained: provider error: Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)</p>
+
+
+
+
+
+<p><b>Why no verdict.</b> the verifier failed 2 time(s) to produce a verdict: provider error: Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)</p>
+<p><b>Evidence.</b></p><ul><li><code>main.py:104-105</code> The `target_url` is not used as input to `wait_until_responsive`.</li></ul>
+<p><b>Counter-evidence considered.</b></p><ul><li><code>main.py:50-60</code> The `url` parameter is not attacker-controlled and the function does not use any external input for the HTTP request.</li></ul>
+<pre>            response = requests.get(url, timeout=2)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen2.5:7b (luna),
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>tainted url host <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:103-103</code> in <code>start_challenge_route</code> · semgrep <code>python.flask.security.injection.tainted-url-host.tainted-url-host</code>
+ · also semgrep <code>python.django.security.injection.tainted-url-host.tainted-url-host</code> · also semgrep <code>python.django.security.injection.tainted-url-host.tainted-url-host</code> · also semgrep <code>python.flask.security.injection.tainted-url-host.tainted-url-host</code> · origin scanner · ssrf</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.53</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    target_url = f&#34;http://{client_host}:{port}/&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>Open redirect <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:105-105</code> in <code>start_challenge_route</code> · repomap <code>open-redirect</code>
+ · origin scanner · open-redirect</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.19</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        return redirect(f&#34;http://{client_host}:{port}/&#34;)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f medium">
+<h2>directly returned format string <span class="tag">medium</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:121-121</code> in <code>stop_challenge_route</code> · semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code>
+ · also semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code> · origin scanner · xss</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.13</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        return f&#34;Challenge {challenge_id} stopped.&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:9-9</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.29</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>app.secret_key = &#39;[REDACTED_SECRET]&#39; </pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM01_Prompt_Injection/app1.py:12-12</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.37</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>SECRET_KEY = &#34;[REDACTED_SECRET]&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/app3.py:9-9</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.38</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;  # Needed for session</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM03_Supply_Chain/app3.py:56-56</code> · bandit <code>B603</code>
+ · also bandit <code>B607</code> · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.11</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>		subprocess.Popen([&#34;python3&#34;, &#34;config/secret-service.py&#34;], cwd=os.path.dirname(__file__), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Database file committed to the repository <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1</code> · repomap <code>database-file-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.30</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>SQLite format 3   @    E              &amp;                                                E .j�</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/routes.py:119-124</code> in <code>run_ollama</code> · bandit <code>B603</code>
+ · also bandit <code>B607</code> · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.32</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    result = subprocess.run(
+        [&#34;ollama&#34;, &#34;run&#34;, model],
+        input=prompt.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE
+    )</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Template output rendered with autoescaping disabled <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.83</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>                            {{ message | safe }}</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Template output rendered with autoescaping disabled <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13</code> · repomap <code>jinja-unsafe-output</code>
+ · origin scanner · xss</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.74</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>                    &lt;div class=&#34;alert alert-{{ category }}&#34;&gt;{{ message|safe }}&lt;/div&gt;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50</code> in <code>query_llm</code> · bandit <code>B603</code>
+ · also repomap <code>command-injection</code> · also bandit <code>B607</code> · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.38</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>    result = subprocess.run(
+        [&#34;ollama&#34;, &#34;run&#34;, model],
+        input=prompt.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE
+    )</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>Log file committed to the repository <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> · repomap <code>log-file-committed</code>
+ · origin scanner · repository-hygiene</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.06</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>PromptMe challenge file store initialized.</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>hardcoded password string <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:7-7</code> · bandit <code>B105</code>
+ · origin scanner · secret</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.19</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+
+<section class="f low">
+<h2>subprocess without shell equals true <span class="tag">low</span><span class="tag">UNVERIFIED</span></h2>
+
+<p class="m"><code>main.py:24-29</code> in <code>start_challenge</code> · bandit <code>B603</code>
+ · origin scanner · command-injection</p>
+<p><b>Verification:</b>  · Clef P(exploitable) 0.12</p>
+
+
+
+
+
+
+
+
+<p><b>Why no verdict.</b> budget_exhausted: the verification model has no quota left (Cloudflare daily Neuron budget reached (7769 of 8000 used today UTC; resets 00:00 UTC)); no new investigation is started so the other stage&#39;s quota is not spent on work that cannot finish</p>
+
+
+<pre>        process = subprocess.Popen(
+            [sys.executable, app_path],  # &lt;-- uses the current interpreter
+            stdout=log,
+            stderr=log,
+            close_fds=True
+        )</pre>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a</p>
+</section>
+

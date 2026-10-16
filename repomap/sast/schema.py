@@ -66,6 +66,7 @@ class AgentFinding:
     exploitability_confidence: float | None = None          # verifier (b): how likely it is exploitable as deployed
     deployment_assumptions: list[str] = field(default_factory=list)
     origin: str = ""                                        # "candidate" (led by a native finding) | "discovered"
+    family: str = ""                                        # root-cause family: access | input | data | errors | deploy | ...
 
     def finalize(self) -> "AgentFinding":
         key = "|".join([self.title.lower(), *sorted({f"{e.file}:{e.start_line}" for e in self.evidence})])

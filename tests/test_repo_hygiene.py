@@ -80,17 +80,50 @@ def test_not_a_git_repo_is_never_fatal(tmp_path):
     assert diag.error is not None
 
 
-def test_never_reads_file_content_only_file_shape(tmp_path):
-    """This module's whole job is "what kind of file is tracked" -- it
-    must never inspect a file's content (that's secrets.py's job), so a
-    .env or .pem file committed with real-looking content is out of scope
-    here even though it's exactly the shape secrets.py/history_secrets.py
-    exist to catch."""
-    repo = tmp_path / "repo"
-    _init_git_repo(repo)
-    _w(repo, ".env", b"SECRET_KEY=whatever\n")
+def _commit(repo: Path) -> None:
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "init")
 
+
+KEY = b"""-----BEGIN OPENSSH PRIVATE KEY-----
+AAAA
+-----END OPENSSH PRIVATE KEY-----
+"""
+CERT = b"""-----BEGIN CERTIFICATE-----
+AAAA
+-----END CERTIFICATE-----
+"""
+
+
+def test_generic_file_type_rules_flag_env_keys_credentials_backups_and_vendored_trees(tmp_path):
+    """Superseding the earlier "never look at .env/.pem" scope: these are potential exposures by file type, found without naming any repository."""
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    _w(repo, "app.py", b"x = 1")
+    _w(repo, "config/.env.production", b"DATABASE_URL=postgres://u:p@h/db")
+    _w(repo, "deploy/id_rsa", KEY)
+    _w(repo, "infra/terraform.tfstate", b"{}")
+    _w(repo, "web/config.php.bak", b"<?php")
+    _w(repo, "db/prod_dump.sql", b"INSERT INTO t VALUES (1);")
+    _w(repo, "ui/node_modules/a/index.js", b"x")
+    _w(repo, "ui/node_modules/b/index.js", b"x")
+    _commit(repo)
     findings, diag = scan(repo)
-    assert diag.ran and findings == []
+    rules = sorted(f.rule_id for f in findings)
+    assert rules == ["backup-file-committed", "backup-file-committed", "credential-file-committed", "env-file-committed",
+                     "private-key-file-committed", "vendored-dependencies-committed"]
+    assert all("RM-HYG-" in f.evidence[0] for f in findings)
+    assert not any("postgres://" in repr(f) or "BEGIN OPENSSH" in repr(f) for f in findings)      # content never reaches a finding
+
+
+def test_templates_certificates_and_public_keys_are_not_flagged_and_fixtures_are_demoted(tmp_path):
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    _w(repo, ".env.example", b"SECRET_KEY=changeme")
+    _w(repo, "certs/server.pem", CERT)
+    _w(repo, "keys/id_rsa.pub", b"ssh-rsa AAAA")
+    _w(repo, "tests/fixtures/.env", b"API_TOKEN=fake")
+    _commit(repo)
+    findings, _ = scan(repo)
+    assert [(f.file, f.severity) for f in findings] == [("tests/fixtures/.env", "info")]
+    assert "probably sample data" in findings[0].message

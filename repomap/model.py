@@ -249,6 +249,12 @@ class Dependency:
     direct: bool = True
     scope: str | None = None           # runtime|dev|test|build
     id: str = ""
+    # --- what the project asks for versus what it gets (see lockfiles.py). `version` stays the declared text for older consumers. ----------
+    declared: str | None = None            # the requirement as written in the manifest ("flask>=2.0" -> ">=2.0")
+    resolved_version: str | None = None    # an exact version from a lockfile or an exact pin; None when it cannot be established (never guessed)
+    version_source: str | None = None      # the file the resolved version came from
+    version_kind: str = "unspecified"      # resolved (lockfile) | exact (manifest pin) | range | unspecified
+    version_note: str | None = None        # set when the manifest and the lockfile disagree about the exact version
 
     def finalize(self) -> "Dependency":
         self.id = make_id("dep", self.ecosystem, self.name, self.manifest)

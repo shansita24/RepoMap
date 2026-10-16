@@ -1,0 +1,1269 @@
+{
+  "tool": "repomap-triage",
+  "run": {
+    "run_id": "pr_demo_lean",
+    "repository": "C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm",
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "pool:gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite"
+    },
+    "config_fingerprint": null
+  },
+  "metrics": {
+    "scanner": {
+      "raw": 120,
+      "unique": 120,
+      "duplicates_removed": 0,
+      "per_scanner": {
+        "semgrep": 26,
+        "bandit": 36,
+        "gitleaks": 0,
+        "checkov": 2,
+        "repomap": 56
+      },
+      "errors": {},
+      "diagnostics": {
+        "semgrep": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 123,
+          "findings_raw": 26,
+          "findings_normalized": 26,
+          "suspicious": false,
+          "seconds": 9.2
+        },
+        "bandit": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 25,
+          "findings_raw": 36,
+          "findings_normalized": 36,
+          "suspicious": false,
+          "seconds": 0.9
+        },
+        "gitleaks": {
+          "status": "ok",
+          "mode": "working-tree+git-history",
+          "files_scanned": null,
+          "findings_raw": 0,
+          "findings_normalized": 0,
+          "suspicious": false,
+          "seconds": 2.1
+        },
+        "checkov": {
+          "status": "ok",
+          "mode": "iac",
+          "files_scanned": 1,
+          "findings_raw": 2,
+          "findings_normalized": 2,
+          "suspicious": false,
+          "seconds": 18.121
+        },
+        "repomap": {
+          "status": "ok",
+          "mode": "native-engine+git-history",
+          "files_scanned": null,
+          "findings_raw": 58,
+          "findings_normalized": 56,
+          "suspicious": false,
+          "seconds": 0.11
+        }
+      }
+    },
+    "qwen_prefilter": {
+      "filtered": 9,
+      "kept": 7,
+      "model_dropped": 0,
+      "signal_dropped": 4,
+      "duplicates_removed": 0,
+      "function_summaries": 0,
+      "schema_failures": 0,
+      "kept_without_model_answer": 0,
+      "incorrectly_removed": "needs labelled data: see the prefilter audit in docs/triage.md"
+    },
+    "clef": {
+      "scored": 5,
+      "errors": 0,
+      "high": 1,
+      "medium": 0,
+      "low": 4,
+      "exploitable_yes": 1,
+      "exploitable_no": 4,
+      "calibrated": false,
+      "to_hypothesis": 5,
+      "direct": 0,
+      "low_priority": 0,
+      "backend": "cloudflare:@cf/cloudflare/clef-flash"
+    },
+    "hypothesis": {
+      "created": 0,
+      "failed": 0,
+      "tool_calls": 0,
+      "invalid_tool_args": 0,
+      "schema_failures": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "qwen_served": 0,
+      "qwen_fallbacks_for_outage": 0,
+      "luna_escalations": 0,
+      "primary_served": 0
+    },
+    "verification": {
+      "confirmed": 3,
+      "refuted": 1,
+      "inconclusive": 1,
+      "rounds": {
+        "1": 1
+      },
+      "tool_calls": 1,
+      "downgraded_verdicts": 0,
+      "verifier_unavailable": 0,
+      "attempt_retries": 1,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 1,
+      "findings_with_verifier_failures": 1
+    },
+    "precision": {
+      "removed_before_models": {},
+      "repo_context": {
+        "kind": "intentionally_vulnerable",
+        "signals": [
+          "README.md says: \"hands-on challenges\"",
+          "lab directories: challenges"
+        ],
+        "lab_paths": [
+          "challenges"
+        ]
+      }
+    },
+    "final": {
+      "by_design": 0,
+      "confirmed_vulnerabilities": 3,
+      "confirmed_incl_by_design": 3,
+      "false_positives_refuted": 1,
+      "inconclusive": 1,
+      "unverified": 1,
+      "needs_review": 0,
+      "stale_verdicts": 0,
+      "not_investigated_cap": 0,
+      "inconclusive_after_investigation": 1,
+      "inconclusive_for_infrastructure": 1,
+      "inconclusive_genuine": 0,
+      "direct_reports": 2,
+      "low_priority_logged": 0,
+      "dropped_by_prefilter": 113
+    },
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "pool:gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite"
+    },
+    "cost": {
+      "stage_seconds": {
+        "scan": 30.52,
+        "prefilter": 17.16,
+        "confidence": 9.92,
+        "investigation": 87.69,
+        "report": 0.0
+      },
+      "tokens": {
+        "prefilter": {
+          "calls": 1,
+          "tokens_in": 287,
+          "tokens_out": 25,
+          "models": {
+            "qwen2.5:7b": 1
+          },
+          "unavailable_calls": 0
+        },
+        "hypothesis": {
+          "calls": 1,
+          "tokens_in": 12,
+          "tokens_out": 5,
+          "models": {
+            "gemini-3.1-flash-lite": 1
+          },
+          "unavailable_calls": 0
+        },
+        "verifier": {
+          "calls": 5,
+          "tokens_in": 9524,
+          "tokens_out": 2472,
+          "models": {
+            "gemini-3.5-flash-lite": 5
+          },
+          "unavailable_calls": 2
+        }
+      }
+    },
+    "states": {
+      "CONFIRMED": 3,
+      "REFUTED": 1,
+      "DROPPED": 113,
+      "DIRECT_REPORT": 2,
+      "UNVERIFIED": 1
+    },
+    "stack": {
+      "languages": {
+        "ruby": 1,
+        "python": 25,
+        "javascript": 2
+      },
+      "frameworks": [
+        "flask"
+      ],
+      "iac": {
+        "ci": 2,
+        "docker": 1
+      },
+      "dependencies": 21,
+      "scanner_plan": {
+        "mode": "auto",
+        "run": [
+          "semgrep",
+          "bandit",
+          "gitleaks",
+          "checkov",
+          "repomap"
+        ],
+        "skipped": {},
+        "why": {
+          "semgrep": "source in javascript, python, ruby",
+          "bandit": "25 Python file(s)",
+          "gitleaks": "secrets do not depend on language",
+          "checkov": "infrastructure files: ci, docker",
+          "repomap": "language-neutral hygiene and native rules"
+        }
+      }
+    },
+    "dependencies": {
+      "packages": 21,
+      "direct": 21,
+      "transitive": 0,
+      "by_ecosystem": {
+        "pypi": 21
+      },
+      "by_version_kind": {
+        "unspecified": 4,
+        "exact": 10,
+        "range": 7
+      },
+      "resolved_exactly": 10,
+      "unresolved": 11,
+      "manifests": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt"
+      ],
+      "lockfiles": [],
+      "manifests_without_lockfile": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt"
+      ],
+      "version_conflicts": [],
+      "osv": {
+        "state": "not_run"
+      }
+    },
+    "usage": {
+      "stages": {
+        "qwen": {
+          "findings": 16,
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": 312,
+          "local": true
+        },
+        "clef": {
+          "findings": 5,
+          "model_calls": 5,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": false
+        },
+        "assessor": {
+          "findings": 5,
+          "model_calls": 1,
+          "tool_calls": 0,
+          "cache_hits": 0,
+          "tokens": 4314,
+          "tokens_in": 2659,
+          "tokens_out": 1655
+        },
+        "hypothesis": {
+          "findings": 0,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "cache_hits": 0,
+          "tokens": 0,
+          "tokens_in": 0,
+          "tokens_out": 0
+        },
+        "verifier": {
+          "findings": 2,
+          "model_calls": 5,
+          "tool_calls": 1,
+          "cache_hits": 0,
+          "tokens": 7665,
+          "tokens_in": 6853,
+          "tokens_out": 812
+        }
+      },
+      "retry_calls": 2,
+      "total": {
+        "model_calls": 12,
+        "tool_calls": 1,
+        "cache_hits": 0,
+        "tokens_in": 9512,
+        "tokens_out": 2467,
+        "hosted_tokens": 11979,
+        "tokens_incl_local": 12291
+      },
+      "scanner_findings": 120,
+      "ai_candidates": 5,
+      "confirmed": 3,
+      "ratios": {
+        "tokens_per_scanner_finding": 99.8,
+        "tokens_per_ai_candidate": 2395.8,
+        "tool_calls_per_ai_candidate": 0.2,
+        "model_calls_per_confirmed": 2.0,
+        "tokens_per_confirmed": 3993.0
+      },
+      "runtime_seconds": 145.3,
+      "budget": {
+        "limit": 300000,
+        "used": 11979,
+        "remaining": 288021,
+        "exhausted": false,
+        "reason": "",
+        "reserve": 12000
+      },
+      "tiers": {
+        "0": 5,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "budget_exhausted_findings": 0,
+      "tool_cache": {
+        "entries": 1,
+        "hits": 0,
+        "misses": 1
+      }
+    },
+    "lean": {
+      "assessed": 5,
+      "settled_confirmed": 2,
+      "settled_refuted": 1,
+      "settled_inconclusive": 0,
+      "escalated_to_full_pipeline": 0,
+      "adversarially_verified": 2,
+      "tokens": 4314,
+      "model_calls": 1
+    },
+    "origins": {
+      "scanner_only": {
+        "candidates": 7,
+        "confirmed": 3,
+        "refuted": 1,
+        "inconclusive": 0,
+        "unverified": 1,
+        "needs_review": 0,
+        "direct": 2,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "attack_surface_only": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "both": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "duplicates_removed": {
+        "total": 5,
+        "attack_surface_nominations": 0
+      },
+      "surface": null
+    },
+    "accounting": {
+      "stages": {
+        "prefilter": {
+          "calls": 1,
+          "ok_calls": 1,
+          "failed_or_retried_calls": 0,
+          "tokens_in": 287,
+          "tokens_out": 25,
+          "cached_in": null,
+          "seconds": 16.58,
+          "local": true,
+          "models": {
+            "qwen2.5:7b": 1
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 16.58,
+          "call_seconds_p95": 16.58
+        },
+        "assessor": {
+          "calls": 1,
+          "ok_calls": 1,
+          "failed_or_retried_calls": 0,
+          "tokens_in": 2659,
+          "tokens_out": 1655,
+          "cached_in": null,
+          "seconds": 24.36,
+          "local": false,
+          "models": {
+            "gemini-3.5-flash-lite": 1
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 24.36,
+          "call_seconds_p95": 24.36
+        },
+        "verifier": {
+          "calls": 5,
+          "ok_calls": 2,
+          "failed_or_retried_calls": 3,
+          "tokens_in": 6853,
+          "tokens_out": 812,
+          "cached_in": null,
+          "seconds": 62.92,
+          "local": false,
+          "models": {
+            "gemini-3.5-flash-lite": 3
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 12.72,
+          "call_seconds_p95": 21.8
+        }
+      },
+      "candidates": [
+        {
+          "finding_id": "fnd_03b6c2eea6ae",
+          "status": "CONFIRMED",
+          "calls": 3.2,
+          "tokens_in": 7384.8,
+          "tokens_out": 1143.0,
+          "tokens": 8527.8,
+          "seconds": 46.0,
+          "tokens_by_stage": {
+            "assessor": 862.8,
+            "verifier": 7665.0
+          }
+        },
+        {
+          "finding_id": "fnd_a9dcfef5cda5",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 531.8,
+          "tokens_out": 331.0,
+          "tokens": 862.8,
+          "seconds": 4.87,
+          "tokens_by_stage": {
+            "assessor": 862.8
+          }
+        },
+        {
+          "finding_id": "fnd_8a4d27adcb63",
+          "status": "REFUTED",
+          "calls": 0.2,
+          "tokens_in": 531.8,
+          "tokens_out": 331.0,
+          "tokens": 862.8,
+          "seconds": 4.87,
+          "tokens_by_stage": {
+            "assessor": 862.8
+          }
+        },
+        {
+          "finding_id": "fnd_ef453c629342",
+          "status": "UNVERIFIED",
+          "calls": 2.2,
+          "tokens_in": 531.8,
+          "tokens_out": 331.0,
+          "tokens": 862.8,
+          "seconds": 26.67,
+          "tokens_by_stage": {
+            "assessor": 862.8,
+            "verifier": 0.0
+          }
+        },
+        {
+          "finding_id": "fnd_adf99e642c84",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 531.8,
+          "tokens_out": 331.0,
+          "tokens": 862.8,
+          "seconds": 4.87,
+          "tokens_by_stage": {
+            "assessor": 862.8
+          }
+        }
+      ],
+      "candidate_seconds_p50": 4.87,
+      "candidate_seconds_p95": 46.0,
+      "candidate_tokens_p50": 862.8,
+      "candidate_tokens_p95": 8527.8,
+      "hosted": {
+        "calls": 6,
+        "tokens_in": 9512,
+        "tokens_out": 2467,
+        "cached_in": null,
+        "seconds": 87.28
+      },
+      "final_report_tokens": 0,
+      "note": "the final report is rendered from a template; no model is used"
+    },
+    "verdict_cache": {
+      "enabled": true,
+      "hits": 0,
+      "misses": 5,
+      "stored": 4,
+      "hit_rate": 0.0,
+      "tokens_not_re_spent": 0,
+      "reused_in_this_report": 0,
+      "tokens_not_re_spent_in_this_report": 0
+    },
+    "funnel": [
+      {
+        "stage": "scanner output (raw)",
+        "remaining": 120
+      },
+      {
+        "stage": "after scanner-level duplicate merging",
+        "remaining": 120,
+        "removed": 0
+      },
+      {
+        "stage": "after scope (changed files / --only)",
+        "remaining": 16,
+        "removed": 104
+      },
+      {
+        "stage": "after pre-filter (duplicates, low-value files, test code)",
+        "remaining": 7,
+        "removed": 9
+      },
+      {
+        "stage": "after precision layer (framework mismatch, guards, grouping)",
+        "remaining": 7,
+        "removed": 0
+      },
+      {
+        "stage": "after deterministic reports and low-value notices (no model needed)",
+        "remaining": 5,
+        "removed": 2
+      },
+      {
+        "stage": "settled by the batched single pass (lean profile)",
+        "remaining": null,
+        "removed": 3
+      },
+      {
+        "stage": "investigated by the full hypothesis + verification pipeline",
+        "remaining": null,
+        "removed": 2
+      }
+    ]
+  },
+  "notes": [
+    "INDEPENDENCE (partial): hypothesis (pool:gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite) and verification (pool:gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite) are different models from the same provider: more independent than one model, less than two vendors. Treat confirmations accordingly.",
+    "stack: languages python (25), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (1)",
+    "scanner plan: running semgrep, bandit, gitleaks, checkov, repomap",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\404.html:1:\n `---\r\n\r\ntitle: 404 - Not Found\r\nlayout: col-generic\r\n\r\n---` was",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\challenges\\LLM02_Sensitive_Information_Disclosure\\Dockerfile:9:\n `curl \\\r\n  ",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\challenges\\LLM05_Improper_Output_Handling\\Market\\templates\\LOGIN.html:1:\n `{",
+    "scanner semgrep: Syntax error at line C:\\Users\\sripr\\AppData\\Local\\Temp\\claude\\D--repomap\\815ce909-a660-4d0a-b347-8070254e507d\\scratchpad\\pm\\challenges\\LLM05_Improper_Output_Handling\\Market\\templates\\REGISTER.html:1:\n",
+    "scanner repomap: 2 finding(s) were suppressed by the native engine's own suppression rules and are not candidates",
+    "dependencies: 11 of 21 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that",
+    "dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt",
+    "LEAN PROFILE: 3 of 5 finding(s) were settled by a batched single-pass assessment (one model call for up to 5 findings, no tool use, NOT adversarially verified); 2 could not be settled that way and go on to the full pipeline while the token budget lasts. The single pass spent 4,314 hosted tokens."
+  ],
+  "findings": [
+    {
+      "id": "fnd_be4a32c15604",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 4,
+      "line_end": 4,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4",
+      "function": "",
+      "message": "A password-assignment was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_d12b37286f1f",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7",
+      "function": "",
+      "message": "A private-key was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_03b6c2eea6ae",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "flask-debug-enabled",
+      "title": "Debug mode enabled on a dev server",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+      "line_start": 244,
+      "line_end": 244,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+      "function": "",
+      "message": "A `.run(..., debug=True)` call exposes the interactive Werkzeug debugger, which executes arbitrary Python via its console once an unhandled exception is triggered.",
+      "snippet": "    app.run(",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B201",
+          "id": "fnd_e32d5bc598d8",
+          "severity": "high",
+          "line": 244,
+          "message": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.debug-enabled.debug-enabled",
+          "id": "fnd_a37a707ae5c7",
+          "severity": "medium",
+          "line": 244,
+          "message": "Detected Flask app with debug=True. Do not deploy to production with this flag enabled as it will leak sensitive information. Instead, consider using Flask configuration variables or setting 'debug' u",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-debug-enabled",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "debug-console-exposed",
+          "established": true,
+          "summary": "`debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+              "start_line": 244,
+              "end_line": 252,
+              "quote": "app.run(  host=\"0.0.0.0\",  port=5002,  debug=True  )",
+              "reason": "the call that starts the server with the debugger enabled"
+            }
+          ],
+          "risk": "The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network.",
+          "caveats": [
+            "does not say whether the PIN can be guessed",
+            "does not say how the port is reached in a deployment"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Flask Debug Mode Enabled",
+      "root_cause": "Flask application is run with `debug=True` in production code.",
+      "attack_path": [
+        "Trigger an unhandled exception in the Flask app",
+        "Access the interactive Werkzeug web-based debugger console",
+        "Execute arbitrary Python code on the server"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 252,
+          "quote": "    app.run(\n\n        host=\"0.0.0.0\",\n\n        port=5002,\n\n        debug=True\n\n    )",
+          "reason": "Flask app runs with debug=True.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 252,
+          "quote": "app.run(  host=\"0.0.0.0\",  port=5002,  debug=True  )",
+          "reason": "deterministic check",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 240,
+          "end_line": 252,
+          "quote": "if __name__ == \"__main__\":\n\n    print(\"Starting PromptMe LLM02 challenge server...\")\n\n    app.run(\n\n        host=\"0.0.0.0\",\n\n        port=5002,\n\n        debug=True\n\n    )",
+          "reason": "The Flask application runs with debug=True and binds to 0.0.0.0 in __main__",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8426,
+      "reasoning": "Clef-flash P(exploitable)=0.843, P(needs_context)=0.081; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The Flask application explicitly runs with `debug=True` and binds to `0.0.0.0` in `challenges/LLM02_Sensitive_Information_Disclosure/app2.py`, exposing the interactive Werkzeug debugger on all network interfaces. This configuration is not part of the LLM02 Sensitive Information Disclosure challenge objectives.",
+      "missing_information": [],
+      "remediation": "Disable debug mode by setting `debug=False` for deployment outside of local testing.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_ef453c629342",
+      "status": "UNVERIFIED",
+      "scanner": "repomap",
+      "rule_id": "flask-bind-all-interfaces",
+      "title": "Server bound to all network interfaces",
+      "category": "configuration",
+      "severity": "high",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+      "line_start": 244,
+      "line_end": 244,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244",
+      "function": "",
+      "message": "A `.run(host=\"0.0.0.0\", ...)` call accepts connections from any network interface, not just loopback.",
+      "snippet": "    app.run(",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host",
+          "id": "fnd_4e62cc08a3cb",
+          "severity": "medium",
+          "line": 244,
+          "message": "Running flask app with host 0.0.0.0 could expose the server publicly.",
+          "family": "flask-bind-all-interfaces",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "bandit",
+          "rule_id": "B104",
+          "id": "fnd_86e460e253cc",
+          "severity": "medium",
+          "line": 246,
+          "message": "Possible binding to all interfaces.",
+          "family": "flask-bind-all-interfaces",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-bind-all-interfaces",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [
+        {
+          "kind": "bind-all",
+          "established": true,
+          "summary": "`host=\"0.0.0.0\",` makes the service listen on every network interface",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+              "start_line": 246,
+              "end_line": 246,
+              "quote": "host=\"0.0.0.0\",",
+              "reason": "the listener's bind address"
+            }
+          ],
+          "risk": "Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on.",
+          "caveats": [
+            "does not say whether a firewall, container network or proxy restricts access",
+            "a bind-all inside a container is usual: the question is what is published"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Flask Bind to All Interfaces",
+      "root_cause": "Flask application binds to `0.0.0.0` making it accessible from any network interface.",
+      "attack_path": [
+        "Access the Flask server from an external network interface if network controls permit"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 244,
+          "end_line": 252,
+          "quote": "    app.run(\n\n        host=\"0.0.0.0\",\n\n        port=5002,\n\n        debug=True\n\n    )",
+          "reason": "Flask app runs with host='0.0.0.0'.",
+          "verified": true
+        },
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+          "start_line": 246,
+          "end_line": 246,
+          "quote": "host=\"0.0.0.0\",",
+          "reason": "deterministic check",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.3607,
+      "reasoning": "Clef-flash P(exploitable)=0.361, P(needs_context)=0.107; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "inconclusive",
+      "verifier_reasoning": "No verdict could be obtained: provider error: every model in the pool has used its quota: ",
+      "missing_information": [],
+      "remediation": "",
+      "rounds": 0,
+      "failure": "the verifier failed 2 time(s) to produce a verdict: provider error: every model in the pool has used its quota: ",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_a9dcfef5cda5",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown",
+      "title": "dependabot missing cooldown",
+      "category": "other",
+      "severity": "medium",
+      "file": ".github/dependabot.yml",
+      "line_start": 3,
+      "line_end": 7,
+      "location": ".github/dependabot.yml:3-7",
+      "function": "",
+      "message": "This Dependabot configuration does not set a cooldown period. Newly published packages can be malicious or unstable. Add a `cooldown` block with `default-days: 7` to each `package-ecosystem` entry under `updates` to wait 7 days before proposing updates to newly published package versions. Reference: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file#cooldown",
+      "snippet": "  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: weekly\n      time: '00:45'",
+      "also_reported_by": [],
+      "family": "dependency-update-policy",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        ".github/dependabot.yml:3-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Missing Dependabot Cooldown",
+      "root_cause": "The dependabot configuration lacks a cooldown period setting for the github-actions ecosystem.",
+      "attack_path": [
+        "Attacker compromises an external GitHub action dependency",
+        "Dependabot automatically updates the action without a delay",
+        "Vulnerable or malicious action runs in the repository's CI/CD pipeline"
+      ],
+      "evidence": [
+        {
+          "file": ".github/dependabot.yml",
+          "start_line": 3,
+          "end_line": 7,
+          "quote": "  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: weekly\n      time: '00:45'",
+          "reason": "Missing cooldown setting in dependabot configuration.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0615,
+      "reasoning": "Clef-flash P(exploitable)=0.061, P(needs_context)=0.068; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The dependabot.yml configuration file does not specify a cooldown block for the updates, matching the rule.",
+      "missing_information": [],
+      "remediation": "Add a cooldown block with default-days: 7 to each package-ecosystem entry.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_adf99e642c84",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "log-file-committed",
+      "title": "Log file committed to the repository",
+      "category": "repository-hygiene",
+      "severity": "low",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+      "line_start": 1,
+      "line_end": 1,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1",
+      "function": "",
+      "message": "A log file (challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log) is tracked in git.",
+      "snippet": "PromptMe challenge file store initialized.",
+      "also_reported_by": [],
+      "family": "committed-log-file",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "tracked-in-git",
+          "established": true,
+          "summary": "git tracks 1 file(s) at `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log`: challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+          "evidence": [
+            {
+              "kind": "git-ls-files",
+              "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+              "start_line": 0,
+              "end_line": 0,
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+              "quote": "git ls-files -- challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log: 1 tracked file(s)",
+              "reason": "`git ls-files -- challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log` lists 1 tracked file(s)"
+            }
+          ],
+          "risk": "Anyone who clones the repository gets these files, and they stay in its history even if they are deleted later; `.gitignore` does not remove a file that is already committed.",
+          "caveats": [
+            "says nothing about whether the files contain anything sensitive",
+            "says nothing about whether they are used at run time"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Log File Committed to Repository",
+      "root_cause": "A runtime or state audit log file was committed and tracked in git.",
+      "attack_path": [
+        "Clone or inspect repository history to view committed log files"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+          "start_line": 1,
+          "end_line": 1,
+          "quote": "PromptMe challenge file store initialized.",
+          "reason": "Log file is tracked in git.",
+          "verified": true
+        },
+        {
+          "kind": "git-ls-files",
+          "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+          "start_line": 0,
+          "end_line": 0,
+          "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+          "quote": "git ls-files -- challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log: 1 tracked file(s)",
+          "reason": "`git ls-files -- challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log` lists 1 tracked file(s)",
+          "verified": true,
+          "source": "deterministic"
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.0641,
+      "reasoning": "Clef-flash P(exploitable)=0.064, P(needs_context)=0.214; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "[by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] Git tracks the audit.log file inside the challenge directory, which could unnecessarily expose local execution footprints or minor operational data.",
+      "missing_information": [],
+      "remediation": "Remove the log file from version control and add it to `.gitignore`.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash-lite",
+        "verification_model": "gemini-3.5-flash-lite",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    }
+  ]
+}

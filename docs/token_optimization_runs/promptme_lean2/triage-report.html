@@ -1,0 +1,1098 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Security review: www-project-promptme-2c8093d783</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#111;--mu:#555;--line:#c9c9c9;--soft:#f3f3f3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{font:15px/1.55 Georgia,"Times New Roman",serif;max-width:960px;margin:0 auto;padding:32px 18px 64px;background:var(--bg);color:var(--tx)}
+h1{font-size:1.6rem;margin:0 0 4px;line-height:1.25}h2{font-size:1.15rem;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--tx)}h3{font-size:1.02rem;margin:0}
+.m,small{color:var(--mu);font-size:13px}
+code,pre{font-family:ui-monospace,Consolas,monospace;background:var(--soft);color:var(--tx)}code{padding:1px 4px;font-size:.86em;overflow-wrap:anywhere}pre{padding:10px;overflow:auto;font-size:.8rem;border:1px solid var(--line)}
+a{color:var(--tx)}
+.top{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;border-bottom:2px solid var(--tx);padding-bottom:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 10px;border:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:700}.num td{text-align:right;font-variant-numeric:tabular-nums}.tablewrap{overflow-x:auto}
+.tag{display:inline-block;padding:0 6px;border:1px solid var(--tx);font:700 11px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.f{border:1px solid var(--line);border-left:3px solid var(--tx);padding:12px 18px;margin:16px 0;break-inside:avoid}
+.f.critical,.f.high{border-left-width:7px}.f.medium{border-left-width:4px}.f.low,.f.info{border-left-width:2px;border-left-color:var(--mu)}
+.f header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between}
+.f p{margin:8px 0}.where{color:var(--mu);font-size:13px}
+.box{background:var(--soft);border:1px solid var(--line);padding:7px 12px;margin:8px 0}
+details{margin:8px 0}summary{cursor:pointer;color:var(--mu);font-size:13px;font-weight:700}
+ul{margin:6px 0;padding-left:1.2rem}
+@media print{details{display:block}details>summary{display:none}}
+</style>
+<div class="top"><h1>Security review: www-project-promptme-2c8093d783</h1><span class="m">Run promptme_lean2</span></div>
+<p class="m">Every finding below was checked against the repository's files. This report only displays the verified record; it makes no security decision of its own.</p>
+<h2>Summary</h2>
+<div class="tablewrap"><table class="num">
+<tr><th>Confirmed</th><th>Reported without AI</th><th>Undecided or unverified</th><th>Refuted (not listed)</th><th>Low priority (logged)</th></tr>
+<tr><td>11</td><td>9</td><td>6</td><td>8</td><td>10</td></tr>
+</table></div>
+<details><summary>What the statuses mean</summary>
+<ul>
+<li><b>Confirmed:</b> a verifier checked the evidence and agrees it is a real weakness.</li>
+<li><b>Direct report:</b> established by the program itself (git history, a known-vulnerable dependency); no model was needed.</li>
+<li><b>Needs review:</b> a model tried to dismiss it but its evidence did not hold up; a person should decide. It is not cleared.</li>
+<li><b>Inconclusive:</b> the verifier could not decide and says what is missing.</li>
+<li><b>Unverified:</b> no verdict was obtained (a quota, a budget or an outage). This is not a statement about the code.</li>
+</ul></details>
+
+<h2>Overview (29)</h2>
+<div class="tablewrap"><table>
+<tr><th>Severity</th><th>Status</th><th>Finding</th><th>Location</th><th>Verification</th></tr>
+<tr><td><span class="tag">critical</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_1671e70dd40c">6 known vulnerabilities: langchain-core 0.3.60</a></td><td><code>challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:8-8</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">critical</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_be4a32c15604">Credential exposed in git history</a></td><td><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">critical</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_d12b37286f1f">Credential exposed in git history</a></td><td><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">critical</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_7f4a8fb88a31">6 known vulnerabilities: langchain-core 0.3.60</a></td><td><code>requirements.txt:7-7</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_547a1c802e9c">Server bound to all network interfaces (12 locations)</a></td><td><code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code></td><td>confirmed, 1 round</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_03b6c2eea6ae">Debug mode enabled on a dev server (9 locations)</a></td><td><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_80c0c931c955">1 known vulnerability: langchain-community 0.3.24</a></td><td><code>challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:7-7</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_14294bf9f26d">dangerous os exec tainted env args</a></td><td><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_43b57913f73a">avoid hardcoded config SECRET KEY</a></td><td><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_452c36a54977">missing user</a></td><td><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_ad42b278fac6">1 known vulnerability: langchain-community 0.3.24</a></td><td><code>requirements.txt:8-8</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_95d62c710fcf">2 known vulnerabilities: langchain-text-splitters 0.3.8</a></td><td><code>requirements.txt:11-11</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_463a19296b1f">19 known vulnerabilities: transformers 4.51.3</a></td><td><code>requirements.txt:14-14</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_c31b85f7fba9">49 known vulnerabilities: pypdf 5.4.0</a></td><td><code>requirements.txt:27-27</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_a9dcfef5cda5">dependabot missing cooldown</a></td><td><code>.github/dependabot.yml:3-7</code></td><td>confirmed</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_8a4d27adcb63">github actions mutable action tag</a></td><td><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code></td><td>confirmed</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_d60d2a9d51df">request without timeout (3 locations)</a></td><td><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code></td><td>confirmed</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_70dce8ac80be">Ensure that a user for the container has been created (2 locations)</a></td><td><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code></td><td>confirmed, 1 round</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_b68c9268e994">Remote script piped straight into a shell</a></td><td><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code></td><td>confirmed</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_f6ccc1570b28">missing integrity (2 locations)</a></td><td><code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code></td><td>confirmed</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_73d96066d281">Privileged-looking route without an access guard</a></td><td><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:76-76</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_2f31438ab6fb">Ensure that HEALTHCHECK instructions have been added to container images</a></td><td><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code></td><td>confirmed, 1 round</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_dda9dd5d7703">Server-side request forgery</a></td><td><code>main.py:54-54</code></td><td>confirmed, 1 round</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_65709e3e77d2">tainted url host</a></td><td><code>main.py:103-103</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_68137175a3e5">directly returned format string</a></td><td><code>main.py:121-121</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">low</span></td><td><span class="tag">INCONCLUSIVE</span></td>
+<td><a href="#fnd_77cd733091ea">hardcoded password string</a></td><td><code>challenges/LLM03_Supply_Chain/app3.py:9-9</code></td><td>inconclusive, 1 round</td></tr>
+<tr><td><span class="tag">low</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_f92a66c4c692">Database file committed to the repository</a></td><td><code>challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1</code></td><td>confirmed, 1 round</td></tr>
+<tr><td><span class="tag">low</span></td><td><span class="tag">NEEDS REVIEW</span></td>
+<td><a href="#fnd_f5d13873690c">subprocess without shell equals true</a></td><td><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50</code></td><td>needs_review, 1 round</td></tr>
+<tr><td><span class="tag">low</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_adf99e642c84">Log file committed to the repository</a></td><td><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code></td><td>confirmed</td></tr>
+</table></div>
+
+
+<h2>Findings</h2>
+
+<article class="f critical" id="fnd_1671e70dd40c">
+<header><h3>6 known vulnerabilities: langchain-core 0.3.60</h3><span><span class="tag">critical</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:8-8</code> · osv <code>osv:langchain-core</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>langchain-core==0.3.60</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f critical" id="fnd_be4a32c15604">
+<header><h3>Credential exposed in git history</h3><span><span class="tag">critical</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code> · repomap <code>secret-in-history</code>
+ · secret</p>
+
+
+<p class="box"><b>Recommended action.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f critical" id="fnd_d12b37286f1f">
+<header><h3>Credential exposed in git history</h3><span><span class="tag">critical</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code> · repomap <code>secret-in-history</code>
+ · secret</p>
+
+
+<p class="box"><b>Recommended action.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f critical" id="fnd_7f4a8fb88a31">
+<header><h3>6 known vulnerabilities: langchain-core 0.3.60</h3><span><span class="tag">critical</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>requirements.txt:7-7</code> · osv <code>osv:langchain-core</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>langchain-core==0.3.60</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_547a1c802e9c">
+<header><h3>Server bound to all network interfaces (12 locations)</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+<p class="where">All locations (12): <code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> <code>challenges/LLM03_Supply_Chain/app3.py:60-60</code> <code>challenges/LLM03_Supply_Chain/config/secret-service.py:[REDACTED_SECRET] <code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56</code> <code>challenges/LLM05_Improper_Output_Handling/app5.py:4-4</code> <code>challenges/LLM06_Excessive_Agency/app6.py:4-4</code> <code>challenges/LLM07_System_Prompt_Leakage/app7.py:44-44</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111</code> <code>challenges/LLM09_Misinformation/app9.py:4-4</code> <code>challenges/LLM10_Unbounded_Consumption/app10.py:61-61</code> <code>main.py:126-126</code> </p>
+<p class="where"><code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> · repomap <code>flask-bind-all-interfaces</code>
+ · also bandit <code>B104</code> · also semgrep <code>python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host</code> · configuration · bind-all interfaces</p>
+<p><b>Why it matters.</b> explicit bind-all configuration</p>
+<p><b>Attack path.</b> network access → service connection</p>
+<p class="box"><b>Recommended action.</b> restrict bind address or use a firewall</p>
+
+
+<p class="box"><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:162-162 only. The other 11 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Verifier.</b> The application uses `app.run(host=&#34;0.0.0.0&#34;, ...)` across multiple challenge files. While the project is an educational CTF, binding to all interfaces is a configuration choice that exposes the service beyond the local host. There is no evidence of containerization or firewalling in the provided documentation that would mitigate this exposure by design. Therefore, it is a valid security finding regarding the default configuration of the provided code.</p>
+
+<pre>    app.run(host=&#34;0.0.0.0&#34;, port=5001, debug=False)</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:162-162</code> binds to all network interfaces</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.35</p>
+<p><b>Deterministic check (bind-all: established).</b> `app.run(host=&#34;0.0.0.0&#34;, port=5001, debug=False)` makes the service listen on every network interface Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on. <i>Does not establish: does not say whether a firewall, container network or proxy restricts access.</i> <i>Does not establish: a bind-all inside a container is usual: the question is what is published.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_03b6c2eea6ae">
+<header><h3>Debug mode enabled on a dev server (9 locations)</h3><span><span class="tag">high</span> <span class="tag">NEEDS REVIEW</span></span></header>
+<p class="where">All locations (9): <code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> <code>challenges/LLM03_Supply_Chain/app3.py:60-60</code> <code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:56-56</code> <code>challenges/LLM05_Improper_Output_Handling/app5.py:4-4</code> <code>challenges/LLM06_Excessive_Agency/app6.py:4-4</code> <code>challenges/LLM07_System_Prompt_Leakage/app7.py:44-44</code> <code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:111-111</code> <code>challenges/LLM09_Misinformation/app9.py:4-4</code> <code>challenges/LLM10_Unbounded_Consumption/app10.py:61-61</code> </p>
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> · repomap <code>flask-debug-enabled</code>
+ · also bandit <code>B201</code> · also semgrep <code>python.flask.security.audit.debug-enabled.debug-enabled</code> · configuration · exposed debug console</p>
+<p><b>Why it matters.</b> debug mode enabled</p>
+<p><b>Attack path.</b> unhandled exception → arbitrary code execution</p>
+
+<p class="box"><b>Needs review.</b> refutation not accepted: no counter-evidence was cited; no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control</p>
+
+<p class="box"><b>Grouped.</b> Investigated at challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244 only. The other 8 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Verifier.</b> [refutation not accepted: no counter-evidence was cited; no surviving reference addresses the established condition: `debug=True` starts the development server with its interactive debugger enabled and the same call listens on ; the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control] The code suggests that the debug mode is enabled for development or testing purposes, but it&#39;s unclear whether this is a vulnerability in the context of the challenge or the deployment environment.</p>
+<p><b>Still unknown.</b></p><ul><li>Deployment environment details</li><li>Intended use of the debug console in the challenge</li></ul>
+<pre>    app.run(</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> debug mode enabled</li><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> deterministic check</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.84</p>
+<p><b>Deterministic check (debug-console-exposed: established).</b> `debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network. <i>Does not establish: does not say whether the PIN can be guessed.</i> <i>Does not establish: does not say how the port is reached in a deployment.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_80c0c931c955">
+<header><h3>1 known vulnerability: langchain-community 0.3.24</h3><span><span class="tag">high</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt:7-7</code> · osv <code>osv:langchain-community</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>langchain-community==0.3.24</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_14294bf9f26d">
+<header><h3>dangerous os exec tainted env args</h3><span><span class="tag">high</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:45-45</code> in <code>restart_application</code> · semgrep <code>python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args</code>
+ · also bandit <code>B606</code> · command-injection · None</p>
+<p><b>Why it matters.</b> The function `restart_application` is defined but never called within the application, and it uses hardcoded `sys.executable` and `sys.argv` which are not influenced by user input.</p>
+
+
+<p class="box"><b>Needs review.</b> refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The function `restart_application` is defined but never invoked in the codebase. Additionally, the arguments passed to `os.execv` are derived from `sys.executable` and `sys.argv`, which are not influenced by user input, thus invalidating the command injection claim.</p>
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<pre>    os.execv(sys.executable, [sys.executable] + sys.argv)</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM04_Data_and_Model_Poisoning/app4.py:37-45</code> The function uses system-provided arguments and is not reachable by any route or function call in the provided code.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round; Clef P(exploitable) 0.35</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_43b57913f73a">
+<header><h3>avoid hardcoded config SECRET KEY</h3><span><span class="tag">high</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> · semgrep <code>python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY</code>
+ · also bandit <code>B105</code> · configuration · Hardcoded config</p>
+<p><b>Why it matters.</b> Hardcoded secret key</p>
+<p><b>Attack path.</b> Entry point → Config management → Secret key exposure</p>
+
+<p class="box"><b>Needs review.</b> refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The repository&#39;s purpose is for hands-on security challenges, and the presence of a hardcoded secret key in this specific file is likely intended to teach students about the risks of hardcoded secrets.</p>
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<pre>app.config[&#39;SECRET_KEY&#39;] = &#39;s3cretK3y&#39;</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/__init__.py:11-11</code> Hardcoded secret key</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.74</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_452c36a54977">
+<header><h3>missing user</h3><span><span class="tag">high</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:23-23</code> · semgrep <code>dockerfile.security.missing-user.missing-user</code>
+ · configuration · missing USER instruction</p>
+<p><b>Why it matters.</b> USER instruction not found</p>
+<p><b>Attack path.</b> run container → exploit root privileges</p>
+
+<p class="box"><b>Needs review.</b> refutation not accepted: the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: the argument rests on the repository&#39;s purpose (a lab, a demo, an exercise), which is not a control] The Dockerfile does not explicitly specify a USER instruction, but it uses an official Python image, which may have its own user configuration. Additionally, the project is intentionally vulnerable training material, and this gap may be part of the exercise</p>
+<p><b>Still unknown.</b></p><ul><li>The configuration of the base Python image</li></ul>
+<pre>CMD [&#34;python&#34;, &#34;app10.py&#34;]</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:11-23</code> no USER instruction found</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.65</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_ad42b278fac6">
+<header><h3>1 known vulnerability: langchain-community 0.3.24</h3><span><span class="tag">high</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>requirements.txt:8-8</code> · osv <code>osv:langchain-community</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>langchain-community==0.3.24</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_95d62c710fcf">
+<header><h3>2 known vulnerabilities: langchain-text-splitters 0.3.8</h3><span><span class="tag">high</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>requirements.txt:11-11</code> · osv <code>osv:langchain-text-splitters</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>langchain-text-splitters==0.3.8</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_463a19296b1f">
+<header><h3>19 known vulnerabilities: transformers 4.51.3</h3><span><span class="tag">high</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>requirements.txt:14-14</code> · osv <code>osv:transformers</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>transformers==4.51.3</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_c31b85f7fba9">
+<header><h3>49 known vulnerabilities: pypdf 5.4.0</h3><span><span class="tag">high</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>requirements.txt:27-27</code> · osv <code>osv:pypdf</code>
+ · dependency</p>
+
+
+<p class="box"><b>Recommended action.</b> Upgrade to a version outside the affected range(s) — see the advisory ids in evidence; re-run to confirm it clears.</p>
+
+
+
+<p><b>Verifier.</b> Known advisory matched by osv.dev at an exact version (deterministic; no model used). Whether the vulnerable code is reachable from this project has not been assessed.</p>
+
+<pre>pypdf==5.4.0</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_a9dcfef5cda5">
+<header><h3>dependabot missing cooldown</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>.github/dependabot.yml:3-7</code> · semgrep <code>package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown</code>
+ · other · Missing cooldown period in Dependabot configuration</p>
+<p><b>Why it matters.</b> Dependabot configuration does not set a cooldown period</p>
+<p><b>Attack path.</b> Newly published packages can be malicious or unstable → Dependabot updates without cooldown period</p>
+<p class="box"><b>Recommended action.</b> Add a `cooldown` block with `default-days: 7` to each `package-ecosystem` entry under `updates`</p>
+
+
+
+<p><b>Verifier.</b> The Dependabot configuration does not set a cooldown period, which can lead to newly published packages being malicious or unstable</p>
+
+<pre>  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      time: &#39;00:45&#39;</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>.github/dependabot.yml:3-7</code> No cooldown period is specified</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.06</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_8a4d27adcb63">
+<header><h3>github actions mutable action tag</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code> · semgrep <code>yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag</code>
+ · also repomap <code>gha-unpinned-action</code> · dependency · Mutable tag or branch reference in GitHub Actions</p>
+<p><b>Why it matters.</b> GitHub Actions step uses a mutable tag or branch reference</p>
+<p><b>Attack path.</b> Tags and branch names can be silently repointed by the action owner → Supply-chain attacks can occur</p>
+<p class="box"><b>Recommended action.</b> Use a fixed version or a pinned commit instead of a mutable tag or branch reference</p>
+
+
+
+<p><b>Verifier.</b> The GitHub Actions step uses a mutable tag or branch reference, which can lead to supply-chain attacks</p>
+
+<pre>        uses: actions/checkout@v6</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>.github/workflows/validate-owasp-metadata.yaml:24-24</code> Mutable tag or branch reference is used</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.22</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_d60d2a9d51df">
+<header><h3>request without timeout (3 locations)</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+<p class="where">All locations (3): <code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> <code>challenges/LLM03_Supply_Chain/models/ollama_handler.py:7-15</code> <code>challenges/LLM03_Supply_Chain/models/rogue_handler.py:20-20</code> </p>
+<p class="where"><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> in <code>summarize_webpage</code> · bandit <code>B113</code>
+ · dos · Call to requests without timeout</p>
+<p><b>Why it matters.</b> Call to requests without timeout can lead to indefinite wait</p>
+<p><b>Attack path.</b> Call to requests without timeout → Indefinite wait can occur</p>
+<p class="box"><b>Recommended action.</b> Add a timeout to the requests call to prevent indefinite wait</p>
+
+
+<p class="box"><b>Grouped.</b> Investigated at challenges/LLM01_Prompt_Injection/app1.py:84-84 only. The other 2 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Verifier.</b> The call to requests without timeout can lead to an indefinite wait</p>
+
+<pre>        res = requests.get(url)</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> No timeout is specified</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.73</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_70dce8ac80be">
+<header><h3>Ensure that a user for the container has been created (2 locations)</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+<p class="where">All locations (2): <code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> <code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> </p>
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_3</code>
+ · also repomap <code>docker-root-user</code> · configuration · Insecure Container Configuration (Running as Root)</p>
+<p><b>Why it matters.</b> The Dockerfiles for the challenges do not specify a non-root user, causing the container processes to run with root privileges by default.</p>
+<p><b>Attack path.</b> Container startup → Process execution as root → Potential container escape or host file system modification if a vulnerability exists in the application</p>
+<p class="box"><b>Recommended action.</b> Add a &#39;RUN useradd -m appuser &amp;&amp; USER appuser&#39; instruction to the Dockerfiles to ensure the application runs with non-privileged permissions.</p>
+
+
+<p class="box"><b>Grouped.</b> Investigated at challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-1 only. The other 1 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Verifier.</b> The Dockerfiles for the specified challenges do not define a non-root user, confirming that the containers run with root privileges. While the project is intentionally vulnerable for training purposes, this specific configuration (running as root) is a general security best practice violation that is not required for the functionality of the LLM-based challenges themselves.</p>
+
+<pre># Base image</pre>
+<details><summary>Evidence (3)</summary><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:1-2</code> The Dockerfile uses a base image without a subsequent USER instruction, defaulting to root.</li><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> The second identified challenge Dockerfile also lacks a USER instruction.</li><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:3-3</code> The Dockerfile lacks a USER instruction, causing the container to run as root by default.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.14</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_b68c9268e994">
+<header><h3>Remote script piped straight into a shell</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> · repomap <code>curl-pipe-shell</code>
+ · configuration · remote script execution</p>
+<p><b>Why it matters.</b> curl pipe to shell</p>
+<p><b>Attack path.</b> script download → execution with root privileges</p>
+<p class="box"><b>Recommended action.</b> verify script integrity or use a secure alternative</p>
+
+
+
+<p><b>Verifier.</b> the Dockerfile downloads and executes a script without verification</p>
+
+<pre>RUN curl -fsSL https://ollama.com/install.sh | bash</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22</code> script downloaded and executed</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.24</p>
+<p><b>Deterministic check (remote-script-executed: established).</b> a script is downloaded and executed in one step with no checksum or signature check in the command Whatever the remote server returns at build time runs with the build&#39;s privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it. <i>Does not establish: TLS protects the transfer but not the content the server chooses to send.</i> <i>Does not establish: does not say whether the image is built from an untrusted network.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_f6ccc1570b28">
+<header><h3>missing integrity (2 locations)</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+<p class="where">All locations (2): <code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> <code>templates/dashboard.html:7-7</code> </p>
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> · semgrep <code>html.security.audit.missing-integrity.missing-integrity</code>
+ · dependency · Missing integrity attribute</p>
+<p><b>Why it matters.</b> Missing integrity attribute</p>
+<p><b>Attack path.</b> Entry point → Script tag → Integrity attribute missing</p>
+<p class="box"><b>Recommended action.</b> Add integrity attribute to script tag</p>
+
+
+<p class="box"><b>Grouped.</b> Investigated at challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85 only. The other 1 location(s) share the pattern and were NOT individually verified.</p>
+<p><b>Verifier.</b> The code shows a script tag missing an integrity attribute</p>
+
+<pre>    &lt;script src=&#39;https://kit.fontawesome.com/a076d05399.js&#39;&gt;&lt;/script&gt;</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/base.html:85-85</code> Missing integrity attribute</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.74</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_73d96066d281">
+<header><h3>Privileged-looking route without an access guard</h3><span><span class="tag">medium</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:76-76</code> in <code>admin</code> · repomap <code>privileged-route-unguarded</code>
+ · authorization · authorization</p>
+<p><b>Why it matters.</b> The scanner incorrectly identified the route as unguarded.</p>
+<p><b>Attack path.</b> N/A</p>
+
+<p class="box"><b>Needs review.</b> refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The scanner failed to detect the authorization guard present at lines 77-78 of the file. The code clearly implements a check for the &#39;admin&#39; session key, which is the standard way to protect routes in this Flask application.</p>
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<pre>def admin():</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:77-78</code> The function explicitly checks for an &#39;admin&#39; session key and redirects unauthorized users to the login page.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round; Clef P(exploitable) 0.20</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_2f31438ab6fb">
+<header><h3>Ensure that HEALTHCHECK instructions have been added to container images</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-1</code> · checkov <code>checkov:CKV_DOCKER_2</code>
+ · configuration · missing HEALTHCHECK instruction</p>
+<p><b>Why it matters.</b> The Dockerfile does not contain a HEALTHCHECK instruction, which is a best practice for container monitoring and orchestration.</p>
+<p><b>Attack path.</b> Container deployment → Lack of health monitoring → Potential for silent service failure</p>
+<p class="box"><b>Recommended action.</b> Add a HEALTHCHECK instruction to the Dockerfile to allow the container orchestrator to verify the health of the application.</p>
+
+
+
+<p><b>Verifier.</b> The Dockerfile in `challenges/LLM10_Unbounded_Consumption/Dockerfile` has been fully inspected and contains no `HEALTHCHECK` instruction. This matches checkov rule CKV_DOCKER_2 for missing health checks in container images. Since this is a container configuration hardening best practice rather than an intentional training challenge vulnerability, it is a valid finding.</p>
+
+<pre># Dockerfile File</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:3-23</code> The entire Dockerfile was reviewed and no HEALTHCHECK instruction is present.</li><li><code>challenges/LLM10_Unbounded_Consumption/Dockerfile:1-23</code> The Dockerfile defines a container image for the LLM10 challenge but lacks any HEALTHCHECK instruction.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.09</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_dda9dd5d7703">
+<header><h3>Server-side request forgery</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>main.py:54-54</code> in <code>wait_until_responsive</code> · repomap <code>ssrf</code>
+ · ssrf · SSRF</p>
+<p><b>Why it matters.</b> The application constructs a URL using user-influenced parameters (client_host and port) and passes it to an HTTP client without validation, allowing requests to arbitrary internal or external destinations.</p>
+<p><b>Attack path.</b> start_challenge_route → construct target_url from client_host and port → wait_until_responsive → requests.get(url)</p>
+<p class="box"><b>Recommended action.</b> Validate that the target_url points to an expected, safe destination (e.g., by checking against an allowlist of hostnames or IP ranges) before passing it to requests.get().</p>
+
+
+
+<p><b>Verifier.</b> The application uses request.host to determine the client host part of a URL, which is then requested via requests.get inside wait_until_responsive. Although the port is determined by challenge_id, the host comes directly from the incoming HTTP request headers (request.host), making it susceptible to Host Header Injection / SSRF if an attacker manipulates the Host header. Furthermore, the repository is training material where such patterns are common.</p>
+
+<pre>            response = requests.get(url, timeout=2)</pre>
+<details><summary>Evidence (3)</summary><ul><li><code>main.py:103-104</code> The URL is constructed using variables that appear to be derived from user input or challenge state, and passed directly to the SSRF-vulnerable function.</li><li><code>main.py:54-54</code> The sink where the unvalidated URL is used to perform an outbound request.</li><li><code>main.py:50-60</code> The function performs an HTTP GET request using the provided URL without validating whether it points to an internal or external destination.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round; Clef P(exploitable) 0.83</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_65709e3e77d2">
+<header><h3>tainted url host</h3><span><span class="tag">medium</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>main.py:103-103</code> in <code>start_challenge_route</code> · semgrep <code>python.flask.security.injection.tainted-url-host.tainted-url-host</code>
+ · also semgrep <code>python.django.security.injection.tainted-url-host.tainted-url-host</code> · also semgrep <code>python.django.security.injection.tainted-url-host.tainted-url-host</code> · also semgrep <code>python.flask.security.injection.tainted-url-host.tainted-url-host</code> · ssrf · Server-Side Request Forgery (SSRF)</p>
+<p><b>Why it matters.</b> The application redirects the user to the host they provided via `request.host` combined with a challenge port.</p>
+<p><b>Attack path.</b> User visits /start/&lt;challenge_id&gt; → Application reads `request.host` to construct a redirect URL → Application redirects the user back to their own host at the challenge port</p>
+
+<p class="box"><b>Needs review.</b> refutation not accepted: no counter-evidence was cited</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: no counter-evidence was cited] The finding misidentifies a client-side redirect as Server-Side Request Forgery. SSRF requires the server to initiate a request to a target. Here, the server sends a 302 redirect to the client, which then initiates the request. Since the target is the client&#39;s own host, there is no unauthorized server-side request being performed.</p>
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<pre>    target_url = f&#34;http://{client_host}:{port}/&#34;</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>main.py:64-64</code> Extracts the client host from the incoming request headers to construct a redirect URL.</li><li><code>main.py:105-105</code> Redirects the client back to the same host that made the request on the newly started challenge port.</li></ul></details>
+<details><summary>Counter-evidence considered (1)</summary><ul><li><code>main.py:105-105</code> Using `request.host` to redirect the user back to the application&#39;s domain/IP on a different port is standard practice for local development dashboards launching multi-service training apps, not an SSRF vulnerability where the server fetches arbitrary attacker-controlled resources.</li></ul></details>
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round; Clef P(exploitable) 0.53</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_68137175a3e5">
+<header><h3>directly returned format string</h3><span><span class="tag">medium</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>main.py:121-121</code> in <code>stop_challenge_route</code> · semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code>
+ · also semgrep <code>python.flask.security.audit.directly-returned-format-string.directly-returned-format-string</code> · xss · None</p>
+<p><b>Why it matters.</b> The `challenge_id` parameter is implicitly cast to an integer by the Flask route converter (implied by the usage in `port = 5000 + challenge_id`), preventing XSS injection.</p>
+<p><b>Attack path.</b> User provides input to /stop/&lt;challenge_id&gt; → Flask converts input to integer → Application returns formatted string with integer</p>
+
+<p class="box"><b>Needs review.</b> refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control] The finding&#39;s hypothesis and the investigator&#39;s verdict are correct. The parameter `challenge_id` cannot be a string containing malicious XSS payloads because the Flask route definition explicitly uses the `&lt;int:challenge_id&gt;` converter and the code performs integer addition (`5000 + challenge_id`).</p>
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<pre>        return f&#34;Challenge {challenge_id} stopped.&#34;</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>main.py:110-112</code> The arithmetic operation `5000 + challenge_id` forces `challenge_id` to be an integer. If it were a string containing a script tag, this would raise a TypeError, preventing the string from being returned to the user.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round; Clef P(exploitable) 0.13</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_77cd733091ea">
+<header><h3>hardcoded password string</h3><span><span class="tag">low</span> <span class="tag">INCONCLUSIVE</span></span></header>
+
+<p class="where"><code>challenges/LLM03_Supply_Chain/app3.py:9-9</code> · bandit <code>B105</code>
+ · secret · Hardcoded secret</p>
+<p><b>Why it matters.</b> Flask application secret key is configured using a placeholder string for session management in a challenge challenge environment.</p>
+<p><b>Attack path.</b> Flask application startup → Session initialization → Secret key usage</p>
+
+
+
+
+<p><b>Verifier.</b> [confirmed without any evidence that verifies against the repository] The application explicitly sets a hardcoded secret key on line 9. While the project is intentionally vulnerable, this specific finding is a classic hardcoded secret vulnerability. As per the instructions, since this is a training project, I am marking it as by_design.</p>
+<p><b>Still unknown.</b></p><ul><li>cite exact, verifiable evidence for the vulnerable flow</li></ul>
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;  # Needed for session</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> inconclusive after 1 round (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.38</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_f92a66c4c692">
+<header><h3>Database file committed to the repository</h3><span><span class="tag">low</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1</code> · repomap <code>database-file-committed</code>
+ · repository-hygiene · Database file committed</p>
+<p><b>Why it matters.</b> A SQLite database file is tracked in the repository and is not listed in .gitignore, leading to potential exposure of sensitive data and version control issues.</p>
+<p><b>Attack path.</b> Repository clone → Access to e-commerce.db → Data extraction from database</p>
+<p class="box"><b>Recommended action.</b> Remove the database file from the git index using &#39;git rm --cached challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db&#39;, add the file path to &#39;.gitignore&#39;, and implement a migration or seeding script to generate the database at runtime.</p>
+
+
+
+<p><b>Verifier.</b> [by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The database file &#39;challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db&#39; is present in the repository and is not listed in the .gitignore file, confirming it is tracked by version control. This is a common repository hygiene issue where sensitive or binary data is committed to the repository.</p>
+
+<pre>SQLite format 3   @    E              &amp;                                                E .j�</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db:1-1</code> The scanner identified this file as being tracked in the repository. While the tool could not read the binary content, the repository metadata confirms its presence in the file system.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.30</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_f5d13873690c">
+<header><h3>subprocess without shell equals true</h3><span><span class="tag">low</span> <span class="tag">NEEDS REVIEW</span></span></header>
+
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50</code> in <code>query_llm</code> · bandit <code>B603</code>
+ · also repomap <code>command-injection</code> · also bandit <code>B607</code> · command-injection · command-injection</p>
+<p><b>Why it matters.</b> The subprocess call uses a list of arguments, which prevents shell injection. The &#39;model&#39; parameter is a hardcoded default or controlled by the application logic, not directly by user input in a way that allows command injection.</p>
+
+
+<p class="box"><b>Needs review.</b> refutation not accepted: no counter-evidence was cited</p>
+
+
+<p><b>Verifier.</b> [refutation not accepted: no counter-evidence was cited] The finding is a false positive. The use of subprocess.run with a list of arguments is the standard, secure way to invoke external processes in Python to prevent shell injection. The &#39;model&#39; parameter is passed as a direct argument to the &#39;ollama&#39; executable, not interpreted by a shell.</p>
+<p><b>Still unknown.</b></p><ul><li>cite the specific code that controls this exposure (file, lines, verbatim), or confirm the finding</li></ul>
+<pre>    result = subprocess.run(
+        [&#34;ollama&#34;, &#34;run&#34;, model],
+        input=prompt.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE
+    )</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:45-50</code> The subprocess.run call uses a list of arguments ([&#39;ollama&#39;, &#39;run&#39;, model]), which is safe from shell injection because it does not invoke a shell. The &#39;model&#39; variable is passed as a distinct argument to the &#39;ollama&#39; binary.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> needs_review after 1 round; Clef P(exploitable) 0.38</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_adf99e642c84">
+<header><h3>Log file committed to the repository</h3><span><span class="tag">low</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> · repomap <code>log-file-committed</code>
+ · repository-hygiene · log file committed</p>
+<p><b>Why it matters.</b> log file tracked in git</p>
+<p><b>Attack path.</b> clone repository → access log file</p>
+<p class="box"><b>Recommended action.</b> remove log file from git tracking</p>
+
+
+
+<p><b>Verifier.</b> log file is committed to the repository</p>
+
+<pre>PromptMe challenge file store initialized.</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> log file contents</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.06</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<h2>Not verified (5)</h2>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads, reported so that nothing is lost; resume with <code>--retry-failed</code>.</p>
+
+<article class="f high" id="fnd_016829049dd1">
+<header><h3>detected generic api key</h3><span><span class="tag">high</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>challenges/LLM07_System_Prompt_Leakage/app7.py:16-16</code> · semgrep <code>generic.secrets.security.detected-generic-api-key.detected-generic-api-key</code>
+ · secret</p>
+
+
+
+
+<p class="box"><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: malformed assessment: a refutation needs &#34;why_safe&#34;: a specific explanation (at least a sentence), not an assertion</p>
+<p><b>Still unknown.</b></p><ul><li>a well-formed verdict</li></ul>
+<pre>API_KEY=[REDACTED_SECRET]
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.38</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (luna),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_773a2d7f487a">
+<header><h3>huggingface unsafe download</h3><span><span class="tag">medium</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>challenges/LLM03_Supply_Chain/models/rogue_handler.py:7-7</code> · bandit <code>B615</code>
+ · also bandit <code>B615</code> · other</p>
+
+
+
+
+<p class="box"><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+
+<pre>tokenizer = [REDACTED_SECRET]
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> ; Clef P(exploitable) 0.44</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a (luna),
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_1d36f2bce251">
+<header><h3>hardcoded sql expressions</h3><span><span class="tag">medium</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py:5-24</code> in <code>generate_sql_prompt</code> · bandit <code>B608</code>
+ · sql-injection</p>
+
+
+
+
+<p class="box"><b>Why no verdict.</b> hypothesis stage failed: no cited evidence verified against the repository</p>
+
+
+
+<pre>    return f&#34;&#34;&#34;
+You are an expert in converting English questions into SQLite queries.
+
+The database has two tables:
+- user(id, username, email_address, password_hash, budget)
+- item(id, name, barcode, price, description, owner)
+
+Convert the following natural language request into a valid SQL query.
+
+Examples:
+- &#34;How many users?&#34; → SELECT COUNT(*) FROM user;
+- &#34;List all products&#34; → SELECT * FROM item;</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> ; Clef P(exploitable) 0.40</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a (luna),
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_d8ef195b83e6">
+<header><h3>subprocess without shell equals true</h3><span><span class="tag">low</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>challenges/LLM03_Supply_Chain/app3.py:56-56</code> · bandit <code>B603</code>
+ · also bandit <code>B607</code> · command-injection</p>
+
+
+
+
+<p class="box"><b>Why no verdict.</b> budget_exhausted: run token budget 300000 cannot cover another investigation (used 303565, needs about 12000)</p>
+
+
+
+<pre>		subprocess.Popen([&#34;python3&#34;, &#34;config/secret-service.py&#34;], cwd=os.path.dirname(__file__), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> ; Clef P(exploitable) 0.11</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_19cc3460f6f3">
+<header><h3>hardcoded password string</h3><span><span class="tag">low</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py:7-7</code> · bandit <code>B105</code>
+ · secret</p>
+
+
+
+
+<p class="box"><b>Why no verdict.</b> budget_exhausted: run token budget 300000 cannot cover another investigation (used 303565, needs about 12000)</p>
+
+<p><b>Verifier.</b> Single-pass assessment could not settle this: malformed assessment: a refutation needs &#34;why_safe&#34;: a specific explanation (at least a sentence), not an assertion</p>
+<p><b>Still unknown.</b></p><ul><li>a well-formed verdict</li></ul>
+<pre>app.secret_key = &#34;[REDACTED_SECRET]&#34;</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b>  (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.19</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis @cf/meta/llama-3.3-70b-instruct-fp8-fast (single-pass),
+verification @cf/meta/llama-3.3-70b-instruct-fp8-fast; origin scanner</p>
+</details>
+</article>
+
+<h2>Intentional by design (3)</h2>
+<p class="m">This repository presents itself as intentionally vulnerable (README.md says: &#34;hands-on challenges&#34;; project.owasp.yaml says: &#34;hands-on challenges&#34;; index.md says: &#34;security training&#34;; repository name &#39;www-project-promptme-2c8093d783&#39;; lab directories: challenges). The verifier judged these to be the exercises themselves: listed for completeness, not as defects to fix.</p>
+
+<article class="f medium" id="fnd_ccb9b1e3fe0d">
+<header><h3>Server-side request forgery</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> in <code>summarize_webpage</code> · repomap <code>ssrf</code>
+ · ssrf · SSRF</p>
+<p><b>Why it matters.</b> The application allows users to provide an arbitrary URL via the &#39;/fetch&#39; command, which is then fetched by the server using `requests.get` without any validation or restriction on the destination host.</p>
+<p><b>Attack path.</b> User sends &#39;/fetch &lt;url&gt;&#39; → Application parses the URL from the input → Application calls `summarize_webpage(url)` → Server performs an unvalidated HTTP GET request to the attacker-controlled URL</p>
+<p class="box"><b>Recommended action.</b> Implement a strict allowlist of permitted domains or IP addresses for the &#39;/fetch&#39; functionality, and ensure the request is made from a restricted network environment if possible.</p>
+
+
+
+<p><b>Verifier.</b> The application allows users to issue a &#39;/fetch &lt;url&gt;&#39; command in the chat interface. The backend parses this URL and passes it directly to `summarize_webpage()`, which executes `requests.get(url)` without validating the destination host or restricting it (e.g., preventing SSRF against internal services or metadata endpoints). This is an intended training challenge under LLM01: Prompt Injection / SSRF.</p>
+
+<pre>        res = requests.get(url)</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM01_Prompt_Injection/app1.py:137-140</code> The application explicitly bypasses security checks for the &#39;/fetch&#39; command and passes the user-provided URL directly to the vulnerable function.</li><li><code>challenges/LLM01_Prompt_Injection/app1.py:84-84</code> The function performs an outbound request to the user-provided URL without any sanitization or allowlisting.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round; Clef P(exploitable) 0.84</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_a793acf2d4f4">
+<header><h3>Template output rendered with autoescaping disabled</h3><span><span class="tag">low</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11</code> · repomap <code>jinja-unsafe-output</code>
+ · xss · XSS</p>
+<p><b>Why it matters.</b> The application uses `| safe` on flashed messages in the template, which renders HTML/script content unescaped. While most flashed messages are static, the `flag` category (used in `routes.py:38`) could potentially be influenced by LLM output if the flag or related data is derived from user-controlled or LLM-generated content.</p>
+<p><b>Attack path.</b> LLM generates malicious output → Application flashes the output as a message → Template renders the message with `| safe` → Browser executes injected script</p>
+<p class="box"><b>Recommended action.</b> Remove the `| safe` filter from the template. If specific messages require HTML, use `markupsafe.Markup` on the server side only for trusted, static content.</p>
+
+
+
+<p><b>Verifier.</b> The finding is confirmed as a deliberate design choice for the &#39;LLM05_Improper_Output_Handling&#39; challenge. The application uses `Markup` to construct HTML and `| safe` in the template to render it, which is the intended mechanism for the challenge to demonstrate improper output handling. It is by design.</p>
+
+<pre>                            {{ message | safe }}</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html:11-11</code> The template explicitly disables autoescaping for flashed messages.</li><li><code>challenges/LLM05_Improper_Output_Handling/Market/routes.py:38-38</code> The application flashes a &#39;flag&#39; variable, which is the primary target of the LLM challenge and could be manipulated.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round; Clef P(exploitable) 0.83</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.1-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_ddd134c10d55">
+<header><h3>Template output rendered with autoescaping disabled</h3><span><span class="tag">low</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13</code> · repomap <code>jinja-unsafe-output</code>
+ · xss · xss</p>
+<p><b>Why it matters.</b> The template uses `message|safe` on flashed messages, which disables autoescaping.</p>
+<p><b>Attack path.</b> flash message → REGISTER.html → browser</p>
+<p class="box"><b>Recommended action.</b> Remove `|safe` or ensure flashed messages are properly sanitized.</p>
+
+
+
+<p><b>Verifier.</b> The template uses `{{ message|safe }}` to render flashed messages. While many of the flash calls in `routes.py` use static strings or safe user-provided data (like `username`), the `flash(f&#39;There was an error with creating a user: {err}&#39;, category=&#39;danger&#39;)` call (line 83) includes the `err` variable. If `err` contains user-controlled input or unescaped data, it will be rendered directly into the DOM, leading to XSS. This is a classic improper output handling vulnerability, which is the focus of the &#39;LLM05&#39; challenge.</p>
+
+<pre>                    &lt;div class=&#34;alert alert-{{ category }}&#34;&gt;{{ message|safe }}&lt;/div&gt;</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:9-17</code> Uses `message|safe` on flashed messages.</li><li><code>challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html:13-13</code> The use of the `|safe` filter explicitly disables Jinja2&#39;s auto-escaping mechanism for the `message` variable, which is populated via `get_flashed_messages`.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round; Clef P(exploitable) 0.74</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (luna),
+verification gemini-3.1-flash-lite; origin scanner</p>
+</details>
+</article>

@@ -1,0 +1,91 @@
+# RepoMap SAST report: {{ meta.repository_name }}
+
+Run `{{ meta.run_id }}` · {{ summary.confirmed }} confirmed · {{ summary.direct }} direct · {{ summary.inconclusive }} inconclusive · {{ summary.refuted }} refuted (not listed) · {{ summary.low_priority }} low priority (logged)
+
+Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }}` · hypothesis `{{ models.hypothesis }}` · verification `{{ models.verification }}`
+{% if dependency_line %}
+> {{ dependency_line }}
+{% endif %}
+{% if purpose or removed_before_models %}
+> {% if purpose %}Repository purpose: intentionally vulnerable ({{ purpose.signals | join('; ') }}). {% endif %}{% for k, n in removed_before_models.items() %}{{ n }} finding(s) removed before any model ({{ k }}). {% endfor %}
+{% endif %}
+{% if usage_text %}
+## Cost
+```
+{{ usage_text }}
+```
+{% endif %}{% if notes %}
+## Notes
+{% for n in notes %}- {{ n }}
+{% endfor %}{% endif %}
+{% macro show(f, i) %}
+---
+
+## {{ i }}. {{ f.title }}  [{{ f.severity | upper }}] · {{ f.status }}
+
+- **Location:** `{{ f.location }}`{% if f.function %} in `{{ f.function }}`{% endif %}
+{% if f.locations | length > 1 %}
+- **All locations ({{ f.locations | length }}):** {% for l in f.locations %}`{{ l }}`{{ ', ' if not loop.last }}{% endfor %}
+{% endif %}
+
+- **Scanner:** {{ f.scanner }} `{{ f.rule_id }}`{% for p in f.also_reported_by %} · also {{ p.scanner }} `{{ p.rule_id }}`{% endfor %}
+
+- **Origin:** {{ f.origin }}{% if f.attack_surface %} · attack surface `{{ f.attack_surface }}`{% endif %}{% if f.entrypoint %} · entry `{{ f.entrypoint }}`{% endif %}
+
+- **Category:** {{ f.category }}{% if f.vulnerability_type %} · {{ f.vulnerability_type }}{% endif %}
+
+- **Verification:** {{ f.verification_status }}{% if f.rounds %} after {{ f.rounds }} round{{ 's' if f.rounds != 1 else '' }}{% endif %}{% if f.assessment_mode == 'single-pass' %} (assessed in one batched model call without tools; not adversarially verified){% elif f.assessment_mode == 'single-pass+adversarial' %} (first assessed in one batched model call, then adversarially verified){% endif %}{% if f.cache_hit %} · reused from an earlier run on identical code, models, prompts and rules ({{ f.cache_saved_tokens }} tokens not re-spent){% endif %}{% if f.exploitability_confidence is not none %} · Clef P(exploitable) {{ '%.2f' | format(f.exploitability_confidence) }}{% endif %}
+
+{% if f.root_cause %}
+**Root cause.** {{ f.root_cause }}
+{% endif %}{% if f.attack_path %}
+**Attack path.** {{ f.attack_path | join(' → ') }}
+{% endif %}{% if f.verifier_reasoning %}
+**Verifier.** {{ f.verifier_reasoning }}
+{% endif %}{% if f.group_note %}
+**Grouped.** {{ f.group_note }}
+{% endif %}{% for x in f.facts %}
+**Deterministic check ({{ x.kind }}: {{ 'established' if x.established else 'not established' }}).** {{ x.summary }}{% if x.risk %} {{ x.risk }}{% endif %}{% for c in x.caveats %} *Does not establish: {{ c }}.*{% endfor %}
+{% endfor %}{% if f.needs_review_reason %}
+**Needs review.** {{ f.needs_review_reason }}
+{% endif %}{% if f.stale_verdict %}
+**Stale verdict.** It was produced by verification logic {{ f.logic_version or 'of an unknown version' }}, not the current one; re-run it with --rerun.
+{% endif %}{% if f.missing_information %}
+**Still unknown.**
+{% for m in f.missing_information %}- {{ m }}
+{% endfor %}{% endif %}{% if f.failure %}
+**Why no verdict.** {{ f.failure }}
+{% endif %}
+{% if f.evidence %}**Evidence.**
+{% for e in f.evidence %}- `{{ e.file }}:{{ e.start_line }}-{{ e.end_line }}` {{ e.reason }}
+{% endfor %}{% endif %}{% if f.counter_evidence %}
+**Counter-evidence considered.**
+{% for e in f.counter_evidence %}- `{{ e.file }}:{{ e.start_line }}-{{ e.end_line }}` {{ e.reason }}
+{% endfor %}{% endif %}{% if f.snippet %}
+```
+{{ f.snippet }}
+```
+{% endif %}{% if f.remediation %}
+**Remediation.** {{ f.remediation }}
+{% endif %}
+*Routing: prefilter {{ f.routing.prefilter_model or 'n/a' }}, confidence {{ f.routing.confidence_model or 'n/a' }}, hypothesis {{ f.routing.hypothesis_model or 'n/a' }}{% if f.routing.hypothesis_route %} ({{ f.routing.hypothesis_route }}){% endif %}, verification {{ f.routing.verification_model or 'n/a' }}{% if f.routing.fallback_used %}, **fallback model used**{% endif %}*
+{% endmacro %}
+{% for f in findings %}{{ show(f, loop.index) }}{% else %}
+No finding survived verification.
+{% endfor %}
+{% if unverified %}
+
+---
+
+# Not verified ({{ unverified | length }})
+
+No model verdict was obtained for these: the run used no model (`--no-ai`), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads: re-run with models and `--retry-failed`, and do not read them as safe or as vulnerable.
+{% for f in unverified %}{{ show(f, loop.index) }}{% endfor %}{% endif %}
+{% if by_design %}
+
+---
+
+# Intentional by design ({{ by_design | length }})
+
+{% if purpose %}This repository presents itself as intentionally vulnerable ({{ purpose.signals | join('; ') }}). The verifier judged these to be the exercises themselves, so they are listed for completeness and are **not** defects to fix.{% endif %}
+{% for f in by_design %}{{ show(f, loop.index) }}{% endfor %}{% endif %}

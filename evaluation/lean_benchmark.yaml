@@ -1,0 +1,14 @@
+# The configuration of the PromptMe token benchmark (evaluation/token_benchmark.py): one consistent model layout for the whole run, free tiers only.
+# hypothesis: the Gemini Flash family (each model has its own daily quota; the pool uses them in turn). verification and the single pass: Cloudflare llama-3.3-70b,
+# an independent vendor. No fallback model is configured: if a quota runs out the run is reported as incomplete, never as a clean result.
+profile: lean
+models:
+  hypothesis:
+    primary:
+      provider: pool
+      model: "gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite"
+    fallback: null
+  verification: {provider: cloudflare, model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"}
+parallel: 2
+thresholds:
+  max_run_tokens: 300000          # a safety stop, deliberately above the 200,000 target: the benchmark measures what the run NEEDS and does not trade findings for the target

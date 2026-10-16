@@ -1,0 +1,639 @@
+{
+  "tool": "repomap-triage",
+  "run": {
+    "run_id": "promptme_v2b",
+    "repository": "C:\\Users\\sripr\\.repomap\\repos\\www-project-promptme-2c8093d783",
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "config_fingerprint": null
+  },
+  "metrics": {
+    "scanner": {
+      "raw": 65,
+      "unique": 65,
+      "duplicates_removed": 0,
+      "per_scanner": {
+        "repomap": 65
+      },
+      "errors": {},
+      "diagnostics": {
+        "repomap": {
+          "status": "ok",
+          "mode": "native-engine+git-history",
+          "files_scanned": null,
+          "findings_raw": 67,
+          "findings_normalized": 65,
+          "suspicious": false,
+          "seconds": 0.1
+        }
+      }
+    },
+    "qwen_prefilter": {
+      "filtered": 0,
+      "kept": 3,
+      "model_dropped": 0,
+      "signal_dropped": 0,
+      "duplicates_removed": 0,
+      "function_summaries": 0,
+      "schema_failures": 0,
+      "kept_without_model_answer": 0,
+      "incorrectly_removed": "needs labelled data: see the prefilter audit in docs/triage.md"
+    },
+    "clef": {
+      "scored": 1,
+      "errors": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 1,
+      "exploitable_yes": 0,
+      "exploitable_no": 1,
+      "calibrated": false,
+      "to_hypothesis": 1,
+      "direct": 0,
+      "low_priority": 0,
+      "backend": "cloudflare:@cf/cloudflare/clef-flash"
+    },
+    "hypothesis": {
+      "created": 2,
+      "failed": 0,
+      "tool_calls": 2,
+      "invalid_tool_args": 0,
+      "schema_failures": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "qwen_served": 0,
+      "qwen_fallbacks_for_outage": 0,
+      "luna_escalations": 0,
+      "primary_served": 2
+    },
+    "verification": {
+      "confirmed": 1,
+      "refuted": 0,
+      "inconclusive": 0,
+      "rounds": {
+        "1": 1,
+        "2": 1
+      },
+      "tool_calls": 4,
+      "downgraded_verdicts": 1,
+      "verifier_unavailable": 0,
+      "attempt_retries": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 0,
+      "findings_with_verifier_failures": 0
+    },
+    "precision": {
+      "removed_before_models": {},
+      "repo_context": {
+        "kind": "intentionally_vulnerable",
+        "signals": [
+          "README.md says: \"hands-on challenges\"",
+          "project.owasp.yaml says: \"hands-on challenges\"",
+          "index.md says: \"security training\"",
+          "repository name 'www-project-promptme-2c8093d783'",
+          "lab directories: challenges"
+        ],
+        "lab_paths": [
+          "challenges"
+        ]
+      }
+    },
+    "final": {
+      "by_design": 0,
+      "confirmed_vulnerabilities": 1,
+      "confirmed_incl_by_design": 1,
+      "false_positives_refuted": 0,
+      "inconclusive": 0,
+      "unverified": 0,
+      "needs_review": 0,
+      "stale_verdicts": 0,
+      "not_investigated_cap": 0,
+      "inconclusive_after_investigation": 0,
+      "inconclusive_for_infrastructure": 0,
+      "inconclusive_genuine": 0,
+      "direct_reports": 2,
+      "low_priority_logged": 0,
+      "dropped_by_prefilter": 62
+    },
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "pool:gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite",
+      "hypothesis_fallback": null,
+      "verification": "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "cost": {
+      "stage_seconds": {
+        "scan": 0.14,
+        "prefilter": 0.38,
+        "confidence": 1.33,
+        "investigation": 362.39,
+        "report": 0.0
+      },
+      "tokens": {
+        "prefilter": {
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "models": {},
+          "unavailable_calls": 0
+        },
+        "hypothesis": {
+          "calls": 6,
+          "tokens_in": 13179,
+          "tokens_out": 1010,
+          "models": {
+            "gemini-3.8-flash": 1,
+            "gemini-3.1-flash-lite": 2,
+            "gemini-3.5-flash": 2,
+            "gemini-3.7-flash": 1
+          },
+          "unavailable_calls": 0
+        },
+        "verifier": {
+          "calls": 5,
+          "tokens_in": 10007,
+          "tokens_out": 778,
+          "models": {
+            "@cf/meta/llama-3.3-70b-instruct-fp8-fast": 5
+          },
+          "unavailable_calls": 0
+        }
+      }
+    },
+    "states": {
+      "DIRECT_REPORT": 2,
+      "DROPPED": 62,
+      "CONFIRMED": 1
+    },
+    "stack": {
+      "languages": {
+        "ruby": 1,
+        "python": 36,
+        "javascript": 2
+      },
+      "frameworks": [
+        "flask"
+      ],
+      "iac": {
+        "ci": 2,
+        "docker": 2
+      },
+      "dependencies": 48,
+      "scanner_plan": {
+        "mode": "explicit",
+        "run": [
+          "repomap"
+        ],
+        "skipped": {},
+        "why": {}
+      }
+    },
+    "dependencies": {
+      "packages": 48,
+      "direct": 48,
+      "transitive": 0,
+      "by_ecosystem": {
+        "pypi": 48
+      },
+      "by_version_kind": {
+        "unspecified": 8,
+        "exact": 33,
+        "range": 7
+      },
+      "resolved_exactly": 33,
+      "unresolved": 15,
+      "manifests": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt",
+        "challenges/LLM09_Misinformation/requirements.txt",
+        "challenges/LLM10_Unbounded_Consumption/requirements.txt",
+        "requirements.txt"
+      ],
+      "lockfiles": [],
+      "manifests_without_lockfile": [
+        "challenges/LLM01_Prompt_Injection/requirements.txt",
+        "challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt",
+        "challenges/LLM05_Improper_Output_Handling/requirements.txt",
+        "challenges/LLM09_Misinformation/requirements.txt",
+        "challenges/LLM10_Unbounded_Consumption/requirements.txt",
+        "requirements.txt"
+      ],
+      "version_conflicts": [],
+      "osv": {
+        "state": "not_run"
+      }
+    },
+    "usage": {
+      "stages": {
+        "qwen": {
+          "findings": 3,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": true
+        },
+        "clef": {
+          "findings": 1,
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": false
+        },
+        "hypothesis": {
+          "findings": 1,
+          "model_calls": 5,
+          "tool_calls": 2,
+          "cache_hits": 0,
+          "tokens": 14172,
+          "tokens_in": 13167,
+          "tokens_out": 1005
+        },
+        "verifier": {
+          "findings": 1,
+          "model_calls": 4,
+          "tool_calls": 4,
+          "cache_hits": 1,
+          "tokens": 10733,
+          "tokens_in": 9961,
+          "tokens_out": 772
+        }
+      },
+      "retry_calls": 1,
+      "total": {
+        "model_calls": 10,
+        "tool_calls": 6,
+        "cache_hits": 1,
+        "tokens_in": 23128,
+        "tokens_out": 1777,
+        "hosted_tokens": 24905,
+        "tokens_incl_local": 24905
+      },
+      "scanner_findings": 65,
+      "ai_candidates": 1,
+      "confirmed": 1,
+      "ratios": {
+        "tokens_per_scanner_finding": 383.2,
+        "tokens_per_ai_candidate": 24905.0,
+        "tool_calls_per_ai_candidate": 6.0,
+        "model_calls_per_confirmed": 9.0,
+        "tokens_per_confirmed": 24905.0
+      },
+      "runtime_seconds": 364.2,
+      "budget": {
+        "limit": 300000,
+        "used": 24905,
+        "remaining": 275095,
+        "exhausted": false,
+        "reason": "",
+        "reserve": 25000
+      },
+      "tiers": {
+        "0": 1,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "budget_exhausted_findings": 0,
+      "tool_cache": {
+        "entries": 5,
+        "hits": 1,
+        "misses": 5
+      }
+    },
+    "origins": {
+      "scanner_only": {
+        "candidates": 3,
+        "confirmed": 1,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 2,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "attack_surface_only": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "both": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "duplicates_removed": {
+        "total": 0,
+        "attack_surface_nominations": 0
+      },
+      "surface": null
+    }
+  },
+  "notes": [
+    "stack: languages python (36), javascript (2), ruby (1); frameworks flask; infrastructure ci (2), docker (2)",
+    "scanner plan: explicit: repomap",
+    "scanner repomap: 2 finding(s) were suppressed by the native engine's own suppression rules and are not candidates",
+    "dependencies: 15 of 48 package(s) have no exact version (a range or none declared), so they cannot be checked against vulnerability advisories; commit a lockfile to fix that",
+    "dependencies: no lockfile found for challenges/LLM01_Prompt_Injection/requirements.txt, challenges/LLM02_Sensitive_Information_Disclosure/requirements.txt, challenges/LLM05_Improper_Output_Handling/requirements.txt, challenges/LLM09_Misinformation/requirements.txt, challenges/LLM10_Unbounded_Consumption/requirements.txt"
+  ],
+  "findings": [
+    {
+      "id": "fnd_be4a32c15604",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 4,
+      "line_end": 4,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4",
+      "function": "",
+      "message": "A password-assignment was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_d12b37286f1f",
+      "status": "DIRECT_REPORT",
+      "scanner": "repomap",
+      "rule_id": "secret-in-history",
+      "title": "Credential exposed in git history",
+      "category": "secret",
+      "severity": "critical",
+      "file": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7",
+      "function": "",
+      "message": "A private-key was committed at fdec2854a776 and is reachable from any clone even though it is deleted since.",
+      "snippet": "",
+      "also_reported_by": [],
+      "family": "secret-in-history",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "history-secret",
+          "established": true,
+          "summary": "git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits",
+          "evidence": [
+            {
+              "kind": "history",
+              "commit": "fdec285",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2025-08-15",
+              "reason": "added in fdec285 (2025-08-15): PromptMe moved to OWASP"
+            },
+            {
+              "kind": "history",
+              "commit": "9f8c55c",
+              "path": "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+              "date": "2026-07-23",
+              "reason": "removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency"
+            }
+          ],
+          "risk": "Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history.",
+          "caveats": [
+            "liveness of the credential is NOT assessed: it may have been rotated",
+            "whether the repository is public is not established here"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": -1,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": null,
+      "exploitability_confidence": null,
+      "reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "verification_status": "direct_report",
+      "verifier_reasoning": "Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.",
+      "missing_information": [],
+      "remediation": "Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "",
+        "confidence_model": "",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "",
+        "escalated": false
+      }
+    },
+    {
+      "id": "fnd_b68c9268e994",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "curl-pipe-shell",
+      "title": "Remote script piped straight into a shell",
+      "category": "configuration",
+      "severity": "medium",
+      "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+      "line_start": 22,
+      "line_end": 22,
+      "location": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22",
+      "function": "",
+      "message": "A downloaded script is executed with no checksum or signature check.",
+      "snippet": "RUN curl -fsSL https://ollama.com/install.sh | bash",
+      "also_reported_by": [],
+      "family": "curl-pipe-shell",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "remote-script-executed",
+          "established": true,
+          "summary": "a script is downloaded and executed in one step with no checksum or signature check in the command",
+          "evidence": [
+            {
+              "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+              "start_line": 22,
+              "end_line": 22,
+              "quote": "RUN curl -fsSL https://ollama.com/install.sh | bash",
+              "reason": "the command that downloads a script and runs it"
+            }
+          ],
+          "risk": "Whatever the remote server returns at build time runs with the build's privileges (root unless a USER is set). A compromised or impersonated server, or a tampered response, therefore runs arbitrary code inside the image and on every machine that builds or runs it.",
+          "caveats": [
+            "TLS protects the transfer but not the content the server chooses to send",
+            "does not say whether the image is built from an untrusted network"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "stale_verdict": false,
+      "logic_version": "2",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile:22-22"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "unverified remote script execution",
+      "root_cause": "The Dockerfile downloads and executes a script directly from a remote host via `curl -fsSL ... | bash` without checksum or digital signature verification.",
+      "attack_path": [
+        "An attacker compromises the remote host or performs a network interception during the Docker build process",
+        "The Docker engine executes `RUN curl -fsSL https://ollama.com/install.sh | bash` as root",
+        "Arbitrary malicious script commands served by the endpoint are executed directly in the build container"
+      ],
+      "evidence": [
+        {
+          "file": "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+          "start_line": 22,
+          "end_line": 22,
+          "quote": "RUN curl -fsSL https://ollama.com/install.sh | bash",
+          "reason": "Executes remote shell script directly via curl piped to bash without checksum or signature check.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2355,
+      "reasoning": "Clef-flash P(exploitable)=0.235, P(needs_context)=0.059; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "[by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] The code in the Dockerfile downloads and executes a script from a remote host without verifying its integrity, which could lead to arbitrary code execution if the remote host is compromised or the network connection is intercepted.",
+      "missing_information": [],
+      "remediation": "Download the script or binary artifact, verify its SHA-256 hash or GPG signature against a known pinned value, and execute only after verification succeeds.",
+      "rounds": 2,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "gemini-3.5-flash",
+        "verification_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    }
+  ]
+}

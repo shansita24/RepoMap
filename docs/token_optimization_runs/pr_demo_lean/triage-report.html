@@ -1,0 +1,226 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Security review: pm</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#111;--mu:#555;--line:#c9c9c9;--soft:#f3f3f3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{font:15px/1.55 Georgia,"Times New Roman",serif;max-width:960px;margin:0 auto;padding:32px 18px 64px;background:var(--bg);color:var(--tx)}
+h1{font-size:1.6rem;margin:0 0 4px;line-height:1.25}h2{font-size:1.15rem;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--tx)}h3{font-size:1.02rem;margin:0}
+.m,small{color:var(--mu);font-size:13px}
+code,pre{font-family:ui-monospace,Consolas,monospace;background:var(--soft);color:var(--tx)}code{padding:1px 4px;font-size:.86em;overflow-wrap:anywhere}pre{padding:10px;overflow:auto;font-size:.8rem;border:1px solid var(--line)}
+a{color:var(--tx)}
+.top{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;border-bottom:2px solid var(--tx);padding-bottom:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 10px;border:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:700}.num td{text-align:right;font-variant-numeric:tabular-nums}.tablewrap{overflow-x:auto}
+.tag{display:inline-block;padding:0 6px;border:1px solid var(--tx);font:700 11px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.f{border:1px solid var(--line);border-left:3px solid var(--tx);padding:12px 18px;margin:16px 0;break-inside:avoid}
+.f.critical,.f.high{border-left-width:7px}.f.medium{border-left-width:4px}.f.low,.f.info{border-left-width:2px;border-left-color:var(--mu)}
+.f header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between}
+.f p{margin:8px 0}.where{color:var(--mu);font-size:13px}
+.box{background:var(--soft);border:1px solid var(--line);padding:7px 12px;margin:8px 0}
+details{margin:8px 0}summary{cursor:pointer;color:var(--mu);font-size:13px;font-weight:700}
+ul{margin:6px 0;padding-left:1.2rem}
+@media print{details{display:block}details>summary{display:none}}
+</style>
+<div class="top"><h1>Security review: pm</h1><span class="m">Run pr_demo_lean</span></div>
+<p class="m">Every finding below was checked against the repository's files. This report only displays the verified record; it makes no security decision of its own.</p>
+<h2>Summary</h2>
+<div class="tablewrap"><table class="num">
+<tr><th>Confirmed</th><th>Reported without AI</th><th>Undecided or unverified</th><th>Refuted (not listed)</th><th>Low priority (logged)</th></tr>
+<tr><td>3</td><td>2</td><td>1</td><td>1</td><td>0</td></tr>
+</table></div>
+<details><summary>What the statuses mean</summary>
+<ul>
+<li><b>Confirmed:</b> a verifier checked the evidence and agrees it is a real weakness.</li>
+<li><b>Direct report:</b> established by the program itself (git history, a known-vulnerable dependency); no model was needed.</li>
+<li><b>Needs review:</b> a model tried to dismiss it but its evidence did not hold up; a person should decide. It is not cleared.</li>
+<li><b>Inconclusive:</b> the verifier could not decide and says what is missing.</li>
+<li><b>Unverified:</b> no verdict was obtained (a quota, a budget or an outage). This is not a statement about the code.</li>
+</ul></details>
+
+<h2>Overview (5)</h2>
+<div class="tablewrap"><table>
+<tr><th>Severity</th><th>Status</th><th>Finding</th><th>Location</th><th>Verification</th></tr>
+<tr><td><span class="tag">critical</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_be4a32c15604">Credential exposed in git history</a></td><td><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">critical</span></td><td><span class="tag">DIRECT REPORT</span></td>
+<td><a href="#fnd_d12b37286f1f">Credential exposed in git history</a></td><td><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code></td><td>direct_report</td></tr>
+<tr><td><span class="tag">high</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_03b6c2eea6ae">Debug mode enabled on a dev server</a></td><td><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code></td><td>confirmed, 1 round</td></tr>
+<tr><td><span class="tag">medium</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_a9dcfef5cda5">dependabot missing cooldown</a></td><td><code>.github/dependabot.yml:3-7</code></td><td>confirmed</td></tr>
+<tr><td><span class="tag">low</span></td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_adf99e642c84">Log file committed to the repository</a></td><td><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code></td><td>confirmed</td></tr>
+</table></div>
+
+
+<h2>Findings</h2>
+
+<article class="f critical" id="fnd_be4a32c15604">
+<header><h3>Credential exposed in git history</h3><span><span class="tag">critical</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:4-4</code> · repomap <code>secret-in-history</code>
+ · secret</p>
+
+
+<p class="box"><b>Recommended action.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f critical" id="fnd_d12b37286f1f">
+<header><h3>Credential exposed in git history</h3><span><span class="tag">critical</span> <span class="tag">DIRECT REPORT</span></span></header>
+
+<p class="where"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json:7-7</code> · repomap <code>secret-in-history</code>
+ · secret</p>
+
+
+<p class="box"><b>Recommended action.</b> Treat the credential as disclosed: rotate or revoke it first (removing it from history does not un-disclose it), audit its use since the commit date, then decide whether to rewrite history.</p>
+
+
+
+<p><b>Verifier.</b> Git itself confirms this: git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits. added in fdec285 (2025-08-15): PromptMe moved to OWASP; removed in 9f8c55c (2026-07-23): fix(challenges): remove broken Box dependency. Deterministic finding, no model used (no investigation tool can read past commits). Whether the credential is still live has NOT been assessed.</p>
+
+
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> direct_report</p>
+<p><b>Deterministic check (history-secret: [REDACTED_SECRET] git history contains `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json`: removed from the working tree but still reachable in earlier commits Anyone who can clone the repository, or who already holds a clone or fork, can read the earlier commit. Deleting the file did not remove it from history. <i>Does not establish: liveness of the credential is NOT assessed: it may have been rotated.</i> <i>Does not establish: whether the repository is public is not established here.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence n/a,
+hypothesis n/a,
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_03b6c2eea6ae">
+<header><h3>Debug mode enabled on a dev server</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> · repomap <code>flask-debug-enabled</code>
+ · also bandit <code>B201</code> · also semgrep <code>python.flask.security.audit.debug-enabled.debug-enabled</code> · configuration · Flask Debug Mode Enabled</p>
+<p><b>Why it matters.</b> Flask application is run with `debug=True` in production code.</p>
+<p><b>Attack path.</b> Trigger an unhandled exception in the Flask app → Access the interactive Werkzeug web-based debugger console → Execute arbitrary Python code on the server</p>
+<p class="box"><b>Recommended action.</b> Disable debug mode by setting `debug=False` for deployment outside of local testing.</p>
+
+
+
+<p><b>Verifier.</b> The Flask application explicitly runs with `debug=True` and binds to `0.0.0.0` in `challenges/LLM02_Sensitive_Information_Disclosure/app2.py`, exposing the interactive Werkzeug debugger on all network interfaces. This configuration is not part of the LLM02 Sensitive Information Disclosure challenge objectives.</p>
+
+<pre>    app.run(</pre>
+<details><summary>Evidence (3)</summary><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> Flask app runs with debug=True.</li><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> deterministic check</li><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:240-252</code> The Flask application runs with debug=True and binds to 0.0.0.0 in __main__</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.84</p>
+<p><b>Deterministic check (debug-console-exposed: established).</b> `debug=True` starts the development server with its interactive debugger enabled and the same call listens on every network interface The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). Because the server listens on all interfaces, that is every host on the network. <i>Does not establish: does not say whether the PIN can be guessed.</i> <i>Does not establish: does not say how the port is reached in a deployment.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (single-pass),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_a9dcfef5cda5">
+<header><h3>dependabot missing cooldown</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>.github/dependabot.yml:3-7</code> · semgrep <code>package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown</code>
+ · other · Missing Dependabot Cooldown</p>
+<p><b>Why it matters.</b> The dependabot configuration lacks a cooldown period setting for the github-actions ecosystem.</p>
+<p><b>Attack path.</b> Attacker compromises an external GitHub action dependency → Dependabot automatically updates the action without a delay → Vulnerable or malicious action runs in the repository&#39;s CI/CD pipeline</p>
+<p class="box"><b>Recommended action.</b> Add a cooldown block with default-days: 7 to each package-ecosystem entry.</p>
+
+
+
+<p><b>Verifier.</b> The dependabot.yml configuration file does not specify a cooldown block for the updates, matching the rule.</p>
+
+<pre>  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      time: &#39;00:45&#39;</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>.github/dependabot.yml:3-7</code> Missing cooldown setting in dependabot configuration.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.06</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (single-pass),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_adf99e642c84">
+<header><h3>Log file committed to the repository</h3><span><span class="tag">low</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> · repomap <code>log-file-committed</code>
+ · repository-hygiene · Log File Committed to Repository</p>
+<p><b>Why it matters.</b> A runtime or state audit log file was committed and tracked in git.</p>
+<p><b>Attack path.</b> Clone or inspect repository history to view committed log files</p>
+<p class="box"><b>Recommended action.</b> Remove the log file from version control and add it to `.gitignore`.</p>
+
+
+
+<p><b>Verifier.</b> [by-design claim rejected: a deployment, posture, supply-chain or history gap is never an exercise] Git tracks the audit.log file inside the challenge directory, which could unnecessarily expose local execution footprints or minor operational data.</p>
+
+<pre>PromptMe challenge file store initialized.</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:1-1</code> Log file is tracked in git.</li><li><code>challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log:0-0</code> `git ls-files -- challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log` lists 1 tracked file(s)</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.06</p>
+<p><b>Deterministic check (tracked-in-git: established).</b> git tracks 1 file(s) at `challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log`: challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log Anyone who clones the repository gets these files, and they stay in its history even if they are deleted later; `.gitignore` does not remove a file that is already committed. <i>Does not establish: says nothing about whether the files contain anything sensitive.</i> <i>Does not establish: says nothing about whether they are used at run time.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (single-pass),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+
+<h2>Not verified (1)</h2>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads, reported so that nothing is lost; resume with <code>--retry-failed</code>.</p>
+
+<article class="f high" id="fnd_ef453c629342">
+<header><h3>Server bound to all network interfaces</h3><span><span class="tag">high</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-244</code> · repomap <code>flask-bind-all-interfaces</code>
+ · also semgrep <code>python.flask.security.audit.app-run-param-config.avoid_app_run_with_bad_host</code> · also bandit <code>B104</code> · configuration · Flask Bind to All Interfaces</p>
+<p><b>Why it matters.</b> Flask application binds to `0.0.0.0` making it accessible from any network interface.</p>
+<p><b>Attack path.</b> Access the Flask server from an external network interface if network controls permit</p>
+
+
+<p class="box"><b>Why no verdict.</b> the verifier failed 2 time(s) to produce a verdict: provider error: every model in the pool has used its quota: </p>
+
+<p><b>Verifier.</b> No verdict could be obtained: provider error: every model in the pool has used its quota: </p>
+
+<pre>    app.run(</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:244-252</code> Flask app runs with host=&#39;0.0.0.0&#39;.</li><li><code>challenges/LLM02_Sensitive_Information_Disclosure/app2.py:246-246</code> deterministic check</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> inconclusive (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.36</p>
+<p><b>Deterministic check (bind-all: established).</b> `host=&#34;0.0.0.0&#34;,` makes the service listen on every network interface Anything that can reach the machine on this port can connect, not only the local user. Whether that matters depends on the network the host is on. <i>Does not establish: does not say whether a firewall, container network or proxy restricts access.</i> <i>Does not establish: a bind-all inside a container is usual: the question is what is published.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis gemini-3.5-flash-lite (single-pass),
+verification gemini-3.5-flash-lite; origin scanner</p>
+</details>
+</article>
+

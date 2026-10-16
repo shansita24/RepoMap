@@ -45,10 +45,13 @@ class ProviderUnavailable(RuntimeError):
 class ProviderError(RuntimeError):
     """One call failed (network, auth, quota, malformed response)."""
 
-    def __init__(self, message: str, *, retryable: bool = False, fatal: bool = False):
+    def __init__(self, message: str, *, retryable: bool = False, fatal: bool = False, retry_after: float | None = None,
+                 quota_exhausted: bool = False):
         super().__init__(message)
         self.retryable = retryable          # worth retrying the same provider
         self.fatal = fatal                  # this provider cannot work (bad key, unknown model)
+        self.retry_after = retry_after      # seconds the provider asked us to wait (Retry-After header, or "retry in 12s" in the body)
+        self.quota_exhausted = quota_exhausted   # a per-day (not per-minute) quota is spent: waiting a minute will not help
 
 
 @dataclass
@@ -56,11 +59,14 @@ class Usage:
     tokens_in: int = 0
     tokens_out: int = 0
     calls: int = 0
+    cached_in: int | None = None        # input tokens the provider says it served from a prompt cache; None = the provider did not report it
 
     def add(self, other: "Usage") -> None:
         self.tokens_in += other.tokens_in
         self.tokens_out += other.tokens_out
         self.calls += other.calls
+        if other.cached_in is not None:
+            self.cached_in = (self.cached_in or 0) + other.cached_in
 
 
 @dataclass
@@ -95,6 +101,23 @@ def scrub(text: str, secrets: tuple[str, ...] = ()) -> str:
     return _KEY_LIKE.sub("<redacted>", text)
 
 
+def _rate_limit_hints(err, raw: str) -> tuple[float | None, bool]:
+    """(seconds to wait, whether a DAILY quota is the cause) from a 429. The wait comes from the Retry-After header, else from the body
+    (`"retryDelay": "17s"` or "retry in 17.2s"); a quota id naming a per-day limit means waiting a minute will not help."""
+    import re
+    wait = None
+    try:
+        ra = err.headers.get("Retry-After") if getattr(err, "headers", None) else None
+        wait = float(ra) if ra else None
+    except (TypeError, ValueError):
+        wait = None
+    if wait is None:
+        m = re.search(r'retryDelay"?\s*:\s*"?(\d+(?:\.\d+)?)s', raw) or re.search(r"retry in (\d+(?:\.\d+)?)s", raw, re.I)
+        wait = float(m.group(1)) if m else None
+    daily = bool(re.search(r"PerDay|per day|daily", raw, re.I))
+    return wait, daily
+
+
 def _post(url: str, body: dict, headers: dict, timeout: int, secrets: tuple[str, ...] = ()) -> dict:
     data = json.dumps(body).encode("utf-8")
     from .. import __version__
@@ -105,10 +128,12 @@ def _post(url: str, body: dict, headers: dict, timeout: int, secrets: tuple[str,
         with urllib.request.urlopen(req, timeout=timeout) as r:                    # noqa: S310 - fixed https/http URLs
             return json.loads(r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        detail = scrub(e.read().decode("utf-8", "replace")[:400], secrets) if hasattr(e, "read") else ""
+        raw = e.read().decode("utf-8", "replace") if hasattr(e, "read") else ""
+        detail = scrub(raw[:400], secrets)
         auth = e.code in (401, 403)
-        raise ProviderError(f"HTTP {e.code}: {detail}", retryable=e.code in (408, 409, 425, 429, 500, 502, 503, 504),
-                            fatal=auth or e.code == 404)
+        wait, daily = _rate_limit_hints(e, raw)
+        raise ProviderError(f"HTTP {e.code}: {detail}", retryable=e.code in (408, 409, 425, 429, 500, 502, 503, 504) and not (e.code == 429 and daily),
+                            fatal=auth or e.code == 404, retry_after=wait, quota_exhausted=bool(e.code == 429 and daily))
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ProviderError(f"network error: {scrub(str(e), secrets)}", retryable=True)
     except ValueError as e:
@@ -207,7 +232,9 @@ class OpenAIProvider:
         except (KeyError, IndexError, TypeError):
             raise ProviderError("response had no choices", retryable=True)
         u = data.get("usage") or {}
-        return Reply(text, Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0), 1), self.name, self.model)
+        cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
+        return Reply(text, Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0), 1, cached if isinstance(cached, int) and not isinstance(cached, bool) else None),
+                     self.name, self.model)
 
 
 class AnthropicProvider:
@@ -235,7 +262,9 @@ class AnthropicProvider:
         except (KeyError, TypeError):
             raise ProviderError("anthropic returned no content", retryable=True)
         u = data.get("usage") or {}
-        return Reply(text, Usage(u.get("input_tokens", 0), u.get("output_tokens", 0), 1), self.name, self.model)
+        read, made = u.get("cache_read_input_tokens"), u.get("cache_creation_input_tokens")
+        tin = u.get("input_tokens", 0) + (read or 0) + (made or 0)             # Anthropic reports cache reads and writes apart from input_tokens
+        return Reply(text, Usage(tin, u.get("output_tokens", 0), 1, read if isinstance(read, int) and not isinstance(read, bool) else None), self.name, self.model)
 
 
 # ---------------------------------------------------------------------------
@@ -244,10 +273,11 @@ class AnthropicProvider:
 
 class ProviderChain:
     """Tries providers in order. A provider that is *unusable* (auth failure, unknown model, repeated
-    network failure) is skipped for the rest of the run; a transient error is retried once first.
+    network failure) is skipped for the rest of the run; a transient error is retried with
+    exponential backoff (about 80 s in all) first.
     Which provider answered is recorded on every Reply, so a report can say so."""
 
-    def __init__(self, providers: list[ChatProvider], *, retries: int = 1, sleep: Callable[[float], None] = time.sleep):
+    def __init__(self, providers: list[ChatProvider], *, retries: int = 4, sleep: Callable[[float], None] = time.sleep):
         if not providers:
             raise ProviderUnavailable("no AI provider configured")
         self.providers = providers
@@ -257,6 +287,8 @@ class ProviderChain:
         self.usage = Usage()
         self.by_model: dict[str, Usage] = {}
         self.served: dict[str, int] = {}        # provider name -> calls it actually answered
+        self.retry_count = 0                    # transient errors that were retried
+        self.failure_count = 0                  # calls that ended in ProviderUnavailable
         self._lock = threading.Lock()
         self.name = "->".join(p.name for p in providers)
         self.model = providers[0].model
@@ -285,10 +317,14 @@ class ProviderChain:
                         errors.append(f"{p.name}: {self.dead[p.name]}")
                         break
                     if e.retryable and attempt < self.retries:
-                        self._sleep(1.5 * (attempt + 1))
+                        with self._lock:
+                            self.retry_count += 1
+                        self._sleep(min(60.0, 2.0 * 3 ** attempt))      # 2, 6, 18, 54 s: rides out a short outage
                         continue
                     errors.append(f"{p.name}: {str(e)[:160]}")
                     break                       # a rejected request is not a dead provider: only auth/404 are fatal
+        with self._lock:
+            self.failure_count += 1
         raise ProviderUnavailable("every AI provider failed: " + "; ".join(errors))
 
 
@@ -311,14 +347,16 @@ class ModelRouter:
 
     def describe(self) -> dict:
         served: dict[str, int] = {}
-        for c in ([self.reasoning] if self.fast is self.reasoning else [self.fast, self.reasoning]):
+        chains = [self.reasoning] if self.fast is self.reasoning else [self.fast, self.reasoning]
+        for c in chains:
             for k, v in c.served.items():
                 served[k] = served.get(k, 0) + v
         primary = {self.fast.providers[0].name, self.reasoning.providers[0].name}
         return {"fast": self.fast.name, "reasoning": self.reasoning.name,
                 "local_only": self.fast.local_only and self.reasoning.local_only, "served_by": served,
                 "fallback_calls": sum(v for k, v in served.items() if k not in primary),
-                "dead_providers": {**self.fast.dead, **self.reasoning.dead}}
+                "dead_providers": {**self.fast.dead, **self.reasoning.dead},
+                "provider_retries": sum(c.retry_count for c in chains), "provider_failures": sum(c.failure_count for c in chains)}
 
 
 # ---------------------------------------------------------------------------
@@ -382,6 +420,12 @@ def _cloud_provider(kind: str, model: str, env) -> ChatProvider | None:
                 name = f"{slug}/{name}"
             return OpenAIProvider(name, pk, env.get("REPOMAP_LLM_BASE_URL", "https://api.portkey.ai/v1"), "portkey")
         return None
+    if kind == "gemini":
+        # Google's OpenAI-compatible endpoint. The base URL is overridable (GEMINI_BASE_URL) because some key types (for example Vertex AI express
+        # keys) are served from a different host than AI Studio keys.
+        key = env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY")
+        return (OpenAIProvider(model or "gemini-2.5-pro", key, env.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"), "gemini")
+                if key else None)
     if kind == "portkey":
         pk = env.get("REPOMAP_LLM_API_KEY")
         name = model or env.get("REPOMAP_LLM_MODEL", "")

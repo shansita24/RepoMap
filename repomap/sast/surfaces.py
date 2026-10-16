@@ -21,7 +21,8 @@ CATEGORIES = (
     "authentication", "authorization", "session_token", "input_validation", "injection", "ssrf", "file_path", "secrets",
     "cryptography", "sensitive_data", "exception_handling", "configuration", "docker_compose", "kubernetes_iac",
     "dependencies", "business_logic", "race_conditions", "webhooks", "oauth", "graphql", "websockets", "llm_agent",
-    "multi_tenant", "cross_service_trust", "privilege_escalation")
+    "multi_tenant", "cross_service_trust", "privilege_escalation", "sql", "command_injection", "xss", "deserialization",
+    "rate_limits", "logging", "cors_csrf")
 
 #: which specialist is responsible for a category (candidates from the rule engine are routed the same way)
 OWNER = {
@@ -32,12 +33,14 @@ OWNER = {
     "exception_handling": "error_handling", "configuration": "configuration", "docker_compose": "configuration",
     "kubernetes_iac": "configuration", "dependencies": "supply_chain", "business_logic": "business_logic",
     "race_conditions": "business_logic", "graphql": "injection", "websockets": "authentication",
-    "llm_agent": "llm", "cross_service_trust": "multi_repo"}
+    "llm_agent": "llm", "cross_service_trust": "multi_repo", "sql": "injection", "command_injection": "injection",
+    "xss": "injection", "deserialization": "injection", "rate_limits": "injection", "logging": "dataflow",
+    "cors_csrf": "configuration"}
 
-_SINK_CATEGORY = {"sql-execution": "injection", "command-execution": "injection", "code-eval": "injection",
-                  "insecure-deserialization": "injection", "template-render": "injection", "network-request": "ssrf",
+_SINK_CATEGORY = {"sql-execution": "sql", "command-execution": "command_injection", "code-eval": "command_injection",
+                  "insecure-deserialization": "deserialization", "template-render": "xss", "network-request": "ssrf",
                   "http-request": "ssrf", "file-read": "file_path", "file-write": "file_path", "file-system": "file_path",
-                  "path": "file_path", "xss": "injection", "html": "injection", "crypto": "cryptography",
+                  "path": "file_path", "xss": "xss", "html": "xss", "crypto": "cryptography",
                   "hash": "cryptography"}
 _SENSITIVE_EP = re.compile(r"(?i)admin|role|permission|token|key|secret|config|setting|export|import|delete|reset|"
                            r"password|invite|impersonat|promote|grant|sudo|billing|payment")
@@ -47,7 +50,8 @@ _LIMIT_NAME = re.compile(r"(?i)rate|limit|quota|throttle|counter|count\b|_count|
 _CRYPTO_CALL = re.compile(r"(?i)\b(hashlib\.(md5|sha1|sha256|sha512)|bcrypt|argon2|scrypt|pbkdf2|jwt\.(encode|decode|sign|verify)|"
                           r"createHash|createCipher|createCipheriv|randomBytes|Math\.random|random\.random|crypto\.|"
                           r"Fernet|AES|RSA|HMAC|secrets\.token)")
-_LOG_SENSITIVE = re.compile(r"(?i)(print|log\w*|console\.\w+|logger\.\w+)\s*\(.*(password|passwd|token|secret|api[_-]?key|credential|ssn)")
+_LOG_SENSITIVE = re.compile(r"(?i)(print|log\w*(?:\.\w+)?|console\.\w+|logger\.\w+)\s*\(.*(password|passwd|token|secret|api[_-]?key|credential|ssn)")
+_CORS_CSRF = re.compile(r"(?i)CORSMiddleware|allow_origins|Access-Control-Allow|\bcors\s*\(|csrf|xsrf|SameSite|helmet\(")
 _LLM_CALL = re.compile(r"(?i)chat\.completions|messages\.create|ollama|langchain|openai|anthropic|\.invoke\(|llm\w*\(|"
                        r"tool_call|function_call|agent\.(run|execute)|aibitat|requestToolApproval|approve")
 _SENSITIVE_CALL = re.compile(
@@ -106,7 +110,7 @@ _RULE_CATEGORY = [
     (r"crypto|hash|random", "cryptography"), (r"cors|header|csrf|bind|debug|insecure-default|permissive", "configuration"),
     (r"docker|container|compose", "docker_compose"), (r"k8s|kube|helm|terraform|iac|ingress", "kubernetes_iac"),
     (r"depend|supply|unpinned|gha-|git-dep|lockfile|curl-pipe", "dependencies"),
-    (r"swallow|except|error|fail-open", "exception_handling"), (r"rate|limit|counter|throttle|quota", "input_validation"),
+    (r"swallow|except|error|fail-open", "exception_handling"), (r"rate|limit|counter|throttle|quota", "rate_limits"),
     (r"llm|prompt|agent|tool|approval", "llm_agent"), (r"sibling", "authorization"), (r"tenant", "multi_tenant")]
 
 
@@ -346,14 +350,16 @@ def build_surfaces(ctx: SecurityContext, *, max_per_category: int = 80) -> list[
                 if writes:
                     ln = text.count("\n", 0, m.start()) + 1
                     lim = bool(_LIMIT_NAME.search(name))
-                    add("input_validation" if lim else "race_conditions", "counter-or-limit" if lim else "mutable-state", rel, ln,
+                    add("rate_limits" if lim else "race_conditions", "counter-or-limit" if lim else "mutable-state", rel, ln,
                         f"module state `{name}`: {writes} write(s), {max(reads, 0)} other reference(s)", snippet=_snip(ctx, rel, ln),
                         risk=4 if lim else 2, facts={"writes": writes, "other_refs": max(reads, 0)})
         for i, line in enumerate(text.splitlines(), 1):
             if _CRYPTO_CALL.search(line) and not line.lstrip().startswith(("#", "//", "import", "from", "const {", "require")):
                 add("cryptography", "crypto-use", rel, i, line.strip()[:80], risk=2)
+            if _CORS_CSRF.search(line) and not line.lstrip().startswith(("#", "//", "import", "from", "const {", "require")):
+                add("cors_csrf", "cors-csrf-setting", rel, i, line.strip()[:80], risk=3)
             if _LOG_SENSITIVE.search(line):
-                add("sensitive_data", "sensitive-logging", rel, i, line.strip()[:80], risk=3)
+                add("logging", "sensitive-logging", rel, i, line.strip()[:80], risk=3)
             if _LLM_CALL.search(line) and low.endswith((".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go")) \
                     and not line.lstrip().startswith(("#", "//", "import", "from", "const {")):
                 add("llm_agent", "llm-or-tool-call", rel, i, line.strip()[:80], risk=3)
