@@ -39,7 +39,7 @@ _family("xss", "xss", "jinja-unsafe-output", "echoed-request", "directly-returne
         "autoescape-disabled", "b701", "template-autoescape-off", "reflected-xss", "raw-html-format", "dangerouslysetinnerhtml",
         "innerhtml-assignment")
 _family("template-injection", "template-injection", "render-template-string", "server-side-template-injection")
-_family("insecure-deserialization", "insecure-deserialization", "b301", "b302", "b403", "b506", "b614", "pickle-load", "yaml-load",
+_family("insecure-deserialization", "insecure-deserialization", "b301", "b302", "b506", "b614", "pickle-load", "yaml-load",
         "unsafe-deserialization", "marshal-load")
 _family("weak-crypto", "weak-crypto", "b303", "b304", "b305", "b324", "b413", "md5-used-as-password", "md5-loose-equality",
         "insecure-hash-algorithm", "weak-hash", "insecure-random")
@@ -76,6 +76,8 @@ _family("missing-request-timeout", "b113", "requests-without-timeout", "missing-
 _family("unsafe-model-load", "b615", "huggingface-unsafe-download", "unsafe-torch-load")
 _family("dependency-update-policy", "dependabot-missing-cooldown", "dependabot-missing", "unpinned-dependency")
 _family("dangerous-subprocess-import", "b404", "b403-subprocess", "blacklist-import-subprocess")
+#: Bandit's B401-B415 report that a risky module is IMPORTED (`import pickle`), not that it is misused: the misuse is reported by its own rule.
+_family("dangerous-import", "b401", "b402", "b403", "b405", "b406", "b407", "b408", "b409", "b410-import", "b411", "b412", "b413-import", "b414", "b415")
 
 #: Families whose instances are one defect repeated: the same flag in ten apps, the same missing attribute on three tags. They are investigated ONCE
 #: (at the highest-severity location, with every other location handed to the agent) and reported once with all their locations. A family that mixes

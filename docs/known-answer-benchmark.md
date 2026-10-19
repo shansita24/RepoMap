@@ -38,6 +38,8 @@ programs, then runs the same command as the workflow (`repomap pr-check`, lean p
 | 6 | same code, both stages on Groq `openai/gpt-oss-120b` | 1 | 7 | 0 | 0 of 7 | 0 of 7 | 38,338 | 38 | 640 s | **no**: Groq rejected 20 calls with HTTP 400 ("Tool choice is none, but model called a tool"): that model answers with a tool call where the pipeline asks for a JSON action |
 | 7 | same code, both stages on Groq `qwen/qwen3.8-27b` | **7** | 1 | **0** | **0 of 7** | **0 of 7** | **47,453** | **35** | **425 s** | yes (one finding *Unverified*: a Groq "request too large" 429 on the free tier) |
 | 8 | same config as run 7, run live while the dashboard was open (`--dashboard-dir`) | **8** | 0 | **0** | **0 of 7** | **0 of 7** | 58,164 | 37 | 474 s | yes (a repeat of run 7: 7 of 8 became 8 of 8, so expect run-to-run variation) |
+| 9 | + token levers (below), same Groq config | 7 | 1 | 0 | 0 of 7 | 0 of 7 | **41,485** | 28 | 418 s | yes (the held one is a Groq output-tokens-per-minute 429, not a judgment) |
+| 10 | repeat of run 9 | 6 | 2 | 0 | 0 of 7 | 0 of 7 | **34,787** | 25 | 358 s | yes (both held findings are Groq 429s) |
 
 **Run 7 is the first run where the verifier decided.** With the same pipeline, scanners and prompts, and a different verification model, 7 of the 8 real weaknesses were *Confirmed* (SQL injection, command injection, path traversal, XSS, insecure deserialization, SSRF, Flask debug mode; the eighth, a missing ownership check, was *Unverified* by a rate-limit error, not judged), none was dismissed, and none of the seven safe programs was confirmed or flagged. Nothing in the pipeline changed between runs 4 and 7 except the model, which supports the diagnosis below. It is one run on 15 small files: it shows the pipeline can settle these cases when the verifier is decisive, not that it will on real code. Run 7 is the run used for `docs/pr_check_demo/`.
 
@@ -58,6 +60,24 @@ What runs 1 to 5 show, without rounding it up:
 * Fixes made because of this test (all unit-tested, `tests/test_triage_verification_v2.py`): a refutation that contradicts its own reasoning, or whose counter-evidence
   says it found no control, or whose cited lines name no control at all, is not accepted and becomes *Needs review* instead of being dismissed. The last of these was
   added after run 4 and has not been measured on a complete run.
+
+### Token levers (runs 9 and 10)
+
+A 116-line, 16-file PR cost 58,164 hosted tokens in run 8, because 13 findings reached a model at about 4,500 tokens each and 70% of the tokens were the verifier
+(28 calls). Three changes, all in the lean profile only (`skip_info_notices`, `prefetch_guard_search`, and a family fix):
+
+1. **Bandit import notices (B401-B415, "you imported pickle") are a low-value family**, logged and not investigated. They were previously filed under the
+   deserialization family, so `import pickle` cost a verifier run of its own although the actual `pickle.loads` finding was investigated separately.
+2. **Scanner findings rated `info` are logged, not investigated** (one Semgrep CSRF-middleware notice had cost about 9,000 tokens and was refuted).
+3. **The verifier's first tool call is done for it.** In the call log the verifier's first turn was almost always a 37-token tool call that searched the flagged file for a
+   guard, costing one more model call that re-sent the whole prompt. A deterministic search of the flagged file for guard, validation, sanitiser or restriction lines is now
+   put in the opening prompt and counted as an evidence call, so the verifier can decide in one turn and still use a tool for a specific place a guard could be.
+
+Measured: **41,485 and 34,787 tokens, against 58,164 (run 8, same config and code otherwise) and 47,453 (run 7): 29% and 40% fewer than run 8.** Caught 7 and 6 of 8; every
+non-caught finding was a Groq free-tier rate-limit error (HTTP 429, output tokens per minute), none was dismissed, and 0 of 7 safe files were confirmed or flagged in both runs.
+Two runs on one 15-file PR show the direction, not the size of the saving, and the variance between identical runs (47K to 58K before the change) is as large as part of it.
+The weaker guard search could in principle let a cross-file guard go unseen; it is only a first pass, and the verifier keeps its tools, but this has not been tested on a flow
+whose guard lives in another file.
 
 ## 3. Compared with Week 1
 

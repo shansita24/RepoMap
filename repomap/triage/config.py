@@ -67,7 +67,7 @@ class Thresholds:
     # Notices that carry no security consequence on their own. They are LOGGED (state LOW_PRIORITY, with the reason), never silently dropped, and
     # never sent to the hosted models. Empty the tuple to investigate them anyway. Measured on the PromptMe baseline: 15 of 65 investigated findings
     # were of these families and every one was refuted after about 57k tokens each.
-    low_value_families: tuple = ("assert-used", "dangerous-subprocess-import", "swallowed-exception")
+    low_value_families: tuple = ("assert-used", "dangerous-subprocess-import", "dangerous-import", "swallowed-exception")
     low_value_max_severity: str = "low"
     escalate_severities: tuple = ("critical",)   # a tier-0/1 finding of this severity goes straight to the hosted model
     # --- further budgets (0 / None = off) -------------------------------------------------------------------------------------------
@@ -76,6 +76,8 @@ class Thresholds:
     max_pr_tokens: int | None = None        # hosted tokens a scoped (pull-request / --changed-since) run may use; tightens max_run_tokens for such runs
     compact_prompts: bool = False           # shorter system prompts for the hypothesis and verifier agents (same rules, fewer repeated tokens per turn)
     evidence_ledger: bool = False           # never re-send lines or search hits the model has already been shown; stop an investigation that only repeats itself (ledger.py)
+    skip_info_notices: bool = False         # lean: scanner findings of severity "info" are logged as low priority instead of costing a model investigation
+    prefetch_guard_search: bool = False     # lean: the verifier is handed a deterministic search of the flagged file for guards, so it can decide in one turn
     stale_turns_limit: int = 2              # consecutive turns that taught nothing new before the agent is told to answer, and stopped if it asks for more
 
 
@@ -118,7 +120,7 @@ class LeanConfig:
 LEAN_THRESHOLDS = {"max_run_tokens": 300000, "run_token_reserve": 12000, "max_verification_rounds": 1, "max_hypothesis_turns": 5,
                    "max_verifier_turns": 4, "max_read_lines": 60, "max_tool_result_chars": 2500, "max_tokens_per_finding": 40000,
                    "max_model_calls_per_finding": 12, "max_tool_calls_per_finding": 14, "compact_prompts": True, "evidence_ledger": True,
-                   "tier_tool_calls": {"0": [2, 2], "1": [4, 2], "2": [4, 2], "3": [5, 3]}}
+                   "tier_tool_calls": {"0": [2, 2], "1": [4, 2], "2": [4, 2], "3": [5, 3]}, "skip_info_notices": True, "prefetch_guard_search": True}
 
 
 @dataclass

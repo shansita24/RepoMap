@@ -128,6 +128,8 @@ tr.run td:first-child{border-left:3px solid transparent}tr.run.sel td:first-chil
 <script>
 "use strict";
 var sel=null,runs=[],lastGood=0;
+var STD_PER_CANDIDATE=22600; /* Week-1 measurement of the standard pipeline: tokens per candidate sent to a model */
+function stdEst(r){return r.ai_candidates?r.ai_candidates*STD_PER_CANDIDATE:0;}
 var SEV=[['critical','Critical','◆'],['high','High','▲'],['medium','Medium','■'],['low','Low','●'],['info','Info','○']];
 var SEVCOL={critical:'var(--crit)',high:'var(--high)',medium:'var(--med)',low:'var(--low)',info:'var(--mu)'};
 var STAT={queued:['○','Queued'],running:['◐','Running'],completed:['✓','Completed'],failed:['✕','Failed']};
@@ -145,7 +147,9 @@ function chip(status){var s=STAT[status]||['',status],c=el('span',null,'chip '+s
 function kpi(n,l,cls){var k=el('div',null,'kpi '+(cls||''));k.appendChild(el('div',n,'n'));k.appendChild(el('div',l,'l'));return k;}
 function renderStats(s,all){var k=document.getElementById('kpis');k.textContent='';
   var f=s.findings_by_severity,tot=SEV.reduce(function(a,x){return a+(f[x[0]]||0);},0);
-  add(k,kpi(s.reviews,'reviews'),kpi(s.running,'running now'),kpi((s.tokens_used||0).toLocaleString(),'hosted tokens spent'));
+  var done=all.filter(function(r){return r.status==='completed'&&r.ai_candidates;}),used=0,std=0;done.forEach(function(r){used+=r.tokens_used||0;std+=stdEst(r);});
+  add(k,kpi(s.reviews,'reviews'),kpi(s.running,'running now'),kpi((s.tokens_used||0).toLocaleString(),'hosted tokens spent (optimized)'));
+  if(std){var sv0=kpi(Math.round(100*(1-used/std))+'% fewer','tokens than the standard pipeline (estimate)');sv0.appendChild(el('div','about '+std.toLocaleString()+' for the same '+done.reduce(function(a,r){return a+r.ai_candidates;},0)+' candidates','l'));k.appendChild(sv0);}
   var sv=kpi(tot,'findings listed across all reviews','sev');
   if(tot){sv.insertBefore(sevBar(f,'stack'),sv.lastChild);sv.appendChild(legend(f));}
   k.appendChild(sv);}
@@ -158,7 +162,8 @@ function renderRuns(){var b=document.getElementById('runs');b.textContent='';doc
     var fc=el('td');if(r.status==='completed'||r.status==='failed'){var bs=(r.counts&&r.counts.by_severity)||{};if(r.finding_count){fc.appendChild(sevBar(bs,'mini'));}
       fc.appendChild(el('span',r.finding_count+' listed','num'));}tr.appendChild(fc);
     var m=el('td',null,'meter'),tt=el('div',(r.tokens_used||0).toLocaleString()+' / '+(r.budget_tokens?r.budget_tokens.toLocaleString():'n/a'),'t'),tk=el('div',null,'track'),fl=el('i',null,'fill');
-    fl.style.width=(r.budget_tokens?Math.min(100,100*(r.tokens_used||0)/r.budget_tokens):0)+'%';tk.appendChild(fl);add(m,tt,tk);tr.appendChild(m);
+    fl.style.width=(r.budget_tokens?Math.min(100,100*(r.tokens_used||0)/r.budget_tokens):0)+'%';tk.appendChild(fl);add(m,tt,tk);
+    if(r.status==='completed'&&r.ai_candidates)m.appendChild(el('div','standard pipeline: about '+stdEst(r).toLocaleString()+' (est.)','sub'));tr.appendChild(m);
     tr.appendChild(el('td',dur(r),'num hide-s'));tr.appendChild(el('td',fmtT(r.created_at),'num hide-s'));
     function pick(){sel=r.key;renderRuns();loadDetail();}
     tr.onclick=pick;tr.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};b.appendChild(tr);});}
@@ -169,7 +174,8 @@ function renderDetail(r){var d=document.getElementById('detail');d.textContent='
   var ph=el('div',null,'ph'),h=el('h2',t.main);ph.appendChild(h);ph.appendChild(chip(r.status));d.appendChild(ph);
   var g=el('div',null,'dgrid'),side=el('div',null,'side'),main=el('div',null,'main');
   var dl=el('dl',null,'facts');fact(dl,'Repository',r.repo);fact(dl,'Author',p.author);fact(dl,'Branch',p.head?(p.head+(p.base?' → '+p.base:'')):'');fact(dl,'Mode',r.mode==='scanner-only'?'scanners only (no AI)':r.mode==='ai'?'AI-verified':'');
-  fact(dl,'Duration',dur(r));fact(dl,'Tokens',(r.tokens_used||0).toLocaleString()+(r.budget_tokens?' of '+r.budget_tokens.toLocaleString():''));if(r.model_calls)fact(dl,'Model calls',r.model_calls);side.appendChild(dl);
+  fact(dl,'Duration',dur(r));fact(dl,'Tokens',(r.tokens_used||0).toLocaleString()+(r.budget_tokens?' of '+r.budget_tokens.toLocaleString():''));
+  if(r.status==='completed'&&r.ai_candidates){fact(dl,'Candidates to AI',r.ai_candidates);fact(dl,'Standard pipeline (est.)','about '+stdEst(r).toLocaleString()+' tokens ('+STD_PER_CANDIDATE.toLocaleString()+' each, Week-1 measurement), so '+Math.round(100*(1-(r.tokens_used||0)/stdEst(r)))+'% fewer');}if(r.model_calls)fact(dl,'Model calls',r.model_calls);side.appendChild(dl);
   if(p.url&&/^https:\/\//.test(p.url)){var a=el('a','Open pull request ↗','btn');a.href=p.url;a.rel='noopener noreferrer';a.target='_blank';side.appendChild(a);side.appendChild(document.createTextNode(' '));}
   if(r.has_report){var b=el('a','Full report ↗','btn');b.href='/report/'+encodeURIComponent(r.key);b.target='_blank';b.rel='noopener';side.appendChild(b);}
   side.appendChild(el('div','Timeline','sub')).style.margin='18px 0 8px';

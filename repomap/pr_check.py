@@ -87,6 +87,7 @@ def _result_fields(verified: list, metrics: dict, notes: list, run_dir: Path) ->
                        "by_severity": by_sev},
             "findings": sorted(shown, key=lambda v: {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}.get(v["severity"], 5)),
             "tokens_used": int(total.get("hosted_tokens", 0) or 0), "model_calls": int(total.get("model_calls", 0) or 0),
+            "ai_candidates": len((metrics.get("accounting") or {}).get("candidates") or []),
             "runtime_seconds": (metrics.get("usage") or {}).get("runtime_seconds"),
             "scanners_down": [n.split(":", 1)[0].replace("scanner ", "").replace(" DID NOT RUN", "") for n in notes if n.startswith("scanner ") and "DID NOT RUN" in n],
             "report_html": html.read_text(encoding="utf-8") if html.is_file() else ""}

@@ -99,7 +99,7 @@ class Registry:
                 rec["status"] = event.get("status") if event.get("status") in ("completed", "failed") else "completed"
                 rec["finished_at"] = t
                 rec["stage"] = str(event.get("stage") or ("finished" if rec["status"] == "completed" else "failed"))[:200]
-                for f in ("tokens_used", "model_calls", "runtime_seconds", "counts", "error", "scanners_down"):
+                for f in ("tokens_used", "model_calls", "runtime_seconds", "counts", "error", "scanners_down", "ai_candidates"):
                     if event.get(f) is not None:
                         rec[f] = event[f]
                 if isinstance(event.get("findings"), list):

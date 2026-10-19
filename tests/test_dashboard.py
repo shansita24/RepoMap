@@ -187,3 +187,10 @@ def test_without_a_dashboard_configured_nothing_is_written_or_sent(tmp_path, mon
     a.pr_title = ""
     assert pr_check.run(a, fake_main) == 0
     assert not list(tmp_path.rglob("runs/*.json"))
+
+
+def test_the_candidate_count_is_recorded_so_the_dashboard_can_compare_with_the_standard_pipeline(tmp_path):
+    reg = D.Registry(tmp_path)
+    reg.apply({"event": "finish", "key": "k", "status": "completed", "tokens_used": 58164, "ai_candidates": 13})
+    assert reg.get("k")["ai_candidates"] == 13
+    assert "ai_candidates" in PAGE and "(est.)" in PAGE and "estimate" in PAGE                       # the comparison is on the page and labelled as an estimate

@@ -902,13 +902,20 @@ def apply_low_value_policy(findings: list[Finding], analyses: dict, th) -> int:
     """Notices that mean nothing on their own (an `assert`, `import subprocess`, a swallowed exception) are logged as LOW_PRIORITY with the
     reason instead of costing two hosted-model investigations each. Nothing is dropped: the finding and its reason stay in the run's record, and
     `thresholds.low_value_families: []` turns the policy off. Attack-surface nominations and anything above `low_value_max_severity` are exempt."""
-    if not th.low_value_families:
+    if not th.low_value_families and not getattr(th, "skip_info_notices", False):
         return 0
     from .families import rule_family
     order = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
     n = 0
     for f in findings:
         if f.state != State.PREFILTERED.value or ORIGIN_SCANNER not in f.origins or f.metadata.get("history"):
+            continue
+        if getattr(th, "skip_info_notices", False) and f.severity == "info":
+            a = analyses.setdefault(f.id, FindingAnalysis(f.id))
+            a.reasoning = ("Info-level scanner notice: the scanner itself rates it informational, so it was logged and not investigated (lean profile). "
+                           "Set thresholds.skip_info_notices to false to investigate such findings.")
+            f.state = a.state = State.LOW_PRIORITY.value
+            n += 1
             continue
         fam = rule_family(f.scanner, f.rule_id, f.category)
         if fam in th.low_value_families and order.get(f.severity, 2) <= order.get(th.low_value_max_severity, 1):

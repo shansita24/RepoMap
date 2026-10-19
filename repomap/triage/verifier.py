@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 
 from ..sast.context import SecurityContext
@@ -27,6 +28,7 @@ from ..sast.schema import parse_evidence, verify_evidence
 from .config import Thresholds
 from .hypothesis import _evidence_dicts
 from .llm import StageClient
+from .redact import redact_text
 from .ledger import EvidenceLedger
 from .schema import Finding, FindingAnalysis
 from .tools import TriageTools, structural_context
@@ -272,8 +274,22 @@ def evidence_packet(f: Finding, a: FindingAnalysis, th: Thresholds, round_no: in
     return {k: v for k, v in packet.items() if v not in (None, [], {}, "")}
 
 
+def guard_search(f: Finding, ctx: SecurityContext, limit: int = 8) -> str:
+    """A deterministic search of the flagged file for lines that mention a guard, validation, sanitiser or restriction (the words of `_CONTROL_WORDS`),
+    outside the flagged lines. It is what the verifier's first tool call nearly always was; doing it here saves a model turn and re-sending the prompt."""
+    try:
+        lines = (Path(ctx.repo) / f.file).read_text("utf-8", "replace").splitlines()
+    except (OSError, ValueError):
+        return ""
+    if len(lines) > 4000:
+        return ""
+    hits = [f"{n}: {l.strip()[:110]}" for n, l in enumerate(lines, 1) if _CONTROL_WORDS.search(l) and not (f.line_start - 1 <= n <= max(f.line_end, f.line_start) + 1)]
+    body = "\n".join(hits[:limit]) + (f"\n(+{len(hits) - limit} more)" if len(hits) > limit else "") if hits else "none: no line outside the flagged ones mentions a guard, validation, sanitiser or restriction"
+    return redact_text(f"{f.file} ({len(lines)} lines). Lines that mention a guard, validation, sanitiser or restriction:\n{body}")
+
+
 def _opening(f: Finding, a: FindingAnalysis, ctx: SecurityContext, tools: TriageTools, boundary: DataBoundary, th: Thresholds,
-             round_no: int, history: list[dict], tool_budget: int | None = None) -> str:
+             round_no: int, history: list[dict], tool_budget: int | None = None, prefetched: str = "") -> str:
     packet = evidence_packet(f, a, th, round_no, history)
     budget = tool_budget or th.max_verifier_tool_calls
     from .precision import context_brief
@@ -281,7 +297,9 @@ def _opening(f: Finding, a: FindingAnalysis, ctx: SecurityContext, tools: Triage
     return (tools.catalog_text(th.compact_prompts) + (("\n\n" + purpose) if purpose else "") + f"\nTool-call budget: {budget}. Spend it on the guard or the unreachable path, not on re-reading the evidence below."
             + f"\n\nTHE CLAIM TO ATTACK (verification round {round_no}; evidence below was checked against the repository):\n"
             + boundary.wrap("evidence_packet", json.dumps(packet, ensure_ascii=False))
-            + "\n\nTry to refute it. Search for the guard first, and give your verdict as soon as you can decide.")
+            + ((("\n\nGUARD SEARCH OF THE FLAGGED FILE (already done for you):\n" + boundary.wrap("guard_search", prefetched)
+                 + "\nIf this shows no control and nothing suggests the guard lives in another file, give your verdict now. Use a tool only for a specific place a guard could be.")
+                if prefetched else "\n\nTry to refute it. Search for the guard first, and give your verdict as soon as you can decide.")))
 
 
 class VerificationAgent:
@@ -301,8 +319,11 @@ class VerificationAgent:
         budget = tool_budget or self.th.max_verifier_tool_calls
         b_calls, b_inv, b_ev = tools.stats.calls, tools.stats.invalid, tools.stats.evidence_calls
         b_hit, b_dup = tools.stats.cache_hits, tools.stats.duplicates
+        pre = guard_search(f, ctx) if (self.th.prefetch_guard_search and f is not None) else ""
+        if pre:
+            tools.stats.evidence_calls += 1                  # the search above is an evidence call made for the verifier
         messages = [{"role": "system", "content": SYSTEM_COMPACT if self.th.compact_prompts else SYSTEM},
-                    {"role": "user", "content": _opening(f, a, ctx, tools, boundary, self.th, round_no, history or [], budget)}]
+                    {"role": "user", "content": _opening(f, a, ctx, tools, boundary, self.th, round_no, history or [], budget, pre)}]
         ledger = EvidenceLedger() if self.th.evidence_ledger else None
         nudged = False
         hedged = False
