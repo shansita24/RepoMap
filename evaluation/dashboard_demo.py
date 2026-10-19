@@ -2,7 +2,7 @@
 
     python -m evaluation.dashboard_demo [--port 8765] [--no-open]
 
-Starts `repomap dashboard` on a throw-away registry and fills it from a REAL recorded review (`docs/pr_check_demo/`, run 7 of the known-answer benchmark, Groq qwen3.8-27b):
+Starts `repomap dashboard` on a throw-away registry and fills it from a REAL recorded review (`docs/pr_check_demo/`, run 11 of the known-answer benchmark: Groq qwen3.8-27b, optimized lean profile, 31,871 hosted tokens):
 
   1. a finished review, shown immediately, with its findings, tokens and full report;
   2. a second review that is REPLAYED from the same record: it appears as queued (as when a PR is raised), moves through the stages the pipeline really reported
@@ -30,8 +30,9 @@ DEMO = ROOT / "docs" / "pr_check_demo"
 STAGES = [("base: main, branch pr against the local branch main", 0), ("stack: languages python (14), javascript (1); frameworks express, flask", 0),
           ("scanner plan: running semgrep, bandit, gitleaks, repomap; skipped checkov", 0), ("scanners: 36 findings (raw 36, errors none)", 0),
           ("scope: 16 changed file(s); 0 finding(s) elsewhere left out", 0), ("prefilter: 36 in, 15 kept, 21 dropped", 0),
-          ("clef: 13 scored, 0 errors -> 13 to hypothesis", 0), ("lean: 11 finding(s) assessed in 3 batched call(s)", 0),
-          ("investigating 12 finding(s); hosted-token budget 150000", 6984)]          # only the stage lines the run really printed; 6,984 is the count it printed there
+          ("low-value notices logged without investigation: 3", 0), ("clef: 11 scored, 0 errors -> 11 to hypothesis", 0),
+          ("lean: 10 finding(s) assessed in 2 batched call(s)", 0),
+          ("investigating 10 finding(s); hosted-token budget 150000", 6022)]          # only the stage lines the run really printed; 6,022 is the count it printed there
 
 
 def recorded():

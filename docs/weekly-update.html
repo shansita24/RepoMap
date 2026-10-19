@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<title>RepoMap Weekly Update</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<style>
+/* Layout: a stat strip on top, then short sections that each lead with their numbers. Presenting: scroll or use the section links. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --ink:#15202b; --muted:#5a6672; --line:#dde2e8;
+  --accent:#0a6b63; --accent-soft:#dff1ee; --num:#0a6b63;
+  --good:#1f7a3d; --good-soft:#e0f2e6; --warn:#a15c00; --warn-soft:#fbeed6; --bad:#b3261e; --bad-soft:#fbe3e1; --info:#1d5fa8; --info-soft:#e0ebf8;
+  --display:"IBM Plex Serif",Georgia,serif; --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10171d; --surface:#18222b; --ink:#e7edf2; --muted:#9aa8b4; --line:#2a3743;
+  --accent:#4fc3b4; --accent-soft:#16342f; --num:#6fd9ca;
+  --good:#6cd08a; --good-soft:#173324; --warn:#f0b35a; --warn-soft:#3a2b12; --bad:#ff8a80; --bad-soft:#3d1a18; --info:#7db4ee; --info-soft:#16283b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10171d; --surface:#18222b; --ink:#e7edf2; --muted:#9aa8b4; --line:#2a3743;
+  --accent:#4fc3b4; --accent-soft:#16342f; --num:#6fd9ca;
+  --good:#6cd08a; --good-soft:#173324; --warn:#f0b35a; --warn-soft:#3a2b12; --bad:#ff8a80; --bad-soft:#3d1a18; --info:#7db4ee; --info-soft:#16283b; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);padding-inline:16px;padding-block:0 64px}
+.wrap{max-width:1040px;margin-inline:auto}
+a{color:var(--accent)}
+h1,h2,h3{text-wrap:balance;margin:0}
+.top{padding-block:40px 24px;display:flex;flex-direction:column;gap:10px}
+.eyebrow{font:500 .78rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font:600 clamp(1.9rem,4.5vw,2.9rem)/1.1 var(--display)}
+.lede{max-width:62ch;color:var(--muted);font-size:1.05rem;margin:0}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-block:1px solid var(--line);padding-block:8px;margin-block:8px 28px;display:flex;gap:6px 16px;flex-wrap:wrap;font:500 .82rem var(--mono)}
+nav a{text-decoration:none;color:var(--muted);padding:4px 2px;border-bottom:2px solid transparent}
+nav a:hover,nav a:focus-visible{color:var(--ink);border-color:var(--accent);outline:none}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.stat b{font:600 clamp(1.7rem,3.6vw,2.4rem)/1 var(--mono);color:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:.9rem}
+section{padding-block:36px 8px;scroll-margin-top:60px}
+h2{font:600 clamp(1.4rem,3vw,1.85rem)/1.2 var(--display);margin-bottom:6px}
+.sub{color:var(--muted);margin:0 0 20px;max-width:64ch}
+h3{font:600 1.05rem/1.3 var(--body);margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;min-width:0}
+.card p{margin:0 0 8px}
+.card p:last-child{margin-bottom:0}
+ul{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:6px}
+li::marker{color:var(--accent)}
+.n{font-family:var(--mono);font-weight:600;color:var(--num);font-variant-numeric:tabular-nums;background:var(--accent-soft);padding:0 .3em;border-radius:3px;white-space:nowrap}
+.n.warn{color:var(--warn);background:var(--warn-soft)}
+.n.good{color:var(--good);background:var(--good-soft)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px;font:500 .85rem var(--mono)}
+.flow span{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+.flow i{color:var(--muted);font-style:normal}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.93rem}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 .74rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.big{font:600 1.05rem var(--mono);color:var(--num);white-space:nowrap}
+td.big small{font:400 .75rem var(--body);color:var(--muted)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);padding:14px 16px;border-radius:0 6px 6px 0;margin-block:16px;color:var(--ink)}
+.note.info{border-color:var(--info);background:var(--info-soft)}
+.note p{margin:0 0 6px}.note p:last-child{margin:0}
+.steps{counter-reset:s;list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px 12px 52px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:11px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--bg);font:600 .85rem/26px var(--mono);text-align:center}
+code{font:500 .86em var(--mono);background:var(--accent-soft);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;overflow-x:auto;font:500 .82rem/1.5 var(--mono)}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+@media (max-width:520px){.steps li{padding-left:48px}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">RepoMap · Agentic SAST · weekly update</div>
+  <h1>Cheaper reviews, a PR check, and an admin dashboard</h1>
+  <p class="lede">Token use is down about nine-tenths at repo level and PR level. A new <code>pr-check</code> reviews only what a pull request changes, never blocks a merge, and reports to an admin dashboard.</p>
+</header>
+
+<nav aria-label="Sections">
+  <a href="#tokens">Token cost</a><a href="#prcheck">PR check</a><a href="#ci">GitHub CI</a><a href="#dash">Dashboard</a><a href="#accuracy">Accuracy</a><a href="#next">Limits &amp; next</a>
+</nav>
+
+<div class="strip" role="list">
+  <div class="stat" role="listitem"><b>312,492</b><span>tokens, whole PromptMe repo (4,388 lines), down from 3.7M (−92%)</span></div>
+  <div class="stat" role="listitem"><b>31.9K–41.5K</b><span>tokens, a 116-line test PR, down from ~293,800 (standard pipeline, estimate)</span></div>
+  <div class="stat" role="listitem"><b>0 of 7</b><span>safe files flagged, in every run; 6–8 of 8 planted bugs confirmed, the rest held by rate limits, none dismissed</span></div>
+  <div class="stat" role="listitem"><b>$0</b><span>spent: free model tiers only</span></div>
+</div>
+
+<section id="tokens">
+  <h2>1. Token cost, before and after</h2>
+  <p class="sub">Hosted-model tokens only (the local Qwen pre-filter is not counted). Measured unless marked.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Level</th><th>Original</th><th>Standard pipeline</th><th>Optimized now</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Repo</strong><br><small>PromptMe, 4,388 lines</small></td><td class="big">3.7M</td><td class="big">~815K <small>(projected)</small></td><td class="big">312,492</td></tr>
+        <tr><td><strong>Pull request</strong><br><small>test PR: +116 lines, 16 files, 10–13 candidates</small></td><td>not measured</td><td class="big">~293,800 <small>(estimate)</small></td><td class="big">31,871 – 41,485 <small>(3 runs)</small></td></tr>
+        <tr><td><strong>Pull request</strong><br><small>simulated 1,150-line PR, 5 candidates</small></td><td>not measured</td><td class="big">96,779</td><td class="big">11,979</td></tr>
+        <tr><td><strong>Per candidate</strong><br><small>sent to a model</small></td><td class="big">~57,000</td><td class="big">~22,600</td><td class="big">~8,700 <small>(repo)</small> · ~3,200 <small>(test PR)</small></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="card">
+      <h3>How it got cheaper</h3>
+      <ul>
+        <li>Findings that are their own evidence are judged <strong>5 at a time in one call</strong>, no tool loop.</li>
+        <li>Notices that mean nothing alone (<strong>import notices, info-level</strong>) are logged, not sent to a model.</li>
+        <li>The verifier's first search is done <strong>without a model call</strong>.</li>
+        <li>Verdicts cached on file hashes; a hard token budget is reserved <strong>before</strong> each call.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Limits per run</h3>
+      <p>PR check default: <span class="n">150,000</span> tokens and <span class="n">900 s</span>, whichever comes first.</p>
+      <p>Test PR time: <span class="n">6–8 min</span> on the free Groq tier (rate limits, not model speed).</p>
+    </div>
+  </div>
+  <div class="note"><p><strong>Read with care.</strong> The repo figure is from the full PromptMe run before the latest cuts: it was stopped by its own 300,000-token budget (5 findings left unverified) and the baseline used other models. Re-measuring the repo with the latest cuts was not possible today: Groq's free tier allows 200,000 tokens a day, less than a full repo run, so only the PR level is re-measured. The test-PR "standard" figure is an estimate (22,600 tokens × 13 candidates). The three optimized PR runs differ by 30% from each other on identical code, so treat the range as the answer, not one number.</p></div>
+</section>
+
+<section id="prcheck">
+  <h2>2. PR check: <code>repomap pr-check</code></h2>
+  <p class="sub">An advisory security review that runs on a pull request and comments its findings.</p>
+  <div class="two">
+    <div class="card">
+      <h3>What it does</h3>
+      <ul>
+        <li>Reviews <strong>changed files only</strong> (diff against the PR's base branch).</li>
+        <li>Stops at a hard budget: <span class="n">150,000</span> tokens, <span class="n">900 s</span>.</li>
+        <li><strong>Never blocks a merge:</strong> always exits 0, even on a crash.</li>
+        <li>No model key? It still posts scanner findings, labelled unverified.</li>
+        <li>Says so when a scanner did not run, never "clean".</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Every finding shows</h3>
+      <ul>
+        <li>Exact <strong>file and line</strong></li>
+        <li><strong>Severity</strong> and <strong>confidence</strong> (with score)</li>
+        <li><strong>CWE</strong> and <strong>OWASP Top 10</strong></li>
+        <li><strong>How to fix</strong></li>
+      </ul>
+    </div>
+  </div>
+  <h3 style="margin-top:20px">How to run it</h3>
+<pre>repomap pr-check &lt;repo&gt; \
+  --token-budget 150000 --max-seconds 900 \
+  --triage-config evaluation/groq_benchmark.yaml \
+  --run-id live1 -o live_out \
+  --dashboard-dir live_dash --pr-number 21 \
+  --pr-title "Add search, upload and admin endpoints (real run, local PR)"</pre>
+  <p class="sub" style="margin-top:10px">Needs <code>GROQ_API_KEY</code> in the environment. Writes <code>live_out/pr-comment.md</code> (the comment text) plus the full HTML, JSON and SARIF report. <code>--dashboard-dir</code> makes the run appear in the dashboard; leave it out to skip the dashboard.</p>
+</section>
+
+<section id="ci">
+  <h2>3. GitHub CI integration</h2>
+  <p class="sub">GitHub is the CI platform. The workflow is <code>.github/workflows/security.yml</code>; it runs on every pull request into <code>main</code>.</p>
+  <ol class="steps">
+    <li>Push the repository, including <code>main</code> (a PR needs a base branch on GitHub). The workflow file is already in the repo.</li>
+    <li>Settings → Secrets and variables → Actions. Secret: <code>GROQ_API_KEY</code>. Variables: <code>REPOMAP_HYPOTHESIS_PROVIDER</code> and <code>REPOMAP_VERIFICATION_PROVIDER</code> = <code>groq</code>; <code>REPOMAP_HYPOTHESIS_MODEL</code> and <code>REPOMAP_VERIFICATION_MODEL</code> = <code>qwen/qwen3.8-27b</code>; optional <code>REPOMAP_TOKEN_BUDGET</code>.</li>
+    <li>Open a pull request into <code>main</code>. The <code>repomap-pr-review</code> job starts by itself.</li>
+    <li>One comment appears with the findings table and updates in place on every push; the full report is attached for 30 days.</li>
+    <li><strong>Do not</strong> add the check to required status checks. That is what keeps it from blocking merges.</li>
+  </ol>
+  <div class="note"><p>Valid and tested locally, but <strong>not run on GitHub yet</strong>. Fork PRs get no secrets, so they receive a scanner-only review.</p></div>
+</section>
+
+<section id="dash">
+  <h2>4. Admin dashboard for the PR check</h2>
+  <p class="sub">One screen for every review, from "PR raised" to the result.</p>
+  <div class="flow"><span>PR raised</span><i>→</i><span>queued</span><i>→</i><span>running (live stage)</span><i>→</i><span>completed</span></div>
+  <div class="grid">
+    <div class="card">
+      <h3>What it shows</h3>
+      <ul>
+        <li>Status, live stage and a <strong>token bar against the budget</strong>: <span class="n">31,871</span> of <span class="n">150,000</span> on the test PR.</li>
+        <li>Findings by severity, then each finding with file:line, severity, confidence, CWE/OWASP and fix.</li>
+        <li>Link to the full report. Light and dark themes.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Run it</h3>
+<pre>repomap dashboard --dir .repomap-dashboard
+# open http://127.0.0.1:8765</pre>
+      <p style="margin-top:8px">Local runs: add <code>--dashboard-dir .repomap-dashboard</code> to <code>pr-check</code> (section 2).</p>
+    </div>
+    <div class="card">
+      <h3>Connect it to GitHub CI</h3>
+      <ul>
+        <li>Host the dashboard where GitHub can reach it, behind TLS, with <code>--host 0.0.0.0</code> and both tokens set.</li>
+        <li>Repo variable <code>REPOMAP_DASHBOARD_URL</code>, secret <code>REPOMAP_DASHBOARD_TOKEN</code>.</li>
+        <li>The workflow posts "PR raised" first, then each stage and the result.</li>
+        <li>Two tokens (view, post); it refuses a public address without both.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note info"><p>Run for real on the local test PR (not a GitHub PR): queued → running → completed in about <span class="n">6.6 min</span>, <span class="n">11</span> findings listed. The GitHub-to-dashboard step has not been exercised yet.</p></div>
+</section>
+
+<section id="accuracy">
+  <h2>5. Does it find the bugs? A labelled test</h2>
+  <p class="sub">A test PR of <span class="n">15</span> small programs written in advance: <span class="n">8</span> with a planted weakness, <span class="n">7</span> safe versions.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Run</th><th>Real bugs confirmed</th><th>Safe files flagged</th><th>Tokens</th></tr></thead>
+      <tbody>
+        <tr><td>Scanners only, 42 labelled files (no model)</td><td class="big">28 of 28</td><td class="big">0 of 14</td><td>0</td></tr>
+        <tr><td>AI check, free Cloudflare llama verifier</td><td class="big">0–1 of 8</td><td class="big">0 of 7</td><td>46K–59K</td></tr>
+        <tr><td>AI check, Groq <code>qwen3.8-27b</code></td><td class="big">7 of 8 and 8 of 8</td><td class="big">0 of 7</td><td>47,453 / 58,164</td></tr>
+        <tr><td>Same, after the token cuts (3 runs)</td><td class="big">7, 6 and 6 of 8</td><td class="big">0 of 7</td><td>41,485 / 34,787 / 31,871</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><p><strong>What this means.</strong> The scanners found all eight bugs every time. The verifying model decides how many are confirmed; the rest stay "held" for a person (here, all caused by Groq's free rate limits), never "safe". It is a small synthetic test, not an accuracy rate on real code, and no false-positive rate is claimed.</p></div>
+</section>
+
+<section id="next">
+  <h2>6. Limits and next steps</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Limits</h3>
+      <ul>
+        <li>Never run from GitHub yet: checkout depth, token permissions and comment posting are untested there.</li>
+        <li>Models can miss a bug or dismiss a real one; the check is advisory.</li>
+        <li>Diff-only scope can miss a bug exposed through an unchanged file.</li>
+        <li>Free tiers have daily and per-minute limits.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Already in place</h3>
+      <ul>
+        <li>Candidates sent to the AI cut from <span class="n">73 → 38</span> by pre-filtering (repo level).</li>
+        <li>A dismissal now needs evidence; unresolved findings stay open.</li>
+        <li><span class="n">1,434</span> tests passed, 0 failed, 4 skipped.</li>
+      </ul>
+    </div>
+  </div>
+  <ol class="steps" style="margin-top:16px">
+    <li>Push the repository, open a real pull request, and watch the workflow, comment and dashboard.</li>
+    <li>Build a larger labelled test on real repositories to measure precision and recall.</li>
+    <li>Post findings as inline comments on the changed lines.</li>
+    <li>Calibrate the confidence score against outcomes.</li>
+  </ol>
+</section>
+
+<footer>Figures come from the PromptMe runs, the labelled test PR and the full test suite. "Estimate" and "projected" mark figures that were not measured directly. Earlier results are observations, not ground truth.</footer>
+</div>
+
+</body></html>

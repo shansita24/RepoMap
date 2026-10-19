@@ -85,8 +85,7 @@ repomap pr-check . --base origin/main --token-budget 150000 -o repomap-pr     # 
 
 `docs/pr_check_demo/` holds the output of the check on a pull request built for this purpose (branch `pr` adds 15 small programs to a repository that had only a
 README; 16 files changed, scope taken from `git diff main...pr`): the comment exactly as the workflow would post it (`pr-comment.md`), the full report
-(`triage-report.html`, `triage-report.json`) and the per-call token log. It is run 7 of `docs/known-answer-benchmark.md` (verification on Groq qwen3.8-27b): 47,453 hosted tokens of the 150,000 budget,
-425 seconds, 13 findings sent to the models out of 36 scanner findings, and 13 findings listed. The files are the run's own output, not re-rendered.
+(`triage-report.html`, `triage-report.json`) and the per-call token log. It is run 11 of `docs/known-answer-benchmark.md` (Groq qwen3.8-27b, optimized lean profile): 31,871 hosted tokens of the 150,000 budget, 395 seconds, 10 findings sent to the models out of 36 scanner findings, 11 findings listed (6 of 8 planted bugs confirmed, the other two held by Groq rate-limit errors). The files are the run's own output, not re-rendered.
 
 **This is not a demo on GitHub.** The repository has not been pushed, so no pull request exists on GitHub and the workflow has not run there. To produce that demo:
 

@@ -40,6 +40,7 @@ programs, then runs the same command as the workflow (`repomap pr-check`, lean p
 | 8 | same config as run 7, run live while the dashboard was open (`--dashboard-dir`) | **8** | 0 | **0** | **0 of 7** | **0 of 7** | 58,164 | 37 | 474 s | yes (a repeat of run 7: 7 of 8 became 8 of 8, so expect run-to-run variation) |
 | 9 | + token levers (below), same Groq config | 7 | 1 | 0 | 0 of 7 | 0 of 7 | **41,485** | 28 | 418 s | yes (the held one is a Groq output-tokens-per-minute 429, not a judgment) |
 | 10 | repeat of run 9 | 6 | 2 | 0 | 0 of 7 | 0 of 7 | **34,787** | 25 | 358 s | yes (both held findings are Groq 429s) |
+| 11 | repeat of run 9 (the run shown in `docs/pr_check_demo/` and the dashboard) | 6 | 2 | 0 | 0 of 7 | 0 of 7 | **31,871** | 25 | 395 s | yes (both held findings are Groq 429s) |
 
 **Run 7 is the first run where the verifier decided.** With the same pipeline, scanners and prompts, and a different verification model, 7 of the 8 real weaknesses were *Confirmed* (SQL injection, command injection, path traversal, XSS, insecure deserialization, SSRF, Flask debug mode; the eighth, a missing ownership check, was *Unverified* by a rate-limit error, not judged), none was dismissed, and none of the seven safe programs was confirmed or flagged. Nothing in the pipeline changed between runs 4 and 7 except the model, which supports the diagnosis below. It is one run on 15 small files: it shows the pipeline can settle these cases when the verifier is decisive, not that it will on real code. Run 7 is the run used for `docs/pr_check_demo/`.
 
@@ -73,9 +74,9 @@ A 116-line, 16-file PR cost 58,164 hosted tokens in run 8, because 13 findings r
    guard, costing one more model call that re-sent the whole prompt. A deterministic search of the flagged file for guard, validation, sanitiser or restriction lines is now
    put in the opening prompt and counted as an evidence call, so the verifier can decide in one turn and still use a tool for a specific place a guard could be.
 
-Measured: **41,485 and 34,787 tokens, against 58,164 (run 8, same config and code otherwise) and 47,453 (run 7): 29% and 40% fewer than run 8.** Caught 7 and 6 of 8; every
-non-caught finding was a Groq free-tier rate-limit error (HTTP 429, output tokens per minute), none was dismissed, and 0 of 7 safe files were confirmed or flagged in both runs.
-Two runs on one 15-file PR show the direction, not the size of the saving, and the variance between identical runs (47K to 58K before the change) is as large as part of it.
+Measured: **41,485, 34,787 and 31,871 tokens, against 58,164 (run 8, same config and code otherwise) and 47,453 (run 7): 29%, 40% and 45% fewer than run 8.** Caught 7, 6 and 6 of 8; every
+non-caught finding was a Groq free-tier rate-limit error (HTTP 429, output tokens per minute), none was dismissed, and 0 of 7 safe files were confirmed or flagged in all three runs.
+Three runs on one 15-file PR show the direction, not the size of the saving, and the variance between identical runs (47K to 58K before the change) is as large as part of it.
 The weaker guard search could in principle let a cross-file guard go unseen; it is only a first pass, and the verifier keeps its tools, but this has not been tested on a flow
 whose guard lives in another file.
 
