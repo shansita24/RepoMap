@@ -183,7 +183,7 @@ function renderDetail(r){var d=document.getElementById('detail');d.textContent='
   if(r.error)main.appendChild(el('div','The review failed: '+r.error,'note warn'));
   if(r.scanners_down&&r.scanners_down.length)main.appendChild(el('div','Coverage gap: '+r.scanners_down.join(', ')+' did not run, so what it would have found is not in this review.','note warn'));
   var c=r.counts||{};
-  if(r.status==='completed'){var sl=el('div',null,'sumline');[['Confirmed',c.confirmed],['Need review',c.needs_review],['Refuted (not listed)',c.refuted]].forEach(function(x){var s=el('span',x[0]+' ');s.appendChild(el('b',x[1]||0));sl.appendChild(s);});main.appendChild(sl);}
+  if(r.status==='completed'){var sl=el('div',null,'sumline');[['Confirmed',c.confirmed],['Need review',c.needs_review],['Undecided or unverified',c.undecided],['Refuted (not listed)',c.refuted]].forEach(function(x){var s=el('span',x[0]+' ');s.appendChild(el('b',x[1]||0));sl.appendChild(s);});main.appendChild(sl);}
   var fs=r.findings||[];
   if(fs.length){main.appendChild(legend(c.by_severity||{})).style.marginBottom='12px';var cards=el('div',null,'fcards');
     fs.forEach(function(f){var sv=f.severity||'info',m=SEV.filter(function(s){return s[0]===sv;})[0]||['info','Info','○'];var card=el('div',null,'fc '+sv),hd=el('div',null,'fh');

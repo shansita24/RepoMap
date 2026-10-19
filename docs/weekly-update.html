@@ -97,12 +97,10 @@ html{scroll-behavior:smooth}
   <p class="sub">Hosted-model tokens only (the local Qwen pre-filter is not counted). Measured unless marked.</p>
   <div class="tablewrap">
     <table>
-      <thead><tr><th>Level</th><th>Original</th><th>Standard pipeline</th><th>Optimized now</th></tr></thead>
+      <thead><tr><th>Level</th><th>Original</th><th>Optimized</th></tr></thead>
       <tbody>
-        <tr><td><strong>Repo</strong><br><small>PromptMe, 4,388 lines</small></td><td class="big">3.7M</td><td class="big">~815K <small>(projected)</small></td><td class="big">312,492</td></tr>
-        <tr><td><strong>Pull request</strong><br><small>test PR: +116 lines, 16 files, 10–13 candidates</small></td><td>not measured</td><td class="big">~293,800 <small>(estimate)</small></td><td class="big">31,871 – 41,485 <small>(3 runs)</small></td></tr>
-        <tr><td><strong>Pull request</strong><br><small>simulated 1,150-line PR, 5 candidates</small></td><td>not measured</td><td class="big">96,779</td><td class="big">11,979</td></tr>
-        <tr><td><strong>Per candidate</strong><br><small>sent to a model</small></td><td class="big">~57,000</td><td class="big">~22,600</td><td class="big">~8,700 <small>(repo)</small> · ~3,200 <small>(test PR)</small></td></tr>
+        <tr><td><strong>Repo</strong><br><small>PromptMe, 4,388 lines</small></td><td class="big">3.7M</td><td class="big">312,492</td></tr>
+        <tr><td><strong>PR</strong><br><small>simulated 1,150-line PR</small></td><td class="big">96,779 <small>(standard pipeline)</small></td><td class="big">11,979</td></tr>
       </tbody>
     </table>
   </div>
