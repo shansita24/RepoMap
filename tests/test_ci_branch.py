@@ -160,3 +160,16 @@ def test_agentic_fail_on_gates_on_confirmed_findings_only(tmp_path, monkeypatch,
         return cli.main(["security", str(root), "--agentic", "--run-id", run_id, "-o", str(tmp_path / "o"), "--quiet", "--fail-on", level])
     assert go("medium", "g1") == 1 and "failing:" in capsys.readouterr().err                     # the confirmed medium SQL injection
     assert go("critical", "g2") == 0
+
+
+def test_a_checkout_with_no_remote_uses_the_local_default_branch_as_the_base(tmp_path):
+    repo = write(tmp_path / "solo", {"a.py": PLAIN})
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    git(repo, "checkout", "-q", "-b", "pr")
+    (repo / "b.py").write_text(DEBUG, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "change")
+    base, why = CI.resolve_base(repo, "auto", env={})
+    assert base == "main" and "local branch main" in why

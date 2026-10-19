@@ -28,6 +28,10 @@ Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }
 - **All locations ({{ f.locations | length }}):** {% for l in f.locations %}`{{ l }}`{{ ', ' if not loop.last }}{% endfor %}
 {% endif %}
 
+- **Severity:** {{ f.severity | capitalize }} · **Confidence:** {{ f.confidence.label }}{% if f.confidence.score is not none %} ({{ '%.2f' | format(f.confidence.score) }}){% endif %}, {{ f.confidence.basis }}
+
+- **Standards:** {% for c in f.cwe_all or [f.cwe] %}{{ c }}{{ ', ' if not loop.last }}{% endfor %}{% if f.cwe_source == 'default' %} (category default){% endif %} · OWASP Top 10 2021: {{ f.owasp }}
+
 - **Scanner:** {{ f.scanner }} `{{ f.rule_id }}`{% for p in f.also_reported_by %} · also {{ p.scanner }} `{{ p.rule_id }}`{% endfor %}
 
 - **Origin:** {{ f.origin }}{% if f.attack_surface %} · attack surface `{{ f.attack_surface }}`{% endif %}{% if f.entrypoint %} · entry `{{ f.entrypoint }}`{% endif %}
@@ -65,9 +69,9 @@ Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }
 ```
 {{ f.snippet }}
 ```
-{% endif %}{% if f.remediation %}
-**Remediation.** {{ f.remediation }}
 {% endif %}
+**How to fix.** {{ f.remediation }}
+
 *Routing: prefilter {{ f.routing.prefilter_model or 'n/a' }}, confidence {{ f.routing.confidence_model or 'n/a' }}, hypothesis {{ f.routing.hypothesis_model or 'n/a' }}{% if f.routing.hypothesis_route %} ({{ f.routing.hypothesis_route }}){% endif %}, verification {{ f.routing.verification_model or 'n/a' }}{% if f.routing.fallback_used %}, **fallback model used**{% endif %}*
 {% endmacro %}
 {% for f in findings %}{{ show(f, loop.index) }}{% else %}

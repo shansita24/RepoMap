@@ -19,7 +19,7 @@ import os
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
-PROVIDERS = ("ollama", "openai", "anthropic", "gemini", "cloudflare", "pool", "clef")
+PROVIDERS = ("ollama", "openai", "anthropic", "gemini", "groq", "cloudflare", "pool", "clef")
 
 
 @dataclass(frozen=True)

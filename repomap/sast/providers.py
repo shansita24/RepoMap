@@ -426,6 +426,11 @@ def _cloud_provider(kind: str, model: str, env) -> ChatProvider | None:
         key = env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY")
         return (OpenAIProvider(model or "gemini-2.5-pro", key, env.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"), "gemini")
                 if key else None)
+    if kind == "groq":
+        # Groq serves an OpenAI-compatible API; the key is GROQ_API_KEY and the base URL is overridable (GROQ_BASE_URL)
+        key = env.get("GROQ_API_KEY")
+        return (OpenAIProvider(model or "openai/gpt-oss-120b", key, env.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1"), "groq")
+                if key else None)
     if kind == "portkey":
         pk = env.get("REPOMAP_LLM_API_KEY")
         name = model or env.get("REPOMAP_LLM_MODEL", "")

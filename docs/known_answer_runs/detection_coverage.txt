@@ -1,0 +1,64 @@
+Detection Coverage
+------------------
+Expected:   28
+Detected:   28
+Missed:     0
+Recall:     100.0%
+False positives on safe variants: 0/14
+
+By category:
+  authn-authz           2/2
+  history-secrets       1/1
+  iac-config            7/7
+  injection             8/8
+  repository-hygiene    5/5
+  secrets               3/3
+  ssrf                  2/2
+
+Findings: 126 total, 12 deduplicated (kept as provenance), 0 filtered, 114 entering the AI pipeline
+Scanner errors: 0
+Ran but found nothing on some fixtures (expected on tiny repos): checkov, semgrep
+
+Per case (detector responsible):
+  SEC-001   TP  bandit:bandit:B105, gitleaks:gitleaks:aws-access-token, gitleaks:gitleaks:generi  
+  SEC-002   TP  gitleaks:gitleaks:private-key, repomap:hardcoded-secret, repomap:private-key-fil  
+  SEC-003   TP  repomap:env-file-committed  
+  SEC-004   TN    
+  HIS-001   TP  repomap:secret-in-history  
+  HIS-002   TN    
+  SQLI-001  TP  bandit:bandit:B608, repomap:sqli  
+  SQLI-002  TP  repomap:sqli  
+  SQLI-003  TN    
+  SSRF-001  TP  repomap:ssrf  
+  SSRF-002  TP  repomap:ssrf  
+  SSRF-003  TN    
+  CMD-001   TP  bandit:bandit:B605, repomap:command-injection  
+  CMD-002   TP  repomap:command-injection, semgrep:semgrep:javascript-child-process-exec  
+  CMD-003   TN    
+  PATH-001  TP  repomap:path-traversal  
+  PATH-002  TN    
+  XSS-001   TP  repomap:jinja-unsafe-output  
+  XSS-002   TP  repomap:xss  
+  XSS-003   TN    
+  DESER-001 TP  bandit:bandit:B301, bandit:bandit:B403, repomap:insecure-deserialization, semgre  
+  DESER-002 TN    
+  AUTH-001  TP  repomap:privileged-route-unguarded  
+  AUTHZ-001 TP  repomap:idor-missing-ownership-check  
+  AUTHZ-002 TN    
+  DOCK-001  TP  checkov:checkov:CKV_DOCKER_2, checkov:checkov:CKV_DOCKER_3, checkov:checkov:CKV_  
+  DOCK-002  TP  repomap:compose-port-published-all-interfaces  
+  DOCK-003  TN    
+  K8S-001   TP  checkov:checkov:CKV_K8S_10, checkov:checkov:CKV_K8S_11, checkov:checkov:CKV_K8S_  
+  K8S-002   TN    
+  TF-001    TP  checkov:checkov:CKV_AWS_144, checkov:checkov:CKV_AWS_145, checkov:checkov:CKV_AW  
+  TF-002    TN    
+  CI-001    TP  repomap:gha-pull-request-target-checkout, repomap:gha-unpinned-action  
+  CI-002    TN    
+  CFG-001   TP  bandit:bandit:B201, repomap:flask-debug-enabled  
+  CFG-002   TP  repomap:cors-credentials-wildcard  
+  HYG-001   TP  repomap:database-file-committed  
+  HYG-002   TP  repomap:compiled-bytecode-committed  
+  HYG-003   TP  repomap:compiled-bytecode-committed  
+  HYG-004   TP  repomap:backup-file-committed  
+  HYG-005   TN    
+  HYG-006   TP  gitleaks:gitleaks:private-key, repomap:private-key-file-committed  

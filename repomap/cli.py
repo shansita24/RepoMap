@@ -141,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="hard cap on hosted-model tokens (hypothesis + verifier) for this run (default 2,000,000; 0 = unlimited). "
                          "When it cannot cover another investigation the run stops starting new ones, saves state and reports "
                          "budget_exhausted; raise it and re-run with the same --run-id --retry-failed to continue")
+    ag.add_argument("--time-limit", type=int, default=None, metavar="S",
+                    help="wall-clock limit for the pipeline: after S seconds no new investigation starts; unfinished findings are reported unverified with the reason")
     ag.add_argument("--retry-failed", action="store_true",
                     help="when resuming a run: re-queue findings that ended INCONCLUSIVE because of an infrastructure failure "
                          "(no verdict obtained, an outage); genuine verdicts and cost-capped findings are left as they are")
@@ -294,6 +296,33 @@ def main(argv: list[str] | None = None) -> int:
                          "reading GITHUB_REPOSITORY")
     scan_knobs(ci)
 
+    pc = sub.add_parser("pr-check", help="advisory pull-request review: only the changed files, a hard token and time budget, comment text out, "
+                                         "always exit 0 (docs/pr-check.md)")
+    pc.add_argument("path", nargs="?", default=".", help="the checked-out repository (default: the current directory)")
+    pc.add_argument("--base", default="auto", metavar="GIT_REF", help="diff base (default auto: the pull request's base branch)")
+    pc.add_argument("--token-budget", type=int, default=150000, metavar="N",
+                    help="hard cap on hosted-model tokens for the whole check (default 150,000); the check stops starting new work at the cap")
+    pc.add_argument("--max-seconds", type=int, default=900, metavar="S", help="wall-clock limit after which no new investigation starts (default 900)")
+    pc.add_argument("-o", "--output", default=".repomap-pr", metavar="DIR", help="where the reports and pr-comment.md are written")
+    pc.add_argument("--comment-file", default=None, metavar="FILE", help="also write the comment text here (default <output>/pr-comment.md)")
+    pc.add_argument("--run-id", default="pr-check")
+    pc.add_argument("--triage-config", type=Path, default=None, metavar="FILE")
+    pc.add_argument("--scanners", default=None, metavar="LIST")
+    pc.add_argument("--dashboard-dir", default=None, metavar="DIR",
+                    help="also record this review (stage, tokens, findings, report) in a dashboard registry on this machine (env REPOMAP_DASHBOARD_DIR)")
+    pc.add_argument("--dashboard-url", default=None, metavar="URL",
+                    help="also post this review's events to a running `repomap dashboard` (env REPOMAP_DASHBOARD_URL; the ingest token is read from "
+                         "REPOMAP_DASHBOARD_TOKEN)")
+    pc.add_argument("--pr-number", type=int, default=None, help="pull request number shown in the dashboard (taken from the GitHub event when there is one)")
+    pc.add_argument("--pr-title", default="", help="pull request title shown in the dashboard")
+
+    db = sub.add_parser("dashboard", help="admin dashboard: every pull-request review from PR raised to result (docs/dashboard.md)")
+    db.add_argument("--dir", default=".repomap-dashboard", metavar="DIR", help="registry directory the reviews are recorded in")
+    db.add_argument("--host", default="127.0.0.1", help="address to bind (default 127.0.0.1; any other address requires both tokens)")
+    db.add_argument("--port", type=int, default=8765)
+    db.add_argument("--admin-token", default=None, help="token needed to view the dashboard (env REPOMAP_DASHBOARD_ADMIN_TOKEN); sign in at /login?token=")
+    db.add_argument("--ingest-token", default=None, help="token a workflow must send to post events (env REPOMAP_DASHBOARD_INGEST_TOKEN)")
+
     wsp = sub.add_parser("workspace", help="analyse several repositories / monorepo packages "
                          "together and link their HTTP calls (docs/multi-repo.md)")
     wsub = wsp.add_subparsers(dest="ws_cmd", required=True)
@@ -402,6 +431,15 @@ def main(argv: list[str] | None = None) -> int:
             args.json_out.write_text(json.dumps(m, indent=1), encoding="utf-8")
         return 0
 
+    if args.cmd == "dashboard":
+        from .dashboard import serve as _serve_dashboard
+        return _serve_dashboard(args.dir, host=args.host, port=args.port,
+                                admin_token=args.admin_token or os.environ.get("REPOMAP_DASHBOARD_ADMIN_TOKEN"),
+                                ingest_token=args.ingest_token or os.environ.get("REPOMAP_DASHBOARD_INGEST_TOKEN"))
+    if args.cmd == "pr-check":
+        from .pr_check import run as _pr_check
+        return _pr_check(args, main)
+
     try:
         repo = resolve_repo_source(args.path)
     except GitSourceError as e:
@@ -495,6 +533,8 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
         apply_profile(cfg, args.profile)
     if getattr(args, "token_budget", None) is not None:
         cfg.thresholds.max_run_tokens = args.token_budget or None
+    if getattr(args, "time_limit", None):
+        cfg.thresholds.max_run_seconds = args.time_limit
     th = cfg.thresholds
     if cfg.lean.enabled:
         say(f"profile: lean (batches of {cfg.lean.batch_size}, assessor: {cfg.lean.assessor} model)")
@@ -548,8 +588,9 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
     for n in res.notes:
         if n.startswith("BUDGET EXHAUSTED"):
             print("warning: " + n, file=sys.stderr)
-    if any(k.startswith("scanner ") for k in res.notes):
-        print("warning: some scanners did not run: " + "; ".join(res.notes), file=sys.stderr)
+    down = [k for k in res.notes if k.startswith("scanner ") and ("DID NOT RUN" in k or "treat its silence as unverified" in k)]
+    if down:
+        print("warning: some scanners did not run or reported nothing: " + "; ".join(down), file=sys.stderr)
     if getattr(args, "fail_on", None):
         order = ["info", "low", "medium", "high", "critical"]
         bar = order.index(args.fail_on)

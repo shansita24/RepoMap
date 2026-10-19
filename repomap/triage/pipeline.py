@@ -38,6 +38,7 @@ from .tiers import classify, tier_budget
 from .tools import ToolCache, TriageTools
 from .usage import (CallLog, FindingBudget, RunBudget, accounting_summary, add_cost, call_context, finding_model_calls, finding_tokens, total_tokens)
 from .facts import facts_for
+from .standards import confidence as report_confidence, remediation_for, standards as finding_standards
 from .cache import VerdictCache
 from .lean import BatchAssessor, Settlement, settle
 from .verifier import VERIFICATION_LOGIC_VERSION, VerificationAgent
@@ -1041,7 +1042,12 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
             continue
         a = analyses.get(f.id) or FindingAnalysis(f.id)
         h = a.hypothesis or {}
-        rows.append({"id": f.id, "status": f.state, "scanner": f.scanner, "rule_id": f.rule_id, "title": f.title, "category": f.category,
+        vconf = next((x.get("confidence") for x in reversed(a.history or []) if x.get("ok") and x.get("confidence") is not None), None)
+        std = finding_standards(f)
+        sure = report_confidence(f.state, a.verification_status, vconf, a.exploitability_confidence, bool(a.direct_report),
+                                 any(x.get("established") for x in (a.facts or [])), f.confidence)
+        rows.append({"cwe": std["cwe"], "cwe_all": std["cwe_all"], "cwe_source": std["cwe_source"], "owasp": std["owasp"],
+                     "owasp_source": std["owasp_source"], "confidence": sure, "scanner_confidence": f.confidence, "id": f.id, "status": f.state, "scanner": f.scanner, "rule_id": f.rule_id, "title": f.title, "category": f.category,
                      "severity": f.severity, "file": f.file, "line_start": f.line_start, "line_end": f.line_end,
                      "location": f.normalized_location, "function": f.function_name, "message": f.message, "snippet": f.snippet,
                      "also_reported_by": f.provenance, "family": rule_family(f.scanner, f.rule_id, f.category),
@@ -1062,7 +1068,7 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                      "exploitable": a.exploitable, "exploitability_confidence": a.exploitability_confidence,
                      "reasoning": a.reasoning, "verification_status": a.verification_status, "verifier_reasoning": a.verifier_reasoning,
                      "missing_information": a.missing_information if hasattr(a, "missing_information") else [],
-                     "remediation": a.remediation, "rounds": a.rounds, "failure": a.failure,
+                     "remediation": a.remediation or remediation_for(f.category, f"{f.rule_id} {f.title}"), "rounds": a.rounds, "failure": a.failure,
                      "routing": {"prefilter_model": a.routing.prefilter_model, "confidence_model": a.routing.confidence_model,
                                  "hypothesis_model": a.routing.hypothesis_model, "verification_model": a.routing.verification_model,
                                  "fallback_used": a.routing.fallback_used, "hypothesis_route": a.routing.hypothesis_route,

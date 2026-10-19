@@ -1,0 +1,495 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Security review: repo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--bg:#fff;--tx:#111;--mu:#555;--line:#c9c9c9;--soft:#f3f3f3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121212;--tx:#eee;--mu:#aaa;--line:#444;--soft:#1d1d1d;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{font:15px/1.55 Georgia,"Times New Roman",serif;max-width:960px;margin:0 auto;padding:32px 18px 64px;background:var(--bg);color:var(--tx)}
+h1{font-size:1.6rem;margin:0 0 4px;line-height:1.25}h2{font-size:1.15rem;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--tx)}h3{font-size:1.02rem;margin:0}
+.m,small{color:var(--mu);font-size:13px}
+code,pre{font-family:ui-monospace,Consolas,monospace;background:var(--soft);color:var(--tx)}code{padding:1px 4px;font-size:.86em;overflow-wrap:anywhere}pre{padding:10px;overflow:auto;font-size:.8rem;border:1px solid var(--line)}
+a{color:var(--tx)}
+.top{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;border-bottom:2px solid var(--tx);padding-bottom:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 10px;border:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:700}.num td{text-align:right;font-variant-numeric:tabular-nums}.tablewrap{overflow-x:auto}
+.tag{display:inline-block;padding:0 6px;border:1px solid var(--tx);font:700 11px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.f{border:1px solid var(--line);border-left:3px solid var(--tx);padding:12px 18px;margin:16px 0;break-inside:avoid}
+.f.critical,.f.high{border-left-width:7px}.f.medium{border-left-width:4px}.f.low,.f.info{border-left-width:2px;border-left-color:var(--mu)}
+.f header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between}
+.f p{margin:8px 0}.where{color:var(--mu);font-size:13px}
+.box{background:var(--soft);border:1px solid var(--line);padding:7px 12px;margin:8px 0}
+details{margin:8px 0}summary{cursor:pointer;color:var(--mu);font-size:13px;font-weight:700}
+ul{margin:6px 0;padding-left:1.2rem}
+.kv{width:auto;margin:8px 0}.kv th{width:110px}
+@media print{details{display:block}details>summary{display:none}}
+</style>
+<div class="top"><h1>Security review: repo</h1><span class="m">Run pr-check</span></div>
+<p class="m">Every finding below was checked against the repository's files. This report only displays the verified record; it makes no security decision of its own.</p>
+<h2>Summary</h2>
+<div class="tablewrap"><table class="num">
+<tr><th>Confirmed</th><th>Reported without AI</th><th>Undecided or unverified</th><th>Refuted (not listed)</th><th>Low priority (logged)</th></tr>
+<tr><td>11</td><td>0</td><td>2</td><td>0</td><td>1</td></tr>
+</table></div>
+<details><summary>What the statuses mean</summary>
+<ul>
+<li><b>Confirmed:</b> a verifier checked the evidence and agrees it is a real weakness.</li>
+<li><b>Direct report:</b> established by the program itself (git history, a known-vulnerable dependency); no model was needed.</li>
+<li><b>Needs review:</b> a model tried to dismiss it but its evidence did not hold up; a person should decide. It is not cleared.</li>
+<li><b>Inconclusive:</b> the verifier could not decide and says what is missing.</li>
+<li><b>Unverified:</b> no verdict was obtained (a quota, a budget or an outage). This is not a statement about the code.</li>
+</ul></details>
+
+<h2>Overview (11)</h2>
+<div class="tablewrap"><table>
+<tr><th>Severity</th><th>Confidence</th><th>Status</th><th>Finding</th><th>Location</th><th>CWE</th><th>OWASP</th></tr>
+<tr><td><span class="tag">critical</span></td><td>High (0.98)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_dcfed4cee74b">OS command injection</a></td><td><code>CMD-001/app.py:7-7</code></td><td>CWE-78</td><td>A03:2021-Injection</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (0.95)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_ef0dadfe7d17">avoid hardcoded config SECRET KEY</a></td><td><code>CFG-001/app.py:3-3</code></td><td>CWE-489</td><td>A05:2021-Security Misconfiguration</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (1.00)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_1c547659d7b0">Debug mode enabled on a dev server</a></td><td><code>CFG-001/app.py:6-6</code></td><td>CWE-489</td><td>A05:2021-Security Misconfiguration</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (0.98)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_ee00089bf2d3">Insecure deserialization</a></td><td><code>DESER-001/app.py:7-7</code></td><td>CWE-502</td><td>A08:2021-Software and Data Integrity Failures</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (0.95)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_d5b567c65137">Path traversal</a></td><td><code>PATH-001/app.py:8-8</code></td><td>CWE-22</td><td>A01:2021-Broken Access Control</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (0.98)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_9f7cc2c2f03d">SQL injection</a></td><td><code>SQLI-001/app.py:9-9</code></td><td>CWE-89</td><td>A03:2021-Injection</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (0.95)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_b7d09d79c4e8">Server-side request forgery</a></td><td><code>SSRF-001/app.py:7-7</code></td><td>CWE-918</td><td>A10:2021-Server-Side Request Forgery</td></tr>
+<tr><td><span class="tag">high</span></td><td>High (0.95)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_d80546d80f85">Cross-site scripting</a></td><td><code>XSS-002/server.js:4-4</code></td><td>CWE-79</td><td>A03:2021-Injection</td></tr>
+<tr><td><span class="tag">medium</span></td><td>Low (0.48)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_10aade57d809">request without timeout</a></td><td><code>SSRF-001/app.py:7-7</code></td><td>CWE-400</td><td>A04:2021-Insecure Design</td></tr>
+<tr><td><span class="tag">medium</span></td><td>High (0.90)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_ce0e3e11e05f">No CSP or standard security headers set</a></td><td><code>XSS-002/server.js:2-2</code></td><td>CWE-693</td><td>A05:2021-Security Misconfiguration</td></tr>
+<tr><td><span class="tag">low</span></td><td>High (0.95)</td><td><span class="tag">CONFIRMED</span></td>
+<td><a href="#fnd_c47b7e491c54">blacklist</a></td><td><code>DESER-001/app.py:2-2</code></td><td>CWE-502</td><td>A08:2021-Software and Data Integrity Failures</td></tr>
+</table></div>
+
+
+<h2>Findings</h2>
+
+<article class="f critical" id="fnd_dcfed4cee74b">
+<header><h3>OS command injection</h3><span><span class="tag">critical</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>CMD-001/app.py:7-7</code> in <code>ping</code> · repomap <code>command-injection</code>
+ · also bandit <code>B605</code> · also semgrep <code>python.lang.security.dangerous-system-call.dangerous-system-call</code> · command-injection · Command Injection</p>
+<table class="kv">
+<tr><th>Location</th><td><code>CMD-001/app.py</code>, line 7</td></tr>
+<tr><th>Severity</th><td>Critical</td></tr>
+<tr><th>Confidence</th><td>High (0.98): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-78<br>OWASP Top 10 2021: A03:2021-Injection</td></tr>
+</table>
+<p><b>Why it matters.</b> User input from `request.args[&#39;host&#39;]` is concatenated directly into a shell command string passed to `os.popen`.</p>
+<p><b>Attack path.</b> HTTP GET request to /ping with malicious &#39;host&#39; parameter → Input is concatenated into command string → os.popen executes the command → Arbitrary system commands are executed</p>
+<p class="box"><b>How to fix.</b> Use `subprocess.run` with a list of arguments and `shell=False`, or validate/sanitize the input strictly.</p>
+
+
+
+<p><b>Verifier.</b> The code is exactly as the scanner reported: user-controlled input from the &#39;host&#39; query parameter is concatenated into a shell command executed via os.popen. There is no guard, sanitizer, authentication check, or middleware in the file. The file is 7 lines total and contains only this single route. The vulnerability is a textbook OS command injection with critical severity.</p>
+
+<pre>    return os.popen(&#39;ping -c 1 &#39; + request.args[&#39;host&#39;]).read()</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>CMD-001/app.py:7-7</code> Direct concatenation of user input into a shell command.</li><li><code>CMD-001/app.py:5-7</code> The Flask route /ping takes request.args[&#39;host&#39;] directly from the HTTP query string and concatenates it into a string passed to os.popen, which invokes the shell. No sanitization, allowlist, or validation is present. An attacker can supply e.g. host=127.0.0.1;rm -rf / to execute arbitrary commands.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.91</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_ef0dadfe7d17">
+<header><h3>avoid hardcoded config SECRET KEY</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>CFG-001/app.py:3-3</code> · semgrep <code>python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY</code>
+ · also bandit <code>B105</code> · configuration · Hardcoded Secret</p>
+<table class="kv">
+<tr><th>Location</th><td><code>CFG-001/app.py</code>, line 3</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (0.95): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-489<br>OWASP Top 10 2021: A05:2021-Security Misconfiguration</td></tr>
+</table>
+<p><b>Why it matters.</b> The Flask application&#39;s SECRET_KEY is hardcoded to the string &#39;dev&#39; in the source code.</p>
+<p><b>Attack path.</b> Application startup → Flask loads configuration → Hardcoded key is used for session signing</p>
+<p class="box"><b>How to fix.</b> Load the secret key from an environment variable or a secure configuration file.</p>
+
+
+
+<p><b>Verifier.</b> The code directly assigns the literal &#39;dev&#39; to app.config[&#39;SECRET_KEY&#39;] with no conditional, no os.environ lookup, and no later override. The file is the entire application (6 lines). The hardcoded key is attacker-recoverable from the source and enables session forgery. The finding is accurate. Note: the app binds to 127.0.0.1 and runs in debug mode, which limits remote exposure in this default configuration, but the hardcoded secret itself is a real configuration gap that would be exploitable in any deployment where the app is reachable.</p>
+
+<pre>app.config[&#39;SECRET_KEY&#39;] = &#39;dev&#39;</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>CFG-001/app.py:3-3</code> Hardcoded secret key value.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.76</p>
+
+
+<p class="m">Routing: prefilter n/a, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_1c547659d7b0">
+<header><h3>Debug mode enabled on a dev server</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>CFG-001/app.py:6-6</code> · repomap <code>flask-debug-enabled</code>
+ · also bandit <code>B201</code> · also semgrep <code>python.flask.security.audit.debug-enabled.debug-enabled</code> · configuration · Debug Mode Enabled</p>
+<table class="kv">
+<tr><th>Location</th><td><code>CFG-001/app.py</code>, line 6</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (1.00): established by a deterministic check of the repository, no model judgement</td></tr>
+<tr><th>Standards</th><td>CWE-489, CWE-94<br>OWASP Top 10 2021: A05:2021-Security Misconfiguration</td></tr>
+</table>
+<p><b>Why it matters.</b> The Flask development server is started with `debug=True`, enabling the interactive Werkzeug debugger.</p>
+<p><b>Attack path.</b> HTTP request to /ping or other endpoint → Unhandled exception occurs → Werkzeug debugger console is exposed → Arbitrary Python code execution</p>
+<p class="box"><b>How to fix.</b> Disable debug mode in production environments or use a production-grade WSGI server.</p>
+
+
+
+<p><b>Verifier.</b> The code explicitly calls app.run with debug=True. No middleware, environment variable check, or conditional guard prevents the debugger from being enabled. The deterministic check confirms the condition is established. The only mitigating factor is the host binding to 127.0.0.1, which limits exposure to local access, but the vulnerability (debug mode enabled) is real and confirmed. The impact is somewhat reduced by the localhost binding, but the gap exists.</p>
+
+<pre>    app.run(host=&#39;127.0.0.1&#39;, port=5000, debug=True)</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>CFG-001/app.py:6-6</code> Debug mode is explicitly enabled.</li><li><code>CFG-001/app.py:5-6</code> The Flask app is started with debug=True, which enables the interactive Werkzeug debugger. There is no guard, environment check, or configuration flag that disables it. The host is bound to 127.0.0.1, so exposure is limited to local access, but the debugger console is still active for any local user or process that can reach port 5000.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.47</p>
+<p><b>Deterministic check (debug-console-exposed: established).</b> `app.run(host=&#39;127.0.0.1&#39;, port=5000, debug=True)` starts the development server with its interactive debugger enabled The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). The server does not bind all interfaces in this call, so exposure depends on the host setting. <i>Does not establish: does not say whether the PIN can be guessed.</i> <i>Does not establish: does not say how the port is reached in a deployment.</i></p>
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_ee00089bf2d3">
+<header><h3>Insecure deserialization</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>DESER-001/app.py:7-7</code> in <code>load</code> · repomap <code>insecure-deserialization</code>
+ · also bandit <code>B301</code> · also semgrep <code>python.flask.security.insecure-deserialization.insecure-deserialization</code> · also semgrep <code>python.lang.security.deserialization.pickle.avoid-pickle</code> · deserialization · Insecure Deserialization</p>
+<table class="kv">
+<tr><th>Location</th><td><code>DESER-001/app.py</code>, line 7</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (0.98): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-502<br>OWASP Top 10 2021: A08:2021-Software and Data Integrity Failures</td></tr>
+</table>
+<p><b>Why it matters.</b> Direct use of pickle.loads on user-controlled request data.</p>
+<p><b>Attack path.</b> POST /load → request.data → pickle.loads</p>
+<p class="box"><b>How to fix.</b> Use a safe serialization format like JSON or implement strict validation and allowlisting for pickle data.</p>
+
+
+
+<p><b>Verifier.</b> The code is minimal and self-contained: a Flask POST endpoint that deserializes the raw request body with pickle.loads and returns the stringified result. There is no guard, sanitizer, authentication, or middleware in the file. request.data is fully attacker-controlled. This is a textbook insecure deserialization vulnerability (CWE-502) enabling RCE. The finding is accurate and the impact (arbitrary code execution) is real, not exaggerated.</p>
+
+<pre>    return str(pickle.loads(request.data))</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>DESER-001/app.py:7-7</code> pickle.loads is called on request.data without any validation or safe deserialization.</li><li><code>DESER-001/app.py:5-7</code> The Flask endpoint /load passes request.data (raw attacker-controlled HTTP body) directly into pickle.loads with no validation, allowlist, or safe deserialization. pickle.loads can execute arbitrary code via __reduce__ in crafted pickle payloads.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.90</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_d5b567c65137">
+<header><h3>Path traversal</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>PATH-001/app.py:8-8</code> in <code>download</code> · repomap <code>path-traversal</code>
+ · also semgrep <code>python.django.security.injection.path-traversal.path-traversal-join.path-traversal-join</code> · also semgrep <code>python.flask.security.injection.path-traversal-open.path-traversal-open</code> · path-traversal · Path Traversal</p>
+<table class="kv">
+<tr><th>Location</th><td><code>PATH-001/app.py</code>, line 8</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (0.95): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-22<br>OWASP Top 10 2021: A01:2021-Broken Access Control</td></tr>
+</table>
+<p><b>Why it matters.</b> User-controlled input is concatenated into a file path without normalization or validation.</p>
+<p><b>Attack path.</b> GET /download → request.args[&#39;name&#39;] → os.path.join(BASE, request.args[&#39;name&#39;]) → open(...).read()</p>
+<p class="box"><b>How to fix.</b> Validate and normalize the file path, ensuring it stays within the intended BASE directory, or use a secure file serving mechanism.</p>
+
+
+
+<p><b>Verifier.</b> The entire file is 8 lines. There is no input validation, no os.path.realpath containment check, no basename extraction, no authentication, and no middleware. The user-supplied &#39;name&#39; parameter flows directly into open() via os.path.join, allowing arbitrary file read via path traversal (e.g., ?name=../../etc/passwd). The finding is accurate and the impact (arbitrary file read) is real.</p>
+
+<pre>    return open(os.path.join(BASE, request.args[&#39;name&#39;])).read()</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>PATH-001/app.py:8-8</code> request.args[&#39;name&#39;] is used directly in the file path without sanitization.</li><li><code>PATH-001/app.py:6-8</code> request.args[&#39;name&#39;] is attacker-controlled and passed directly to os.path.join with no normalization, validation, or path containment check. os.path.join does not prevent traversal: a value like &#39;../../etc/passwd&#39; yields &#39;/srv/files/../../etc/passwd&#39; which resolves outside BASE. No guard, sanitizer, or auth check exists in the file.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.91</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_9f7cc2c2f03d">
+<header><h3>SQL injection</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>SQLI-001/app.py:9-9</code> in <code>user</code> · repomap <code>sqli</code>
+ · also semgrep <code>python.django.security.injection.sql.sql-injection-using-db-cursor-execute.sql-injection-db-cursor-execute</code> · also bandit <code>B608</code> · also semgrep <code>python.django.security.injection.tainted-sql-string.tainted-sql-string</code> · also semgrep <code>python.flask.security.injection.tainted-sql-string.tainted-sql-string</code> · also semgrep <code>python.lang.security.audit.formatted-sql-query.formatted-sql-query</code> · also semgrep <code>python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query</code> · sql-injection · SQL Injection</p>
+<table class="kv">
+<tr><th>Location</th><td><code>SQLI-001/app.py</code>, line 9</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (0.98): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-89<br>OWASP Top 10 2021: A03:2021-Injection</td></tr>
+</table>
+<p><b>Why it matters.</b> User input is interpolated directly into a SQL query string using string formatting.</p>
+<p><b>Attack path.</b> GET /user → request.args[&#39;name&#39;] → cur.execute(&#34;SELECT * FROM users WHERE name = &#39;%s&#39;&#34; % name)</p>
+<p class="box"><b>How to fix.</b> Use parameterized queries or prepared statements to separate SQL logic from data.</p>
+
+
+
+<p><b>Verifier.</b> The code is a minimal Flask app with a single route. The value from request.args[&#39;name&#39;] flows directly into a string-formatted SQL query executed via sqlite3 cursor.execute. There is no parameterised query, no input validation, no escaping, and no middleware that could sanitize the input. The vulnerability is real and directly exploitable: an attacker can supply a name like &#34;&#39; OR &#39;1&#39;=&#39;1&#34; to extract all rows, or use UNION-based injection to read arbitrary data. The finding is confirmed.</p>
+
+<pre>    cur.execute(&#34;SELECT * FROM users WHERE name = &#39;%s&#39;&#34; % name)</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>SQLI-001/app.py:9-9</code> String formatting is used to build the SQL query with user input.</li><li><code>SQLI-001/app.py:5-10</code> User-controlled request.args[&#39;name&#39;] is interpolated directly into the SQL string via % formatting and passed to cur.execute with no parameterisation, sanitisation, or validation. No guard, middleware, or wrapper exists in the file.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.89</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_b7d09d79c4e8">
+<header><h3>Server-side request forgery</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>SSRF-001/app.py:7-7</code> in <code>fetch</code> · repomap <code>ssrf</code>
+ · also semgrep <code>python.django.security.injection.ssrf.ssrf-injection-requests.ssrf-injection-requests</code> · also semgrep <code>python.flask.security.injection.ssrf-requests.ssrf-requests</code> · ssrf · Server-Side Request Forgery (SSRF)</p>
+<table class="kv">
+<tr><th>Location</th><td><code>SSRF-001/app.py</code>, line 7</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (0.95): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-918<br>OWASP Top 10 2021: A10:2021-Server-Side Request Forgery</td></tr>
+</table>
+<p><b>Why it matters.</b> User-controlled URL is passed directly to an HTTP client without validation.</p>
+<p><b>Attack path.</b> GET /fetch → request.args[&#39;url&#39;] → requests.get(request.args[&#39;url&#39;])</p>
+<p class="box"><b>How to fix.</b> Validate and restrict the URL to a whitelist of allowed domains or protocols, and block internal IP ranges.</p>
+
+
+
+<p><b>Verifier.</b> The entire application is 7 lines. There is no middleware, no URL validation, no allowlist, no authentication, no proxy configuration, and no other guard anywhere in the file. The user-controlled &#39;url&#39; parameter flows directly into requests.get. The finding is accurate and the impact is real: an unauthenticated attacker can make the server issue arbitrary HTTP GET requests to internal network resources.</p>
+
+<pre>    return requests.get(request.args[&#39;url&#39;]).text</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>SSRF-001/app.py:7-7</code> request.args[&#39;url&#39;] is passed directly to requests.get without any URL validation or allowlisting.</li><li><code>SSRF-001/app.py:5-7</code> The &#39;url&#39; query parameter is passed directly to requests.get with no validation, allowlisting, or scheme/host restriction. The endpoint has no authentication decorator. This is a textbook SSRF: an attacker can request internal URLs (e.g., http://169.254.169.254/ for cloud metadata, http://127.0.0.1:port/ for internal services).</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.91</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f high" id="fnd_d80546d80f85">
+<header><h3>Cross-site scripting</h3><span><span class="tag">high</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>XSS-002/server.js:4-4</code> · repomap <code>xss</code>
+ · also semgrep <code>javascript.express.security.audit.xss.direct-response-write.direct-response-write</code> · also semgrep <code>javascript.express.security.injection.raw-html-format.raw-html-format</code> · xss · Cross-Site Scripting (XSS)</p>
+<table class="kv">
+<tr><th>Location</th><td><code>XSS-002/server.js</code>, line 4</td></tr>
+<tr><th>Severity</th><td>High</td></tr>
+<tr><th>Confidence</th><td>High (0.95): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-79<br>OWASP Top 10 2021: A03:2021-Injection</td></tr>
+</table>
+<p><b>Why it matters.</b> Unsanitized user input from `req.query.q` is directly concatenated into an HTML response string without escaping.</p>
+<p><b>Attack path.</b> HTTP GET request to /hi with malicious query parameter q → Express handler receives request → res.send outputs raw HTML containing the injected script</p>
+<p class="box"><b>How to fix.</b> Use a templating engine with auto-escaping (e.g., EJS, Pug) or manually escape the input using a library like `escape-html` before inserting it into the HTML string.</p>
+
+
+
+<p><b>Verifier.</b> The code is minimal: an Express GET /hi handler that concatenates req.query.q into an HTML string and sends it. There is no middleware, no sanitizer, no escaping function, and no CSP header. The value is fully attacker-controlled via the query parameter. This is a textbook reflected XSS. The file is a standalone server (not test-only, not behind auth). The gap is real and directly exploitable by sending a request like GET /hi?q=&lt;script&gt;alert(1)&lt;/script&gt;.</p>
+
+<pre>  res.send(&#39;&lt;div&gt;&#39; + req.query.q + &#39;&lt;/div&gt;&#39;);</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>XSS-002/server.js:4-4</code> Direct concatenation of user input into HTML output without sanitization.</li><li><code>XSS-002/server.js:3-5</code> req.query.q is attacker-controlled and concatenated directly into the HTML string passed to res.send. No escaping, sanitization, or Content-Security-Policy is applied. Express&#39;s res.send with a string sets Content-Type: text/html by default, so the browser will parse the injected markup/script.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.90</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_10aade57d809">
+<header><h3>request without timeout</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>SSRF-001/app.py:7-7</code> in <code>fetch</code> · bandit <code>B113</code>
+ · dos · Missing Timeout</p>
+<table class="kv">
+<tr><th>Location</th><td><code>SSRF-001/app.py</code>, line 7</td></tr>
+<tr><th>Severity</th><td>Medium</td></tr>
+<tr><th>Confidence</th><td>Low (0.48): Clef P(exploitable), unverified</td></tr>
+<tr><th>Standards</th><td>CWE-400<br>OWASP Top 10 2021: A04:2021-Insecure Design</td></tr>
+</table>
+<p><b>Why it matters.</b> The `requests.get` call does not specify a timeout parameter.</p>
+<p><b>Attack path.</b> HTTP request to /fetch → requests.get is called without timeout → Server hangs if target is unresponsive</p>
+<p class="box"><b>How to fix.</b> Add a timeout parameter to the requests.get call, e.g., `timeout=5`.</p>
+
+
+
+<p><b>Verifier.</b> The code `requests.get(request.args[&#39;url&#39;]).text` lacks a timeout, which can lead to resource exhaustion if the target URL is slow or unresponsive.</p>
+
+<pre>    return requests.get(request.args[&#39;url&#39;]).text</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>SSRF-001/app.py:7-7</code> No timeout argument provided to requests.get.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed (assessed in one batched model call without tools; not adversarially verified); Clef P(exploitable) 0.48</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f medium" id="fnd_ce0e3e11e05f">
+<header><h3>No CSP or standard security headers set</h3><span><span class="tag">medium</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>XSS-002/server.js:2-2</code> · repomap <code>missing-security-headers</code>
+ · security-headers · Missing Security Headers</p>
+<table class="kv">
+<tr><th>Location</th><td><code>XSS-002/server.js</code>, line 2</td></tr>
+<tr><th>Severity</th><td>Medium</td></tr>
+<tr><th>Confidence</th><td>High (0.90): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-693<br>OWASP Top 10 2021: A05:2021-Security Misconfiguration</td></tr>
+</table>
+<p><b>Why it matters.</b> No security headers (e.g., CSP, HSTS, X-Content-Type-Options) are set in the Express application.</p>
+<p><b>Attack path.</b> GET /hi → res.send(&#39;&lt;div&gt;&#39; + req.query.q + &#39;&lt;/div&gt;&#39;)</p>
+<p class="box"><b>How to fix.</b> Use the helmet middleware or manually set security headers like Content-Security-Policy, Strict-Transport-Security, and X-Content-Type-Options.</p>
+
+
+
+<p><b>Verifier.</b> The finding is about missing security headers. I verified the full server.js (5 lines) and a repo-wide grep for helmet, CSP, HSTS, X-Content-Type-Options, setHeader, and header( returned zero matches. There is no middleware, no wrapper, no configuration that would add these headers. The gap exists. Note: the entrypoint/sink in the finding (XSS via req.query.q) is a separate, more severe issue, but the missing-headers claim itself is accurate. Exploitability of missing headers is deployment-dependent (e.g., a reverse proxy could add them), but the code itself sets none, so the finding is confirmed with the assumption that no external proxy adds these headers.</p>
+
+<pre>const app = express();</pre>
+<details><summary>Evidence (1)</summary><ul><li><code>XSS-002/server.js:1-5</code> No security headers are configured in the provided code snippet.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.76</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<article class="f low" id="fnd_c47b7e491c54">
+<header><h3>blacklist</h3><span><span class="tag">low</span> <span class="tag">CONFIRMED</span></span></header>
+
+<p class="where"><code>DESER-001/app.py:2-2</code> · bandit <code>B403</code>
+ · deserialization · Insecure Deserialization</p>
+<table class="kv">
+<tr><th>Location</th><td><code>DESER-001/app.py</code>, line 2</td></tr>
+<tr><th>Severity</th><td>Low</td></tr>
+<tr><th>Confidence</th><td>High (0.95): verifier&#39;s confidence</td></tr>
+<tr><th>Standards</th><td>CWE-502<br>OWASP Top 10 2021: A08:2021-Software and Data Integrity Failures</td></tr>
+</table>
+<p><b>Why it matters.</b> The application uses `pickle.loads` on raw user input from `request.data`.</p>
+<p><b>Attack path.</b> HTTP POST request to /load with malicious pickle payload → pickle.loads deserializes the data → Arbitrary code execution during deserialization</p>
+<p class="box"><b>How to fix.</b> Avoid using pickle for untrusted data. Use safe serialization formats like JSON or Protocol Buffers.</p>
+
+
+
+<p><b>Verifier.</b> The code is minimal and unambiguous: a Flask POST endpoint deserializes raw user input with pickle.loads. There is no guard, no auth check, no input validation, and no wrapper that would block the payload. The sink is directly reachable from an HTTP request. This is a textbook insecure deserialization vulnerability leading to RCE. The finding is fully confirmed.</p>
+
+<pre>import pickle</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>DESER-001/app.py:7-7</code> Deserialization of untrusted user input using pickle.</li><li><code>DESER-001/app.py:5-7</code> The Flask endpoint /load takes raw request.data (attacker-controlled bytes) and passes it directly to pickle.loads with no authentication, validation, or sanitization. pickle.loads on untrusted data allows arbitrary code execution via crafted __reduce__ payloads.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> confirmed after 1 round (first assessed in one batched model call, then adversarially verified); Clef P(exploitable) 0.89</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (single-pass),
+verification qwen/qwen3.8-27b; origin scanner</p>
+</details>
+</article>
+
+<h2>Not verified (2)</h2>
+<p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads, reported so that nothing is lost; resume with <code>--retry-failed</code>.</p>
+
+<article class="f medium" id="fnd_41dd143c0f2c">
+<header><h3>Resource looked up by identifier with no ownership check</h3><span><span class="tag">medium</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>AUTHZ-001/app.py:8-8</code> in <code>get_order</code> · repomap <code>idor-missing-ownership-check</code>
+ · authorization · IDOR (Insecure Direct Object Reference)</p>
+<table class="kv">
+<tr><th>Location</th><td><code>AUTHZ-001/app.py</code>, line 8</td></tr>
+<tr><th>Severity</th><td>Medium</td></tr>
+<tr><th>Confidence</th><td>Low (0.50): scanner lead only; no verdict was obtained, so nothing has checked it</td></tr>
+<tr><th>Standards</th><td>CWE-639<br>OWASP Top 10 2021: A01:2021-Broken Access Control</td></tr>
+</table>
+<p><b>Why it matters.</b> The endpoint authenticates the caller via @login_required but never checks that the authenticated user owns the requested order; any logged-in user can retrieve any order by guessing/enumerating order_id.</p>
+<p><b>Attack path.</b> Authenticated user sends GET /orders/&lt;order_id&gt; with an arbitrary order_id → Handler loads Order.query.get(order_id) with no ownership/tenant check → Returns the full order JSON to the caller regardless of ownership</p>
+<p class="box"><b>How to fix.</b> Look the object up with the caller&#39;s identity (for example `Order.query.filter_by(id=id, owner_id=current_user.id)`) and return 404/403 when it is not theirs.</p>
+
+<p class="box"><b>Why no verdict.</b> the verifier failed 2 time(s) to produce a verdict: provider error: HTTP 429: {&#34;error&#34;:{&#34;message&#34;:&#34;Request too large for model `qwen/qwen3.8-27b` in organization `org_01m145femwenm9ra8tkgg9075f` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, </p>
+
+<p><b>Verifier.</b> No verdict could be obtained: provider error: HTTP 429: {&#34;error&#34;:{&#34;message&#34;:&#34;Request too large for model `qwen/qwen3.8-27b` in organization `org_01m145femwenm9ra8tkgg9075f` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, </p>
+
+<pre>def get_order(order_id):</pre>
+<details><summary>Evidence (2)</summary><ul><li><code>AUTHZ-001/app.py:6-10</code> Only authentication is enforced; no ownership, role, or tenant check is present before returning the order.</li><li><code>AUTHZ-001/app.py:8-10</code> The handler uses only the path parameter order_id and never references current_user, owner, or any permission field.</li></ul></details>
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> inconclusive; Clef P(exploitable) 0.85</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis qwen/qwen3.8-27b (luna),
+verification n/a; origin scanner</p>
+</details>
+</article>
+
+<article class="f info" id="fnd_70005227fa20">
+<header><h3>express check csurf middleware usage</h3><span><span class="tag">info</span> <span class="tag">UNVERIFIED</span></span></header>
+
+<p class="where"><code>XSS-002/server.js:2-2</code> · semgrep <code>javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage</code>
+ · authentication</p>
+<table class="kv">
+<tr><th>Location</th><td><code>XSS-002/server.js</code>, line 2</td></tr>
+<tr><th>Severity</th><td>Info</td></tr>
+<tr><th>Confidence</th><td>Low (0.25): scanner lead only; no verdict was obtained, so nothing has checked it</td></tr>
+<tr><th>Standards</th><td>CWE-352<br>OWASP Top 10 2021: A01:2021-Broken Access Control</td></tr>
+</table>
+
+
+<p class="box"><b>How to fix.</b> Enforce authentication on the route, verify tokens&#39; signature, expiry and audience, and protect state-changing requests with CSRF tokens or SameSite cookies.</p>
+
+<p class="box"><b>Why no verdict.</b> hypothesis stage failed: provider error: HTTP 429: {&#34;error&#34;:{&#34;message&#34;:&#34;Request too large for model `qwen/qwen3.8-27b` in organization `org_01m145femwenm9ra8tkgg9075f` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, </p>
+
+
+
+<pre>const app = express();</pre>
+
+
+<details><summary>How it was checked</summary>
+<p><b>Verification:</b> ; Clef P(exploitable) 0.25</p>
+
+
+<p class="m">Routing: prefilter qwen2.5:7b, confidence @cf/cloudflare/clef-flash,
+hypothesis n/a (luna),
+verification n/a; origin scanner</p>
+</details>
+</article>
+

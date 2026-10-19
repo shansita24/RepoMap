@@ -7,8 +7,10 @@ else. HTML is auto-escaped, the environment is sandboxed, and rendered text gets
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
+from .standards import remediation_for
 from jinja2 import FileSystemLoader, StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
@@ -19,7 +21,7 @@ TEMPLATES = Path(__file__).parent / "templates"
 FORMATS = {"html": "report.html.j2", "md": "report.md.j2", "sarif": "report.sarif.j2", "summary": "summary.md.j2"}
 #: The file each format is written to. `triage-report.html` is THE report for every run (the same template, always); `triage-summary.md` is the condensed few-line
 #: version meant for a pull-request comment next to the attached report.
-FILENAMES = {"html": "triage-report.html", "md": "triage-report.md", "sarif": "triage-report.sarif", "json": "triage-report.json", "summary": "triage-summary.md"}
+FILENAMES = {"html": "triage-report.html", "md": "triage-report.md", "sarif": "triage-report.sarif", "json": "triage-report.json", "summary": "triage-summary.md", "comment": "pr-comment.md"}
 _SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 
 
@@ -87,6 +89,12 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
         r.setdefault("cache_hit", False)
         r.setdefault("cache_saved_tokens", 0)
         r.setdefault("family", "")
+        r.setdefault("cwe", "")
+        r.setdefault("cwe_all", [r["cwe"]] if r.get("cwe") else [])
+        r.setdefault("cwe_source", "")
+        r.setdefault("owasp", "")
+        r.setdefault("confidence", {"label": "n/a", "score": None, "basis": "this record predates per-finding confidence"})
+        r["remediation"] = r.get("remediation") or remediation_for(r.get("category", ""))
         rows.append(r)
         rid = f"{f['scanner']}/{f['rule_id']}"
         rules.setdefault(rid, {"id": rid, "name": f["title"]})
@@ -147,10 +155,52 @@ def _usage_text(metrics: dict | None) -> str:
         return ""
 
 
+COMMENT_MARKER = "<!-- repomap-review -->"
+COMMENT_LIMIT = 60000                      # GitHub rejects a comment over 65,536 characters
+_COMMENT_ROWS = 10
+
+
+def _cell(text, cap: int = 170) -> str:
+    t = " ".join(str(text or "").split()).replace("|", "\\|")
+    return t if len(t) <= cap else t[: cap - 1].rstrip() + "…"
+
+
+def pr_comment(verified: list[dict], metrics: dict, meta: dict, notes: list[str] | None = None, full_report_line: str = "",
+               banner: str = "") -> str:
+    """The pull-request comment: the condensed summary, then the findings themselves (file and line, severity, confidence, CWE and OWASP,
+    the fix), highest first, capped at ten rows so a large change cannot flood the thread. Advisory text only; it decides nothing."""
+    ctx = build_context(verified, metrics, meta, notes)
+    summary = _env().get_template(FORMATS["summary"]).render(**ctx).strip()
+    summary = re.sub(r"^\*\*Full report:\*\*.*$", "", summary, flags=re.M).strip()
+    rows = [*ctx["findings"], *ctx["unverified"]]
+    rows.sort(key=lambda r: (_ORDER.get(r["severity"], 5), -(r["confidence"].get("score") or 0)))
+    head, _, tail = summary.partition("\n")
+    out = [COMMENT_MARKER, head, tail.strip()]
+    if banner:
+        out.append(f"> {banner}")
+    if rows:
+        out += ["", f"#### Findings ({len(rows)})", "", "| Severity | Confidence | Location | Standard | How to fix |", "|---|---|---|---|---|"]
+        for r in rows[:_COMMENT_ROWS]:
+            loc = r["file"] + (f":{r['line_start']}" + (f"-{r['line_end']}" if r.get("line_end") and r["line_end"] != r["line_start"] else "")
+                               if r.get("line_start") else "")
+            conf = r["confidence"]["label"] + (f" ({r['confidence']['score']:.2f})" if r["confidence"].get("score") is not None else "")
+            std = (r["cwe"] or "CWE n/a") + (f" · {r['owasp'].split('-')[0]}" if r.get("owasp") else "")
+            mark = {"CONFIRMED": "", "DIRECT_REPORT": ""}.get(r["status"], f" _({r['status'].replace('_', ' ').lower()})_")
+            out.append(f"| {r['severity'].capitalize()} | {conf} | `{loc}` | {std} | **{_cell(r['title'], 70)}**{mark}<br>{_cell(r['remediation'])} |")
+        if len(rows) > _COMMENT_ROWS:
+            out.append(f"| | | | | _{len(rows) - _COMMENT_ROWS} more in the full report_ |")
+    if full_report_line:
+        out += ["", full_report_line]
+    text = redact_text("\n".join(x for x in out if x is not None))
+    return text if len(text) <= COMMENT_LIMIT else text[:COMMENT_LIMIT].rsplit("\n", 1)[0] + "\n\n_(truncated)_"
+
+
 def render(fmt: str, verified: list[dict], metrics: dict, meta: dict, notes: list[str] | None = None) -> str:
     if fmt == "json":
         return json.dumps({"tool": "repomap-triage", "run": {k: meta.get(k) for k in ("run_id", "repository", "models", "config_fingerprint")},
                            "metrics": metrics, "notes": notes or [], "findings": verified}, indent=2, ensure_ascii=False)
+    if fmt == "comment":
+        return pr_comment(verified, metrics, meta, notes)
     if fmt not in FORMATS:
         raise ValueError(f"unknown report format {fmt!r}; choose from {', '.join([*FORMATS, 'json'])}")
     text = _env().get_template(FORMATS[fmt]).render(**build_context(verified, metrics, meta, notes))
@@ -160,7 +210,7 @@ def render(fmt: str, verified: list[dict], metrics: dict, meta: dict, notes: lis
     return redact_text(text)
 
 
-def write_reports(out_dir: Path, verified: list[dict], metrics: dict, meta: dict, formats=("html", "md", "sarif", "json", "summary"),
+def write_reports(out_dir: Path, verified: list[dict], metrics: dict, meta: dict, formats=("html", "md", "sarif", "json", "summary", "comment"),
                   notes: list[str] | None = None) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []

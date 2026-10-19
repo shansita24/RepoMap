@@ -441,3 +441,51 @@ def test_a_genuinely_inconclusive_verdict_is_not_unverified_and_no_model_leaves_
     cl, *_ = clients(clef=ClefStub({"configuration": (0.6, 0.3)}))
     na = PL.Pipeline(cfg(), cl, tmp_path / "runs", use_models=False).run(root, run_id="i2", scan_report=scan_of(f_debug()))
     assert na.findings[0].state == "UNVERIFIED" and na.metrics["final"]["unverified"] == 1 and na.metrics["final"]["confirmed_vulnerabilities"] == 0
+
+
+# ---------------------------------------------------------------------------
+# a verdict must not contradict its own reasoning
+# ---------------------------------------------------------------------------
+
+def test_a_refutation_whose_own_reasoning_says_the_code_is_vulnerable_is_not_accepted(agent_env):
+    good = ev("util.py", 2, 2, "return int(x)")
+    r = accept(agent_env, refuted([good], reasoning="The code appears to be vulnerable to injection without any visible validation, but deployment is unknown.",
+                                  contradicts="c", why_safe="s"))
+    assert r.status == "inconclusive" and r.downgraded_from == "refuted" and "own reasoning says the code is vulnerable" in r.downgraded
+
+
+def test_a_refutation_that_says_the_code_is_safe_is_judged_on_its_evidence_as_before(agent_env):
+    good = ev("util.py", 2, 2, "return int(x)")
+    r = accept(agent_env, refuted([good], reasoning="The value is cast with int(), so it is not vulnerable to injection.", contradicts="int() cast", why_safe="only integers pass"))
+    assert "own reasoning" not in (r.downgraded or "")
+
+
+def test_hedging_on_deployment_details_is_detected_only_when_the_reasoning_asserts_a_vulnerability():
+    from repomap.triage.verifier import hedges_on_environment
+    base = {"status": "inconclusive", "missing_information": ["deployment environment details"]}
+    assert hedges_on_environment({**base, "reasoning": "The code does appear to be vulnerable to command injection, but more context is needed."})
+    assert not hedges_on_environment({**base, "reasoning": "It is unclear what this does."})
+    assert not hedges_on_environment({**base, "reasoning": "appears to be vulnerable", "missing_information": ["is `user_id` attacker-controlled? find the callers of get_orders"]})
+    assert not hedges_on_environment({**base, "status": "confirmed", "reasoning": "appears to be vulnerable"})
+
+
+def test_counter_evidence_that_admits_no_control_was_found_does_not_refute(agent_env):
+    admits = ev("util.py", 2, 2, "return int(x)", reason="No explicit guard or sanitizer is found, but the framework probably handles it.")
+    r = accept(agent_env, refuted([admits], reasoning="the framework escapes output", contradicts="c", why_safe="s"))
+    assert r.status == "inconclusive" and "says itself that no guard" in r.downgraded
+    real = ev("util.py", 2, 2, "return int(x)", reason="the value is cast to int before use, which removes any markup")
+    assert "says itself" not in (accept(agent_env, refuted([real], reasoning="cast to int", contradicts="c", why_safe="s")).downgraded or "")
+
+
+def test_counter_evidence_that_names_no_control_is_not_a_control(agent_env):
+    source_line = ev("app.py", 6, 6, "def index():", reason="user input is retrieved here")
+    r = accept(agent_env, refuted([source_line], reasoning="the flaw is elsewhere", contradicts="c", why_safe="s"))
+    assert r.status == "inconclusive" and "name any guard, validation, restriction" in r.downgraded
+    control = ev("util.py", 2, 2, "return int(x)", reason="the value is cast to int, so only digits survive")
+    assert "name any guard" not in (accept(agent_env, refuted([control], reasoning="cast", contradicts="c", why_safe="s")).downgraded or "")
+
+
+def test_a_refutation_that_still_calls_the_code_a_potential_vulnerability_is_not_accepted(agent_env):
+    good = ev("util.py", 2, 2, "return int(x)", reason="the value is cast to int")
+    r = accept(agent_env, refuted([good], reasoning="This is a potential vulnerability, but the real issue is missing validation.", contradicts="c", why_safe="s"))
+    assert r.status == "inconclusive" and "own reasoning" in r.downgraded

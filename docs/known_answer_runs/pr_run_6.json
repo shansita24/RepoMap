@@ -1,0 +1,277 @@
+{
+ "vulnerable_cases": 8,
+ "safe_cases": 7,
+ "caught": 1,
+ "held": 7,
+ "missed": 0,
+ "false_alarms_confirmed": 0,
+ "safe_cases_flagged_at_all": 0,
+ "recall_confirmed": 0.125,
+ "surfaced_to_a_human": 1.0,
+ "precision_confirmed": 1.0,
+ "cases": [
+  {
+   "case": "SQLI-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "high",
+     "rule": "repomap/sqli",
+     "where": "SQLI-001/app.py:9-9",
+     "on_topic": true
+    }
+   ]
+  },
+  {
+   "case": "CMD-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "critical",
+     "rule": "repomap/command-injection",
+     "where": "CMD-001/app.py:7-7",
+     "on_topic": true
+    }
+   ]
+  },
+  {
+   "case": "PATH-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "high",
+     "rule": "repomap/path-traversal",
+     "where": "PATH-001/app.py:8-8",
+     "on_topic": true
+    }
+   ]
+  },
+  {
+   "case": "XSS-002",
+   "vulnerable": true,
+   "verdict": "caught",
+   "findings": [
+    {
+     "status": "CONFIRMED",
+     "severity": "high",
+     "rule": "repomap/xss",
+     "where": "XSS-002/server.js:4-4",
+     "on_topic": true
+    },
+    {
+     "status": "UNVERIFIED",
+     "severity": "medium",
+     "rule": "repomap/missing-security-headers",
+     "where": "XSS-002/server.js:2-2",
+     "on_topic": false
+    },
+    {
+     "status": "UNVERIFIED",
+     "severity": "info",
+     "rule": "semgrep/javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage",
+     "where": "XSS-002/server.js:2-2",
+     "on_topic": false
+    }
+   ]
+  },
+  {
+   "case": "DESER-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "high",
+     "rule": "repomap/insecure-deserialization",
+     "where": "DESER-001/app.py:7-7",
+     "on_topic": true
+    },
+    {
+     "status": "UNVERIFIED",
+     "severity": "low",
+     "rule": "bandit/B403",
+     "where": "DESER-001/app.py:2-2",
+     "on_topic": true
+    }
+   ]
+  },
+  {
+   "case": "SSRF-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "high",
+     "rule": "repomap/ssrf",
+     "where": "SSRF-001/app.py:7-7",
+     "on_topic": true
+    },
+    {
+     "status": "CONFIRMED",
+     "severity": "medium",
+     "rule": "bandit/B113",
+     "where": "SSRF-001/app.py:7-7",
+     "on_topic": false
+    }
+   ]
+  },
+  {
+   "case": "AUTHZ-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "medium",
+     "rule": "repomap/idor-missing-ownership-check",
+     "where": "AUTHZ-001/app.py:8-8",
+     "on_topic": true
+    }
+   ]
+  },
+  {
+   "case": "CFG-001",
+   "vulnerable": true,
+   "verdict": "held",
+   "findings": [
+    {
+     "status": "UNVERIFIED",
+     "severity": "high",
+     "rule": "semgrep/python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY",
+     "where": "CFG-001/app.py:3-3",
+     "on_topic": false
+    },
+    {
+     "status": "UNVERIFIED",
+     "severity": "high",
+     "rule": "repomap/flask-debug-enabled",
+     "where": "CFG-001/app.py:6-6",
+     "on_topic": true
+    }
+   ]
+  },
+  {
+   "case": "SQLI-003",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  },
+  {
+   "case": "CMD-003",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  },
+  {
+   "case": "PATH-002",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  },
+  {
+   "case": "XSS-003",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  },
+  {
+   "case": "DESER-002",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  },
+  {
+   "case": "SSRF-003",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  },
+  {
+   "case": "AUTHZ-002",
+   "vulnerable": false,
+   "verdict": "clean",
+   "findings": []
+  }
+ ],
+ "cost": {
+  "hosted_tokens": 38338,
+  "tokens_in": 26779,
+  "tokens_out": 11559,
+  "model_calls": 53,
+  "tool_calls": 13,
+  "runtime_seconds": 639.6,
+  "budget": {
+   "limit": 150000,
+   "used": 38338,
+   "remaining": 111662,
+   "exhausted": false,
+   "reason": "",
+   "reserve": 12000,
+   "in_flight": 0,
+   "requests_allowed": 38,
+   "requests_denied": 0,
+   "overshoot": 0,
+   "actual_over_estimate_total": 1557
+  }
+ },
+ "funnel": [
+  {
+   "stage": "scanner output (raw)",
+   "remaining": 36
+  },
+  {
+   "stage": "after scanner-level duplicate merging",
+   "remaining": 36,
+   "removed": 0
+  },
+  {
+   "stage": "after pre-filter (duplicates, low-value files, test code)",
+   "remaining": 15,
+   "removed": 21
+  },
+  {
+   "stage": "after precision layer (framework mismatch, guards, grouping)",
+   "remaining": 14,
+   "removed": 1
+  },
+  {
+   "stage": "after deterministic reports and low-value notices (no model needed)",
+   "remaining": 13,
+   "removed": 1
+  },
+  {
+   "stage": "settled by the batched single pass (lean profile)",
+   "remaining": null,
+   "removed": 1
+  },
+  {
+   "stage": "investigated by the full hypothesis + verification pipeline",
+   "remaining": null,
+   "removed": 12
+  }
+ ],
+ "final": {
+  "by_design": 0,
+  "confirmed_vulnerabilities": 2,
+  "confirmed_incl_by_design": 2,
+  "false_positives_refuted": 0,
+  "inconclusive": 11,
+  "unverified": 11,
+  "needs_review": 0,
+  "stale_verdicts": 0,
+  "not_investigated_cap": 0,
+  "inconclusive_after_investigation": 11,
+  "inconclusive_for_infrastructure": 11,
+  "inconclusive_genuine": 0,
+  "direct_reports": 0,
+  "low_priority_logged": 1,
+  "dropped_by_prefilter": 22
+ }
+}

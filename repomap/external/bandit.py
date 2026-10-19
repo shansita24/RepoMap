@@ -88,11 +88,10 @@ class BanditScanner(ExternalScanner):
             try:
                 data = json.loads(proc.stdout)
             except ValueError:
-                if proc.returncode not in (0, 1):
-                    raise RuntimeError((proc.stderr or "no output")[:300])
-                continue
+                raise RuntimeError(f"bandit produced no JSON (exit {proc.returncode}): {(proc.stderr or 'no output').strip()[-300:]}")
             code = proc.returncode
-            findings.extend(_to_finding(repo, r) for r in data.get("results", []))
+            for r in data.get("results", []):
+                findings.append(_suppress_if_inert(repo, _to_finding(repo, r)))
             # data["metrics"] is bandit's own per-file confirmation (plus a
             # "_totals" key to exclude) -- confirmed live, a real
             # tool-reported count, not an echo of what we handed it.
@@ -101,6 +100,26 @@ class BanditScanner(ExternalScanner):
         # touching none of them despite being handed real files, that's
         # the unambiguous "ran but did nothing" signature.
         return findings, code, scanned
+
+
+_SHAPE_ONLY_RULES = {"bandit:B603", "bandit:B607"}       # fire on any subprocess call, whatever reaches it
+
+
+def _suppress_if_inert(repo: Path, f: Finding) -> Finding:
+    """B603/B607 are shape rules. When the code itself proves the call inert (see noise.inert_subprocess_call) the finding is kept for audit
+    but marked suppressed, with the proof as its reasoning."""
+    if f.rule_id not in _SHAPE_ONLY_RULES:
+        return f
+    from ..noise import inert_subprocess_call
+    try:
+        lines = (repo / f.file).read_text("utf-8", "replace").splitlines()
+    except OSError:
+        return f
+    why = inert_subprocess_call(lines, f.line)
+    if why:
+        f.status = "suppressed"
+        f.reasoning = f"{f.reasoning} Suppressed: {why}".strip()
+    return f
 
 
 def _python_files(repo: Path) -> list[str]:

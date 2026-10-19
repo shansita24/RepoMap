@@ -77,7 +77,7 @@ def script(items, quote_default="app/x.py"):
             out.append(verdict("inconclusive"))
         else:
             kind, file, line, quote = (it.split(":", 3) + ["", "", ""])[:4]
-            ev = [{"file": file, "start_line": int(line), "end_line": int(line), "quote": quote, "reason": "shown in the file"}]
+            ev = [{"file": file, "start_line": int(line), "end_line": int(line), "quote": quote, "reason": "shown in the file: the guard that controls the flaw"}]
             if kind == "final":
                 h = hyp()
                 h["hypothesis"]["evidence"] = ev

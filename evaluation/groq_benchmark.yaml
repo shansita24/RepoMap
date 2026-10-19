@@ -1,0 +1,9 @@
+# Both model stages on Groq (free tier, OpenAI-compatible API, key GROQ_API_KEY), model qwen/qwen3.8-27b. openai/gpt-oss-120b was tried first and is not usable here:
+# Groq rejects its replies with HTTP 400 "Tool choice is none, but model called a tool" (it emits a tool call where this pipeline asks for a JSON action).
+profile: lean
+models:
+  hypothesis:
+    primary: {provider: groq, model: "qwen/qwen3.8-27b"}
+    fallback: null
+  verification: {provider: groq, model: "qwen/qwen3.8-27b"}
+parallel: 1

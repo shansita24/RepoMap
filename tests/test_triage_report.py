@@ -166,4 +166,25 @@ def test_the_condensed_summary_is_a_short_table_of_numbers_in_plain_words():
 
 def test_every_run_writes_the_same_report_and_the_summary_file(tmp_path):
     files = R.write_reports(tmp_path / "out", FINDINGS, METRICS, META)
-    assert sorted(p.name for p in files) == ["triage-report.html", "triage-report.json", "triage-report.md", "triage-report.sarif", "triage-summary.md"]
+    assert sorted(p.name for p in files) == ["pr-comment.md", "triage-report.html", "triage-report.json", "triage-report.md", "triage-report.sarif", "triage-summary.md"]
+
+
+def test_the_pr_comment_lists_findings_with_location_severity_confidence_standard_and_fix():
+    std = dict(cwe="CWE-89", cwe_all=["CWE-89"], owasp="A03:2021-Injection", confidence={"label": "High", "score": 0.91, "basis": "verifier"})
+    c = R.pr_comment([row(**std)], METRICS, META)
+    assert c.startswith("<!-- repomap-review -->")
+    for needle in ("| Severity | Confidence | Location | Standard | How to fix |", "`app/repo.py:6`", "High (0.91)", "CWE-89 · A03:2021", "use a parameterised query"):
+        assert needle in c, needle
+    assert "**Full report:**" not in c
+
+
+def test_the_pr_comment_is_capped_at_ten_rows_and_under_githubs_limit():
+    many = [row(id=f"f{i}", file=f"a{i}.py", line_start=i + 1, line_end=i + 1, location=f"a{i}.py:{i + 1}-{i + 1}", title="t" * 400, remediation="x" * 5000)
+            for i in range(40)]
+    c = R.pr_comment(many, METRICS, META)
+    assert sum(1 for l in c.splitlines() if l.startswith("| High")) == 10 and "more in the full report" in c and len(c) < R.COMMENT_LIMIT + 100
+
+
+def test_the_pr_comment_escapes_table_breaking_text_and_redacts_secrets():
+    c = R.pr_comment([row(title="a | b", remediation="line1\nline2 | AKIAIOSFODNN7EXAMPLE")], METRICS, META)
+    assert "a \\| b" in c and "\n| line" not in c and "AKIAIOSFODNN7EXAMPLE" not in c

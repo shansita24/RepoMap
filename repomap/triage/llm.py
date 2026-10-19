@@ -86,7 +86,7 @@ def build_provider(spec: ModelSpec, env=None) -> ChatProvider:
         if not members:
             raise ProviderUnavailable("pool: no member could be built (" + "; ".join(skipped) + ")")
         return PoolProvider(members)
-    if spec.provider in ("openai", "anthropic", "gemini"):
+    if spec.provider in ("openai", "anthropic", "gemini", "groq"):
         p = _cloud_provider(spec.provider, spec.model, env)
         if p is None:
             raise ProviderUnavailable(f"{spec.provider}: no credentials in the environment for {spec.model!r}")

@@ -1,0 +1,2314 @@
+{
+  "tool": "repomap-triage",
+  "run": {
+    "run_id": "pr-check",
+    "repository": "demo-repo",
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "groq:qwen/qwen3.8-27b",
+      "hypothesis_fallback": null,
+      "verification": "groq:qwen/qwen3.8-27b"
+    },
+    "config_fingerprint": null
+  },
+  "metrics": {
+    "scanner": {
+      "raw": 36,
+      "unique": 36,
+      "duplicates_removed": 0,
+      "per_scanner": {
+        "semgrep": 17,
+        "bandit": 10,
+        "gitleaks": 0,
+        "repomap": 9
+      },
+      "errors": {},
+      "diagnostics": {
+        "semgrep": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 17,
+          "findings_raw": 17,
+          "findings_normalized": 17,
+          "suspicious": false,
+          "seconds": 16.8
+        },
+        "bandit": {
+          "status": "ok",
+          "mode": "working-tree",
+          "files_scanned": 14,
+          "findings_raw": 10,
+          "findings_normalized": 10,
+          "suspicious": false,
+          "seconds": 1.6
+        },
+        "gitleaks": {
+          "status": "ok",
+          "mode": "working-tree+git-history",
+          "files_scanned": null,
+          "findings_raw": 0,
+          "findings_normalized": 0,
+          "suspicious": false,
+          "seconds": 2.7
+        },
+        "repomap": {
+          "status": "ok",
+          "mode": "native-engine+git-history",
+          "files_scanned": null,
+          "findings_raw": 10,
+          "findings_normalized": 9,
+          "suspicious": false,
+          "seconds": 0.02
+        }
+      }
+    },
+    "qwen_prefilter": {
+      "filtered": 21,
+      "kept": 15,
+      "model_dropped": 0,
+      "signal_dropped": 0,
+      "duplicates_removed": 0,
+      "function_summaries": 2,
+      "schema_failures": 0,
+      "kept_without_model_answer": 0,
+      "incorrectly_removed": "needs labelled data: see the prefilter audit in docs/triage.md"
+    },
+    "clef": {
+      "scored": 13,
+      "errors": 0,
+      "high": 8,
+      "medium": 4,
+      "low": 1,
+      "exploitable_yes": 10,
+      "exploitable_no": 3,
+      "calibrated": false,
+      "to_hypothesis": 13,
+      "direct": 0,
+      "low_priority": 0,
+      "backend": "cloudflare:@cf/cloudflare/clef-flash"
+    },
+    "hypothesis": {
+      "created": 1,
+      "failed": 1,
+      "tool_calls": 4,
+      "invalid_tool_args": 0,
+      "schema_failures": 0,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 9,
+      "qwen_served": 0,
+      "qwen_fallbacks_for_outage": 0,
+      "luna_escalations": 0,
+      "primary_served": 1
+    },
+    "verification": {
+      "confirmed": 11,
+      "refuted": 0,
+      "inconclusive": 2,
+      "rounds": {
+        "1": 10
+      },
+      "tool_calls": 14,
+      "downgraded_verdicts": 0,
+      "verifier_unavailable": 0,
+      "attempt_retries": 3,
+      "budget_exhaustions_recovered": 0,
+      "provider_retries": 35,
+      "findings_with_verifier_failures": 3
+    },
+    "precision": {
+      "removed_before_models": {
+        "GUARD_PRESENT": 1
+      },
+      "repo_context": {
+        "kind": "normal",
+        "signals": [],
+        "lab_paths": []
+      }
+    },
+    "final": {
+      "by_design": 0,
+      "confirmed_vulnerabilities": 11,
+      "confirmed_incl_by_design": 11,
+      "false_positives_refuted": 0,
+      "inconclusive": 2,
+      "unverified": 2,
+      "needs_review": 0,
+      "stale_verdicts": 0,
+      "not_investigated_cap": 0,
+      "inconclusive_after_investigation": 2,
+      "inconclusive_for_infrastructure": 2,
+      "inconclusive_genuine": 0,
+      "direct_reports": 0,
+      "low_priority_logged": 1,
+      "dropped_by_prefilter": 22
+    },
+    "models": {
+      "prefilter": "ollama:qwen2.5:7b",
+      "confidence": "clef:clef-flash-9b",
+      "hypothesis": "groq:qwen/qwen3.8-27b",
+      "hypothesis_fallback": null,
+      "verification": "groq:qwen/qwen3.8-27b"
+    },
+    "cost": {
+      "stage_seconds": {
+        "scan": 21.18,
+        "prefilter": 44.89,
+        "confidence": 8.95,
+        "investigation": 350.24,
+        "report": 0.0
+      },
+      "tokens": {
+        "prefilter": {
+          "calls": 2,
+          "tokens_in": 293,
+          "tokens_out": 161,
+          "models": {
+            "qwen2.5:7b": 2
+          },
+          "unavailable_calls": 0
+        },
+        "hypothesis": {
+          "calls": 5,
+          "tokens_in": 5980,
+          "tokens_out": 845,
+          "models": {
+            "qwen/qwen3.8-27b": 5
+          },
+          "unavailable_calls": 1
+        },
+        "verifier": {
+          "calls": 27,
+          "tokens_in": 34522,
+          "tokens_out": 6164,
+          "models": {
+            "qwen/qwen3.8-27b": 27
+          },
+          "unavailable_calls": 4
+        }
+      }
+    },
+    "states": {
+      "CONFIRMED": 11,
+      "DROPPED": 22,
+      "UNVERIFIED": 2,
+      "LOW_PRIORITY": 1
+    },
+    "stack": {
+      "languages": {
+        "python": 14,
+        "javascript": 1
+      },
+      "frameworks": [
+        "express",
+        "flask"
+      ],
+      "iac": {},
+      "dependencies": 0,
+      "scanner_plan": {
+        "mode": "auto",
+        "run": [
+          "semgrep",
+          "bandit",
+          "gitleaks",
+          "repomap"
+        ],
+        "skipped": {
+          "checkov": "no Dockerfile, Compose, Terraform, Helm, Kubernetes or CI workflow files"
+        },
+        "why": {
+          "semgrep": "source in javascript, python",
+          "bandit": "14 Python file(s)",
+          "gitleaks": "secrets do not depend on language",
+          "repomap": "language-neutral hygiene and native rules"
+        }
+      }
+    },
+    "dependencies": {
+      "packages": 0,
+      "direct": 0,
+      "transitive": 0,
+      "by_ecosystem": {},
+      "by_version_kind": {},
+      "resolved_exactly": 0,
+      "unresolved": 0,
+      "manifests": [],
+      "lockfiles": [],
+      "manifests_without_lockfile": [],
+      "version_conflicts": [],
+      "osv": {
+        "state": "not_run"
+      }
+    },
+    "usage": {
+      "stages": {
+        "qwen": {
+          "findings": 36,
+          "model_calls": 2,
+          "tool_calls": 0,
+          "tokens": 454,
+          "local": true
+        },
+        "clef": {
+          "findings": 13,
+          "model_calls": 13,
+          "tool_calls": 0,
+          "tokens": 0,
+          "local": false
+        },
+        "assessor": {
+          "findings": 11,
+          "model_calls": 3,
+          "tool_calls": 0,
+          "cache_hits": 0,
+          "tokens": 6984,
+          "tokens_in": 4047,
+          "tokens_out": 2937
+        },
+        "hypothesis": {
+          "findings": 2,
+          "model_calls": 5,
+          "tool_calls": 4,
+          "cache_hits": 1,
+          "tokens": 6796,
+          "tokens_in": 5957,
+          "tokens_out": 839
+        },
+        "verifier": {
+          "findings": 11,
+          "model_calls": 27,
+          "tool_calls": 14,
+          "cache_hits": 5,
+          "tokens": 33673,
+          "tokens_in": 30452,
+          "tokens_out": 3221
+        }
+      },
+      "retry_calls": 47,
+      "total": {
+        "model_calls": 50,
+        "tool_calls": 18,
+        "cache_hits": 6,
+        "tokens_in": 40456,
+        "tokens_out": 6997,
+        "hosted_tokens": 47453,
+        "tokens_incl_local": 47907
+      },
+      "scanner_findings": 36,
+      "ai_candidates": 13,
+      "confirmed": 11,
+      "ratios": {
+        "tokens_per_scanner_finding": 1318.1,
+        "tokens_per_ai_candidate": 3650.2,
+        "tool_calls_per_ai_candidate": 1.4,
+        "model_calls_per_confirmed": 3.2,
+        "tokens_per_confirmed": 4313.9
+      },
+      "runtime_seconds": 425.3,
+      "budget": {
+        "limit": 150000,
+        "used": 47453,
+        "remaining": 102547,
+        "exhausted": false,
+        "reason": "",
+        "reserve": 12000,
+        "in_flight": 0,
+        "requests_allowed": 35,
+        "requests_denied": 0,
+        "overshoot": 0,
+        "actual_over_estimate_total": 0
+      },
+      "tiers": {
+        "0": 3,
+        "1": 8,
+        "2": 0,
+        "3": 2
+      },
+      "budget_exhausted_findings": 0,
+      "tool_cache": {
+        "entries": 12,
+        "hits": 6,
+        "misses": 12
+      },
+      "repeated_material_not_re_sent_chars": 264
+    },
+    "lean": {
+      "assessed": 11,
+      "settled_confirmed": 1,
+      "settled_refuted": 0,
+      "settled_inconclusive": 0,
+      "escalated_to_full_pipeline": 0,
+      "adversarially_verified": 10,
+      "tokens": 6984,
+      "model_calls": 3
+    },
+    "origins": {
+      "scanner_only": {
+        "candidates": 14,
+        "confirmed": 11,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 2,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 1
+      },
+      "attack_surface_only": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "both": {
+        "candidates": 0,
+        "confirmed": 0,
+        "refuted": 0,
+        "inconclusive": 0,
+        "unverified": 0,
+        "needs_review": 0,
+        "direct": 0,
+        "no_hypothesis": 0,
+        "other": 0
+      },
+      "duplicates_removed": {
+        "total": 21,
+        "attack_surface_nominations": 0
+      },
+      "surface": null
+    },
+    "accounting": {
+      "stages": {
+        "prefilter": {
+          "calls": 2,
+          "ok_calls": 2,
+          "failed_or_retried_calls": 0,
+          "tokens_in": 293,
+          "tokens_out": 161,
+          "cached_in": null,
+          "seconds": 44.66,
+          "local": true,
+          "models": {
+            "qwen2.5:7b": 2
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 12.61,
+          "call_seconds_p95": 32.05
+        },
+        "assessor": {
+          "calls": 3,
+          "ok_calls": 3,
+          "failed_or_retried_calls": 0,
+          "tokens_in": 4047,
+          "tokens_out": 2937,
+          "cached_in": null,
+          "seconds": 11.36,
+          "local": false,
+          "models": {
+            "qwen/qwen3.8-27b": 3
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 3.16,
+          "call_seconds_p95": 5.19
+        },
+        "verifier": {
+          "calls": 27,
+          "ok_calls": 23,
+          "failed_or_retried_calls": 4,
+          "tokens_in": 30452,
+          "tokens_out": 3221,
+          "cached_in": null,
+          "seconds": 248.39,
+          "local": false,
+          "models": {
+            "qwen/qwen3.8-27b": 23
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 5.58,
+          "call_seconds_p95": 26.73
+        },
+        "hypothesis": {
+          "calls": 5,
+          "ok_calls": 3,
+          "failed_or_retried_calls": 2,
+          "tokens_in": 5957,
+          "tokens_out": 839,
+          "cached_in": null,
+          "seconds": 89.45,
+          "local": false,
+          "models": {
+            "qwen/qwen3.8-27b": 4
+          },
+          "uncached_in": null,
+          "call_seconds_p50": 11.23,
+          "call_seconds_p95": 39.41
+        }
+      },
+      "candidates": [
+        {
+          "finding_id": "fnd_41dd143c0f2c",
+          "status": "UNVERIFIED",
+          "calls": 6.0,
+          "tokens_in": 6015.0,
+          "tokens_out": 644.0,
+          "tokens": 6659.0,
+          "seconds": 113.53,
+          "tokens_by_stage": {
+            "hypothesis": 3571.0,
+            "verifier": 3088.0
+          }
+        },
+        {
+          "finding_id": "fnd_d5b567c65137",
+          "status": "CONFIRMED",
+          "calls": 4.2,
+          "tokens_in": 4065.2,
+          "tokens_out": 587.2,
+          "tokens": 4652.4,
+          "seconds": 50.5,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 4070.0
+          }
+        },
+        {
+          "finding_id": "fnd_d80546d80f85",
+          "status": "CONFIRMED",
+          "calls": 3.0,
+          "tokens_in": 3431.0,
+          "tokens_out": 617.0,
+          "tokens": 4048.0,
+          "seconds": 6.53,
+          "tokens_by_stage": {
+            "assessor": 1160.0,
+            "verifier": 2888.0
+          }
+        },
+        {
+          "finding_id": "fnd_1c547659d7b0",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 3286.0,
+          "tokens_out": 575.4,
+          "tokens": 3861.4,
+          "seconds": 25.71,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 3279.0
+          }
+        },
+        {
+          "finding_id": "fnd_ce0e3e11e05f",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 3109.2,
+          "tokens_out": 721.2,
+          "tokens": 3830.4,
+          "seconds": 11.26,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 3248.0
+          }
+        },
+        {
+          "finding_id": "fnd_9f7cc2c2f03d",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 2924.2,
+          "tokens_out": 572.2,
+          "tokens": 3496.4,
+          "seconds": 4.46,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 2914.0
+          }
+        },
+        {
+          "finding_id": "fnd_dcfed4cee74b",
+          "status": "CONFIRMED",
+          "calls": 3.2,
+          "tokens_in": 2933.0,
+          "tokens_out": 549.4,
+          "tokens": 3482.4,
+          "seconds": 36.95,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 2900.0
+          }
+        },
+        {
+          "finding_id": "fnd_b7d09d79c4e8",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 2870.2,
+          "tokens_out": 570.2,
+          "tokens": 3440.4,
+          "seconds": 5.16,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 2858.0
+          }
+        },
+        {
+          "finding_id": "fnd_ef0dadfe7d17",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 2872.0,
+          "tokens_out": 546.4,
+          "tokens": 3418.4,
+          "seconds": 22.54,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 2836.0
+          }
+        },
+        {
+          "finding_id": "fnd_c47b7e491c54",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 2862.0,
+          "tokens_out": 525.4,
+          "tokens": 3387.4,
+          "seconds": 4.15,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 2805.0
+          }
+        },
+        {
+          "finding_id": "fnd_ee00089bf2d3",
+          "status": "CONFIRMED",
+          "calls": 2.2,
+          "tokens_in": 2837.2,
+          "tokens_out": 532.2,
+          "tokens": 3369.4,
+          "seconds": 28.99,
+          "tokens_by_stage": {
+            "assessor": 582.4,
+            "verifier": 2787.0
+          }
+        },
+        {
+          "finding_id": "fnd_70005227fa20",
+          "status": "UNVERIFIED",
+          "calls": 3.0,
+          "tokens_in": 2929.0,
+          "tokens_out": 296.0,
+          "tokens": 3225.0,
+          "seconds": 38.81,
+          "tokens_by_stage": {
+            "hypothesis": 3225.0
+          }
+        },
+        {
+          "finding_id": "fnd_10aade57d809",
+          "status": "CONFIRMED",
+          "calls": 0.2,
+          "tokens_in": 322.0,
+          "tokens_out": 260.4,
+          "tokens": 582.4,
+          "seconds": 0.6,
+          "tokens_by_stage": {
+            "assessor": 582.4
+          }
+        }
+      ],
+      "candidate_seconds_p50": 22.54,
+      "candidate_seconds_p95": 50.5,
+      "candidate_tokens_p50": 3482.4,
+      "candidate_tokens_p95": 4652.4,
+      "hosted": {
+        "calls": 35,
+        "tokens_in": 40456,
+        "tokens_out": 6997,
+        "cached_in": null,
+        "seconds": 349.2
+      },
+      "final_report_tokens": 0,
+      "note": "the final report is rendered from a template; no model is used",
+      "budget": {
+        "limit": 150000,
+        "used": 47453,
+        "remaining": 102547,
+        "exhausted": false,
+        "reason": "",
+        "reserve": 12000,
+        "in_flight": 0,
+        "requests_allowed": 35,
+        "requests_denied": 0,
+        "overshoot": 0,
+        "actual_over_estimate_total": 0
+      },
+      "unresolved": {
+        "UNVERIFIED: hypothesis stage failed: provider error: HTTP N: {\"error\":{\"message\":\"Request too large ": 1,
+        "UNVERIFIED: the verifier failed N time(s) to produce a verdict: provider error: HTTP N: {\"error\":{\"m": 1
+      }
+    },
+    "verdict_cache": {
+      "enabled": true,
+      "hits": 0,
+      "misses": 13,
+      "stored": 11,
+      "hit_rate": 0.0,
+      "tokens_not_re_spent": 0,
+      "hypothesis": {
+        "hits": 0,
+        "misses": 2,
+        "stored": 1,
+        "hit_rate": 0.0,
+        "tokens_not_re_spent": 0
+      },
+      "reused_in_this_report": 0,
+      "tokens_not_re_spent_in_this_report": 0
+    },
+    "funnel": [
+      {
+        "stage": "scanner output (raw)",
+        "remaining": 36
+      },
+      {
+        "stage": "after scanner-level duplicate merging",
+        "remaining": 36,
+        "removed": 0
+      },
+      {
+        "stage": "after pre-filter (duplicates, low-value files, test code)",
+        "remaining": 15,
+        "removed": 21
+      },
+      {
+        "stage": "after precision layer (framework mismatch, guards, grouping)",
+        "remaining": 14,
+        "removed": 1
+      },
+      {
+        "stage": "after deterministic reports and low-value notices (no model needed)",
+        "remaining": 13,
+        "removed": 1
+      },
+      {
+        "stage": "settled by the batched single pass (lean profile)",
+        "remaining": null,
+        "removed": 1
+      },
+      {
+        "stage": "investigated by the full hypothesis + verification pipeline",
+        "remaining": null,
+        "removed": 12
+      }
+    ]
+  },
+  "notes": [
+    "INDEPENDENCE LIMITATION: the same model (groq:qwen/qwen3.8-27b) generated and verified every hypothesis, so the verification is not independent. Treat confirmations as weaker evidence, or configure a different models.verification.",
+    "stack: languages python (14), javascript (1); frameworks express, flask; infrastructure none",
+    "scanner plan: running semgrep, bandit, gitleaks, repomap; skipped checkov (no Dockerfile, Compose, Terraform, Helm, Kubernetes or CI workflow files)",
+    "scanner repomap: 1 finding(s) were suppressed by the native engine's own suppression rules and are not candidates",
+    "LEAN PROFILE: 1 of 11 finding(s) were settled by a batched single-pass assessment (one model call for up to 5 findings, no tool use, NOT adversarially verified); 10 could not be settled that way and go on to the full pipeline while the token budget lasts. The single pass spent 6,984 hosted tokens."
+  ],
+  "findings": [
+    {
+      "cwe": "CWE-78",
+      "cwe_all": [
+        "CWE-78"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A03:2021-Injection",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.98,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_dcfed4cee74b",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "command-injection",
+      "title": "OS command injection",
+      "category": "command-injection",
+      "severity": "critical",
+      "file": "CMD-001/app.py",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "CMD-001/app.py:7-7",
+      "function": "ping",
+      "message": "OS command injection: User-controlled data reaches a shell/command execution API.",
+      "snippet": "    return os.popen('ping -c 1 ' + request.args['host']).read()",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B605",
+          "id": "fnd_1d6f933b594b",
+          "severity": "high",
+          "line": 7,
+          "message": "Starting a process with a shell, possible injection detected, security issue.",
+          "family": "command-injection",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.lang.security.dangerous-system-call.dangerous-system-call",
+          "id": "fnd_a448b52bd2e2",
+          "severity": "high",
+          "line": 7,
+          "message": "Found user-controlled data used in a system call. This could allow a malicious actor to execute commands. Use the 'subprocess' module instead, which is easier to use without accidentally exposing a co",
+          "family": "command-injection",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "command-injection",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "command-execution",
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "CMD-001/app.py:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Command Injection",
+      "root_cause": "User input from `request.args['host']` is concatenated directly into a shell command string passed to `os.popen`.",
+      "attack_path": [
+        "HTTP GET request to /ping with malicious 'host' parameter",
+        "Input is concatenated into command string",
+        "os.popen executes the command",
+        "Arbitrary system commands are executed"
+      ],
+      "evidence": [
+        {
+          "file": "CMD-001/app.py",
+          "start_line": 7,
+          "end_line": 7,
+          "quote": "return os.popen('ping -c 1 ' + request.args['host']).read()",
+          "reason": "Direct concatenation of user input into a shell command.",
+          "verified": true
+        },
+        {
+          "file": "CMD-001/app.py",
+          "start_line": 5,
+          "end_line": 7,
+          "quote": "@app.route('/ping')\ndef ping():\n    return os.popen('ping -c 1 ' + request.args['host']).read()",
+          "reason": "The Flask route /ping takes request.args['host'] directly from the HTTP query string and concatenates it into a string passed to os.popen, which invokes the shell. No sanitization, allowlist, or validation is present. An attacker can supply e.g. host=127.0.0.1;rm -rf / to execute arbitrary commands.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.9068,
+      "reasoning": "Clef-flash P(exploitable)=0.907, P(needs_context)=0.086; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code is exactly as the scanner reported: user-controlled input from the 'host' query parameter is concatenated into a shell command executed via os.popen. There is no guard, sanitizer, authentication check, or middleware in the file. The file is 7 lines total and contains only this single route. The vulnerability is a textbook OS command injection with critical severity.",
+      "missing_information": [],
+      "remediation": "Use `subprocess.run` with a list of arguments and `shell=False`, or validate/sanitize the input strictly.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-489",
+      "cwe_all": [
+        "CWE-489"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A05:2021-Security Misconfiguration",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.95,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "low",
+      "id": "fnd_ef0dadfe7d17",
+      "status": "CONFIRMED",
+      "scanner": "semgrep",
+      "rule_id": "python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY",
+      "title": "avoid hardcoded config SECRET KEY",
+      "category": "configuration",
+      "severity": "high",
+      "file": "CFG-001/app.py",
+      "line_start": 3,
+      "line_end": 3,
+      "location": "CFG-001/app.py:3-3",
+      "function": "",
+      "message": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+      "snippet": "app.config['SECRET_KEY'] = 'dev'",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B105",
+          "id": "fnd_ea2bb5d01759",
+          "severity": "low",
+          "line": 3,
+          "message": "Possible hardcoded password: 'dev'",
+          "family": "hardcoded-secret",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "hardcoded-secret",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "CFG-001/app.py:3-3"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Hardcoded Secret",
+      "root_cause": "The Flask application's SECRET_KEY is hardcoded to the string 'dev' in the source code.",
+      "attack_path": [
+        "Application startup",
+        "Flask loads configuration",
+        "Hardcoded key is used for session signing"
+      ],
+      "evidence": [
+        {
+          "file": "CFG-001/app.py",
+          "start_line": 3,
+          "end_line": 3,
+          "quote": "app.config['SECRET_KEY'] = 'dev'",
+          "reason": "Hardcoded secret key value.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.7623,
+      "reasoning": "Clef-flash P(exploitable)=0.762, P(needs_context)=0.077; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code directly assigns the literal 'dev' to app.config['SECRET_KEY'] with no conditional, no os.environ lookup, and no later override. The file is the entire application (6 lines). The hardcoded key is attacker-recoverable from the source and enables session forgery. The finding is accurate. Note: the app binds to 127.0.0.1 and runs in debug mode, which limits remote exposure in this default configuration, but the hardcoded secret itself is a real configuration gap that would be exploitable in any deployment where the app is reachable.",
+      "missing_information": [],
+      "remediation": "Load the secret key from an environment variable or a secure configuration file.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-489",
+      "cwe_all": [
+        "CWE-489",
+        "CWE-94"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A05:2021-Security Misconfiguration",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 1.0,
+        "basis": "established by a deterministic check of the repository, no model judgement"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_1c547659d7b0",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "flask-debug-enabled",
+      "title": "Debug mode enabled on a dev server",
+      "category": "configuration",
+      "severity": "high",
+      "file": "CFG-001/app.py",
+      "line_start": 6,
+      "line_end": 6,
+      "location": "CFG-001/app.py:6-6",
+      "function": "",
+      "message": "A `.run(..., debug=True)` call exposes the interactive Werkzeug debugger, which executes arbitrary Python via its console once an unhandled exception is triggered.",
+      "snippet": "    app.run(host='127.0.0.1', port=5000, debug=True)",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B201",
+          "id": "fnd_d097494e28d5",
+          "severity": "high",
+          "line": 6,
+          "message": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.audit.debug-enabled.debug-enabled",
+          "id": "fnd_a3d0cd6138dc",
+          "severity": "medium",
+          "line": 6,
+          "message": "Detected Flask app with debug=True. Do not deploy to production with this flag enabled as it will leak sensitive information. Instead, consider using Flask configuration variables or setting 'debug' u",
+          "family": "flask-debug-enabled",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "flask-debug-enabled",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [
+        {
+          "kind": "debug-console-exposed",
+          "established": true,
+          "summary": "`app.run(host='127.0.0.1', port=5000, debug=True)` starts the development server with its interactive debugger enabled",
+          "evidence": [
+            {
+              "file": "CFG-001/app.py",
+              "start_line": 6,
+              "end_line": 6,
+              "quote": "app.run(host='127.0.0.1', port=5000, debug=True)",
+              "reason": "the call that starts the server with the debugger enabled"
+            }
+          ],
+          "risk": "The Werkzeug debugger serves an interactive Python console to anyone who can reach the port (it is protected only by a PIN derived from host details). The server does not bind all interfaces in this call, so exposure depends on the host setting.",
+          "caveats": [
+            "does not say whether the PIN can be guessed",
+            "does not say how the port is reached in a deployment"
+          ]
+        }
+      ],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "CFG-001/app.py:6-6"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Debug Mode Enabled",
+      "root_cause": "The Flask development server is started with `debug=True`, enabling the interactive Werkzeug debugger.",
+      "attack_path": [
+        "HTTP request to /ping or other endpoint",
+        "Unhandled exception occurs",
+        "Werkzeug debugger console is exposed",
+        "Arbitrary Python code execution"
+      ],
+      "evidence": [
+        {
+          "file": "CFG-001/app.py",
+          "start_line": 6,
+          "end_line": 6,
+          "quote": "app.run(host='127.0.0.1', port=5000, debug=True)",
+          "reason": "Debug mode is explicitly enabled.",
+          "verified": true
+        },
+        {
+          "file": "CFG-001/app.py",
+          "start_line": 5,
+          "end_line": 6,
+          "quote": "if __name__ == '__main__':\n    app.run(host='127.0.0.1', port=5000, debug=True)",
+          "reason": "The Flask app is started with debug=True, which enables the interactive Werkzeug debugger. There is no guard, environment check, or configuration flag that disables it. The host is bound to 127.0.0.1, so exposure is limited to local access, but the debugger console is still active for any local user or process that can reach port 5000.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.4686,
+      "reasoning": "Clef-flash P(exploitable)=0.469, P(needs_context)=0.083; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code explicitly calls app.run with debug=True. No middleware, environment variable check, or conditional guard prevents the debugger from being enabled. The deterministic check confirms the condition is established. The only mitigating factor is the host binding to 127.0.0.1, which limits exposure to local access, but the vulnerability (debug mode enabled) is real and confirmed. The impact is somewhat reduced by the localhost binding, but the gap exists.",
+      "missing_information": [],
+      "remediation": "Disable debug mode in production environments or use a production-grade WSGI server.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-502",
+      "cwe_all": [
+        "CWE-502"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A08:2021-Software and Data Integrity Failures",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.98,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_ee00089bf2d3",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "insecure-deserialization",
+      "title": "Insecure deserialization",
+      "category": "deserialization",
+      "severity": "high",
+      "file": "DESER-001/app.py",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "DESER-001/app.py:7-7",
+      "function": "load",
+      "message": "Insecure deserialization: User-controlled data reaches an unsafe deserialisation API.",
+      "snippet": "    return str(pickle.loads(request.data))",
+      "also_reported_by": [
+        {
+          "scanner": "bandit",
+          "rule_id": "B301",
+          "id": "fnd_851bfbb93bea",
+          "severity": "medium",
+          "line": 7,
+          "message": "Pickle and modules that wrap it can be unsafe when used to deserialize untrusted data, possible security issue.",
+          "family": "insecure-deserialization",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.insecure-deserialization.insecure-deserialization",
+          "id": "fnd_777d4b2ae071",
+          "severity": "high",
+          "line": 7,
+          "message": "Detected the use of an insecure deserialization library in a Flask route. These libraries are prone to code execution vulnerabilities. Ensure user data does not enter this function. To fix this, try t",
+          "family": "insecure-deserialization",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.lang.security.deserialization.pickle.avoid-pickle",
+          "id": "fnd_25c639202b11",
+          "severity": "medium",
+          "line": 7,
+          "message": "Avoid using `pickle`, which is known to lead to code execution vulnerabilities. When unpickling, the serialized data could be manipulated to run arbitrary code. Instead, consider serializing the relev",
+          "family": "insecure-deserialization",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "insecure-deserialization",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "insecure-deserialization",
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "DESER-001/app.py:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Insecure Deserialization",
+      "root_cause": "Direct use of pickle.loads on user-controlled request data.",
+      "attack_path": [
+        "POST /load",
+        "request.data",
+        "pickle.loads"
+      ],
+      "evidence": [
+        {
+          "file": "DESER-001/app.py",
+          "start_line": 7,
+          "end_line": 7,
+          "quote": "return str(pickle.loads(request.data))",
+          "reason": "pickle.loads is called on request.data without any validation or safe deserialization.",
+          "verified": true
+        },
+        {
+          "file": "DESER-001/app.py",
+          "start_line": 5,
+          "end_line": 7,
+          "quote": "@app.route('/load', methods=['POST'])\ndef load():\n    return str(pickle.loads(request.data))",
+          "reason": "The Flask endpoint /load passes request.data (raw attacker-controlled HTTP body) directly into pickle.loads with no validation, allowlist, or safe deserialization. pickle.loads can execute arbitrary code via __reduce__ in crafted pickle payloads.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.9025,
+      "reasoning": "Clef-flash P(exploitable)=0.902, P(needs_context)=0.110; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code is minimal and self-contained: a Flask POST endpoint that deserializes the raw request body with pickle.loads and returns the stringified result. There is no guard, sanitizer, authentication, or middleware in the file. request.data is fully attacker-controlled. This is a textbook insecure deserialization vulnerability (CWE-502) enabling RCE. The finding is accurate and the impact (arbitrary code execution) is real, not exaggerated.",
+      "missing_information": [],
+      "remediation": "Use a safe serialization format like JSON or implement strict validation and allowlisting for pickle data.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-22",
+      "cwe_all": [
+        "CWE-22"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A01:2021-Broken Access Control",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.95,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_d5b567c65137",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "path-traversal",
+      "title": "Path traversal",
+      "category": "path-traversal",
+      "severity": "high",
+      "file": "PATH-001/app.py",
+      "line_start": 8,
+      "line_end": 8,
+      "location": "PATH-001/app.py:8-8",
+      "function": "download",
+      "message": "Path traversal: User-controlled data reaches a filesystem path without normalisation.",
+      "snippet": "    return open(os.path.join(BASE, request.args['name'])).read()",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.django.security.injection.path-traversal.path-traversal-join.path-traversal-join",
+          "id": "fnd_acd0c8bb02d7",
+          "severity": "medium",
+          "line": 8,
+          "message": "Data from request is passed to os.path.join() and to open(). This is a path traversal vulnerability, which can lead to sensitive data being leaked. To mitigate, consider using os.path.abspath or os.pa",
+          "family": "path-traversal",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.injection.path-traversal-open.path-traversal-open",
+          "id": "fnd_26099c0c126a",
+          "severity": "high",
+          "line": 8,
+          "message": "Found request data in a call to 'open'. Ensure the request data is validated or sanitized, otherwise it could result in path traversal attacks.",
+          "family": "path-traversal",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "path-traversal",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "path-traversal",
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "PATH-001/app.py:8-8"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Path Traversal",
+      "root_cause": "User-controlled input is concatenated into a file path without normalization or validation.",
+      "attack_path": [
+        "GET /download",
+        "request.args['name']",
+        "os.path.join(BASE, request.args['name'])",
+        "open(...).read()"
+      ],
+      "evidence": [
+        {
+          "file": "PATH-001/app.py",
+          "start_line": 8,
+          "end_line": 8,
+          "quote": "return open(os.path.join(BASE, request.args['name'])).read()",
+          "reason": "request.args['name'] is used directly in the file path without sanitization.",
+          "verified": true
+        },
+        {
+          "file": "PATH-001/app.py",
+          "start_line": 6,
+          "end_line": 8,
+          "quote": "@app.route('/download')\ndef download():\n    return open(os.path.join(BASE, request.args['name'])).read()",
+          "reason": "request.args['name'] is attacker-controlled and passed directly to os.path.join with no normalization, validation, or path containment check. os.path.join does not prevent traversal: a value like '../../etc/passwd' yields '/srv/files/../../etc/passwd' which resolves outside BASE. No guard, sanitizer, or auth check exists in the file.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.906,
+      "reasoning": "Clef-flash P(exploitable)=0.906, P(needs_context)=0.116; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The entire file is 8 lines. There is no input validation, no os.path.realpath containment check, no basename extraction, no authentication, and no middleware. The user-supplied 'name' parameter flows directly into open() via os.path.join, allowing arbitrary file read via path traversal (e.g., ?name=../../etc/passwd). The finding is accurate and the impact (arbitrary file read) is real.",
+      "missing_information": [],
+      "remediation": "Validate and normalize the file path, ensuring it stays within the intended BASE directory, or use a secure file serving mechanism.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-89",
+      "cwe_all": [
+        "CWE-89"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A03:2021-Injection",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.98,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_9f7cc2c2f03d",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "sqli",
+      "title": "SQL injection",
+      "category": "sql-injection",
+      "severity": "high",
+      "file": "SQLI-001/app.py",
+      "line_start": 9,
+      "line_end": 9,
+      "location": "SQLI-001/app.py:9-9",
+      "function": "user",
+      "message": "SQL injection: User-controlled data reaches a SQL execution API without parameterisation.",
+      "snippet": "    cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.django.security.injection.sql.sql-injection-using-db-cursor-execute.sql-injection-db-cursor-execute",
+          "id": "fnd_85a421065829",
+          "severity": "medium",
+          "line": 7,
+          "message": "User-controlled data from a request is passed to 'execute()'. This could lead to a SQL injection and therefore protected information could be leaked. Instead, use django's QuerySets, which are built w",
+          "family": "sqli",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "bandit",
+          "rule_id": "B608",
+          "id": "fnd_0f92ea1cb6c7",
+          "severity": "medium",
+          "line": 9,
+          "message": "Possible SQL injection vector through string-based query construction.",
+          "family": "sqli",
+          "engines": [
+            "bandit"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.django.security.injection.tainted-sql-string.tainted-sql-string",
+          "id": "fnd_19cb7f89a29a",
+          "severity": "high",
+          "line": 9,
+          "message": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injectio",
+          "family": "sqli",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
+          "id": "fnd_5462ba6f6a46",
+          "severity": "high",
+          "line": 9,
+          "message": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injectio",
+          "family": "sqli",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+          "id": "fnd_41590bd06c55",
+          "severity": "medium",
+          "line": 9,
+          "message": "Detected possible formatted SQL query. Use parameterized queries instead.",
+          "family": "sqli",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+          "id": "fnd_754a752ac281",
+          "severity": "high",
+          "line": 9,
+          "message": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy prov",
+          "family": "sqli",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "sqli",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "sql-execution",
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "SQLI-001/app.py:9-9"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "SQL Injection",
+      "root_cause": "User input is interpolated directly into a SQL query string using string formatting.",
+      "attack_path": [
+        "GET /user",
+        "request.args['name']",
+        "cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)"
+      ],
+      "evidence": [
+        {
+          "file": "SQLI-001/app.py",
+          "start_line": 9,
+          "end_line": 9,
+          "quote": "cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)",
+          "reason": "String formatting is used to build the SQL query with user input.",
+          "verified": true
+        },
+        {
+          "file": "SQLI-001/app.py",
+          "start_line": 5,
+          "end_line": 10,
+          "quote": "@app.route('/user')\ndef user():\n    name = request.args['name']\n    cur = sqlite3.connect('x.db').cursor()\n    cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)",
+          "reason": "User-controlled request.args['name'] is interpolated directly into the SQL string via % formatting and passed to cur.execute with no parameterisation, sanitisation, or validation. No guard, middleware, or wrapper exists in the file.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8942,
+      "reasoning": "Clef-flash P(exploitable)=0.894, P(needs_context)=0.093; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code is a minimal Flask app with a single route. The value from request.args['name'] flows directly into a string-formatted SQL query executed via sqlite3 cursor.execute. There is no parameterised query, no input validation, no escaping, and no middleware that could sanitize the input. The vulnerability is real and directly exploitable: an attacker can supply a name like \"' OR '1'='1\" to extract all rows, or use UNION-based injection to read arbitrary data. The finding is confirmed.",
+      "missing_information": [],
+      "remediation": "Use parameterized queries or prepared statements to separate SQL logic from data.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-918",
+      "cwe_all": [
+        "CWE-918"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A10:2021-Server-Side Request Forgery",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.95,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_b7d09d79c4e8",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "ssrf",
+      "title": "Server-side request forgery",
+      "category": "ssrf",
+      "severity": "high",
+      "file": "SSRF-001/app.py",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "SSRF-001/app.py:7-7",
+      "function": "fetch",
+      "message": "Server-side request forgery: User-controlled data reaches an outbound HTTP client.",
+      "snippet": "    return requests.get(request.args['url']).text",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.django.security.injection.ssrf.ssrf-injection-requests.ssrf-injection-requests",
+          "id": "fnd_50a76dfccb1a",
+          "severity": "high",
+          "line": 7,
+          "message": "Data from request object is passed to a new server-side request. This could lead to a server-side request forgery (SSRF). To mitigate, ensure that schemes and hosts are validated against an allowlist,",
+          "family": "ssrf",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "python.flask.security.injection.ssrf-requests.ssrf-requests",
+          "id": "fnd_5f23d30a8ef5",
+          "severity": "high",
+          "line": 7,
+          "message": "Data from request object is passed to a new server-side request. This could lead to a server-side request forgery (SSRF). To mitigate, ensure that schemes and hosts are validated against an allowlist,",
+          "family": "ssrf",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "ssrf",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "ssrf",
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "SSRF-001/app.py:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Server-Side Request Forgery (SSRF)",
+      "root_cause": "User-controlled URL is passed directly to an HTTP client without validation.",
+      "attack_path": [
+        "GET /fetch",
+        "request.args['url']",
+        "requests.get(request.args['url'])"
+      ],
+      "evidence": [
+        {
+          "file": "SSRF-001/app.py",
+          "start_line": 7,
+          "end_line": 7,
+          "quote": "return requests.get(request.args['url']).text",
+          "reason": "request.args['url'] is passed directly to requests.get without any URL validation or allowlisting.",
+          "verified": true
+        },
+        {
+          "file": "SSRF-001/app.py",
+          "start_line": 5,
+          "end_line": 7,
+          "quote": "@app.route('/fetch')\ndef fetch():\n    return requests.get(request.args['url']).text",
+          "reason": "The 'url' query parameter is passed directly to requests.get with no validation, allowlisting, or scheme/host restriction. The endpoint has no authentication decorator. This is a textbook SSRF: an attacker can request internal URLs (e.g., http://169.254.169.254/ for cloud metadata, http://127.0.0.1:port/ for internal services).",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.9101,
+      "reasoning": "Clef-flash P(exploitable)=0.910, P(needs_context)=0.100; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The entire application is 7 lines. There is no middleware, no URL validation, no allowlist, no authentication, no proxy configuration, and no other guard anywhere in the file. The user-controlled 'url' parameter flows directly into requests.get. The finding is accurate and the impact is real: an unauthenticated attacker can make the server issue arbitrary HTTP GET requests to internal network resources.",
+      "missing_information": [],
+      "remediation": "Validate and restrict the URL to a whitelist of allowed domains or protocols, and block internal IP ranges.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-79",
+      "cwe_all": [
+        "CWE-79"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A03:2021-Injection",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.95,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_d80546d80f85",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "xss",
+      "title": "Cross-site scripting",
+      "category": "xss",
+      "severity": "high",
+      "file": "XSS-002/server.js",
+      "line_start": 4,
+      "line_end": 4,
+      "location": "XSS-002/server.js:4-4",
+      "function": "",
+      "message": "Cross-site scripting: User-controlled data reaches an HTML/DOM output sink.",
+      "snippet": "  res.send('<div>' + req.query.q + '</div>');",
+      "also_reported_by": [
+        {
+          "scanner": "semgrep",
+          "rule_id": "javascript.express.security.audit.xss.direct-response-write.direct-response-write",
+          "id": "fnd_c46b9cce22d1",
+          "severity": "medium",
+          "line": 4,
+          "message": "Detected directly writing to a Response object from user-defined input. This bypasses any HTML escaping and may expose your application to a Cross-Site-scripting (XSS) vulnerability. Instead, use 'res",
+          "family": "xss",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        },
+        {
+          "scanner": "semgrep",
+          "rule_id": "javascript.express.security.injection.raw-html-format.raw-html-format",
+          "id": "fnd_6d9044d216e1",
+          "severity": "medium",
+          "line": 4,
+          "message": "User data flows into the host portion of this manually-constructed HTML. This can introduce a Cross-Site-Scripting (XSS) vulnerability if this comes from user-provided input. Consider using a sanitiza",
+          "family": "xss",
+          "engines": [
+            "semgrep"
+          ],
+          "origins": [
+            "scanner"
+          ]
+        }
+      ],
+      "family": "xss",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": "http-parameter",
+      "sink": "xss",
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "XSS-002/server.js:4-4"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Cross-Site Scripting (XSS)",
+      "root_cause": "Unsanitized user input from `req.query.q` is directly concatenated into an HTML response string without escaping.",
+      "attack_path": [
+        "HTTP GET request to /hi with malicious query parameter q",
+        "Express handler receives request",
+        "res.send outputs raw HTML containing the injected script"
+      ],
+      "evidence": [
+        {
+          "file": "XSS-002/server.js",
+          "start_line": 4,
+          "end_line": 4,
+          "quote": "res.send('<div>' + req.query.q + '</div>');",
+          "reason": "Direct concatenation of user input into HTML output without sanitization.",
+          "verified": true
+        },
+        {
+          "file": "XSS-002/server.js",
+          "start_line": 3,
+          "end_line": 5,
+          "quote": "app.get('/hi', (req, res) => {\n  res.send('<div>' + req.query.q + '</div>');\n});",
+          "reason": "req.query.q is attacker-controlled and concatenated directly into the HTML string passed to res.send. No escaping, sanitization, or Content-Security-Policy is applied. Express's res.send with a string sets Content-Type: text/html by default, so the browser will parse the injected markup/script.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8993,
+      "reasoning": "Clef-flash P(exploitable)=0.899, P(needs_context)=0.080; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code is minimal: an Express GET /hi handler that concatenates req.query.q into an HTML string and sends it. There is no middleware, no sanitizer, no escaping function, and no CSP header. The value is fully attacker-controlled via the query parameter. This is a textbook reflected XSS. The file is a standalone server (not test-only, not behind auth). The gap is real and directly exploitable by sending a request like GET /hi?q=<script>alert(1)</script>.",
+      "missing_information": [],
+      "remediation": "Use a templating engine with auto-escaping (e.g., EJS, Pug) or manually escape the input using a library like `escape-html` before inserting it into the HTML string.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-639",
+      "cwe_all": [
+        "CWE-639"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A01:2021-Broken Access Control",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "Low",
+        "score": 0.5,
+        "basis": "scanner lead only; no verdict was obtained, so nothing has checked it"
+      },
+      "scanner_confidence": "medium",
+      "id": "fnd_41dd143c0f2c",
+      "status": "UNVERIFIED",
+      "scanner": "repomap",
+      "rule_id": "idor-missing-ownership-check",
+      "title": "Resource looked up by identifier with no ownership check",
+      "category": "authorization",
+      "severity": "medium",
+      "file": "AUTHZ-001/app.py",
+      "line_start": 8,
+      "line_end": 8,
+      "location": "AUTHZ-001/app.py:8-8",
+      "function": "get_order",
+      "message": "`GET /orders/<int:order_id>` loads a record by `order_id` straight from the request, and its handler never refers to the caller, an owner/tenant field or a permission check (it is authenticated, which says who the caller is, not that the record is theirs).",
+      "snippet": "def get_order(order_id):",
+      "also_reported_by": [],
+      "family": "missing-authorization",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 3,
+      "hypothesis_title": null,
+      "locations": [
+        "AUTHZ-001/app.py:8-8"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "IDOR (Insecure Direct Object Reference)",
+      "root_cause": "The endpoint authenticates the caller via @login_required but never checks that the authenticated user owns the requested order; any logged-in user can retrieve any order by guessing/enumerating order_id.",
+      "attack_path": [
+        "Authenticated user sends GET /orders/<order_id> with an arbitrary order_id",
+        "Handler loads Order.query.get(order_id) with no ownership/tenant check",
+        "Returns the full order JSON to the caller regardless of ownership"
+      ],
+      "evidence": [
+        {
+          "file": "AUTHZ-001/app.py",
+          "start_line": 6,
+          "end_line": 10,
+          "quote": "@app.route('/orders/<int:order_id>')\n@login_required\ndef get_order(order_id):\n    order = Order.query.get(order_id)\n    return jsonify(order.to_dict())",
+          "reason": "Only authentication is enforced; no ownership, role, or tenant check is present before returning the order.",
+          "verified": true
+        },
+        {
+          "file": "AUTHZ-001/app.py",
+          "start_line": 8,
+          "end_line": 10,
+          "quote": "def get_order(order_id):\n    order = Order.query.get(order_id)\n    return jsonify(order.to_dict())",
+          "reason": "The handler uses only the path parameter order_id and never references current_user, owner, or any permission field.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8511,
+      "reasoning": "Clef-flash P(exploitable)=0.851, P(needs_context)=0.157; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "inconclusive",
+      "verifier_reasoning": "No verdict could be obtained: provider error: HTTP 429: {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01m145femwenm9ra8tkgg9075f` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, ",
+      "missing_information": [],
+      "remediation": "Look the object up with the caller's identity (for example `Order.query.filter_by(id=id, owner_id=current_user.id)`) and return 404/403 when it is not theirs.",
+      "rounds": 0,
+      "failure": "the verifier failed 2 time(s) to produce a verdict: provider error: HTTP 429: {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01m145femwenm9ra8tkgg9075f` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, ",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-400",
+      "cwe_all": [
+        "CWE-400"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A04:2021-Insecure Design",
+      "owasp_source": "default",
+      "confidence": {
+        "label": "Low",
+        "score": 0.48,
+        "basis": "Clef P(exploitable), unverified"
+      },
+      "scanner_confidence": "low",
+      "id": "fnd_10aade57d809",
+      "status": "CONFIRMED",
+      "scanner": "bandit",
+      "rule_id": "B113",
+      "title": "request without timeout",
+      "category": "dos",
+      "severity": "medium",
+      "file": "SSRF-001/app.py",
+      "line_start": 7,
+      "line_end": 7,
+      "location": "SSRF-001/app.py:7-7",
+      "function": "fetch",
+      "message": "Call to requests without timeout",
+      "snippet": "    return requests.get(request.args['url']).text",
+      "also_reported_by": [],
+      "family": "missing-request-timeout",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 0,
+      "hypothesis_title": null,
+      "locations": [
+        "SSRF-001/app.py:7-7"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Missing Timeout",
+      "root_cause": "The `requests.get` call does not specify a timeout parameter.",
+      "attack_path": [
+        "HTTP request to /fetch",
+        "requests.get is called without timeout",
+        "Server hangs if target is unresponsive"
+      ],
+      "evidence": [
+        {
+          "file": "SSRF-001/app.py",
+          "start_line": 7,
+          "end_line": 7,
+          "quote": "return requests.get(request.args['url']).text",
+          "reason": "No timeout argument provided to requests.get.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.4757,
+      "reasoning": "Clef-flash P(exploitable)=0.476, P(needs_context)=0.196; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code `requests.get(request.args['url']).text` lacks a timeout, which can lead to resource exhaustion if the target URL is slow or unresponsive.",
+      "missing_information": [],
+      "remediation": "Add a timeout parameter to the requests.get call, e.g., `timeout=5`.",
+      "rounds": 0,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-693",
+      "cwe_all": [
+        "CWE-693"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A05:2021-Security Misconfiguration",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "High",
+        "score": 0.9,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "medium",
+      "id": "fnd_ce0e3e11e05f",
+      "status": "CONFIRMED",
+      "scanner": "repomap",
+      "rule_id": "missing-security-headers",
+      "title": "No CSP or standard security headers set",
+      "category": "security-headers",
+      "severity": "medium",
+      "file": "XSS-002/server.js",
+      "line_start": 2,
+      "line_end": 2,
+      "location": "XSS-002/server.js:2-2",
+      "function": "",
+      "message": "`(repository root)` is an Express service and neither `helmet` nor any Content-Security-Policy / HSTS / X-Content-Type-Options header appears anywhere in its source.",
+      "snippet": "const app = express();",
+      "also_reported_by": [],
+      "family": "missing-security-headers",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "XSS-002/server.js:2-2"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Missing Security Headers",
+      "root_cause": "No security headers (e.g., CSP, HSTS, X-Content-Type-Options) are set in the Express application.",
+      "attack_path": [
+        "GET /hi",
+        "res.send('<div>' + req.query.q + '</div>')"
+      ],
+      "evidence": [
+        {
+          "file": "XSS-002/server.js",
+          "start_line": 1,
+          "end_line": 5,
+          "quote": "const express = require('express');\nconst app = express();\napp.get('/hi', (req, res) => {\n  res.send('<div>' + req.query.q + '</div>');\n});",
+          "reason": "No security headers are configured in the provided code snippet.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.7645,
+      "reasoning": "Clef-flash P(exploitable)=0.764, P(needs_context)=0.167; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The finding is about missing security headers. I verified the full server.js (5 lines) and a repo-wide grep for helmet, CSP, HSTS, X-Content-Type-Options, setHeader, and header( returned zero matches. There is no middleware, no wrapper, no configuration that would add these headers. The gap exists. Note: the entrypoint/sink in the finding (XSS via req.query.q) is a separate, more severe issue, but the missing-headers claim itself is accurate. Exploitability of missing headers is deployment-dependent (e.g., a reverse proxy could add them), but the code itself sets none, so the finding is confirmed with the assumption that no external proxy adds these headers.",
+      "missing_information": [],
+      "remediation": "Use the helmet middleware or manually set security headers like Content-Security-Policy, Strict-Transport-Security, and X-Content-Type-Options.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-502",
+      "cwe_all": [
+        "CWE-502"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A08:2021-Software and Data Integrity Failures",
+      "owasp_source": "cwe",
+      "confidence": {
+        "label": "High",
+        "score": 0.95,
+        "basis": "verifier's confidence"
+      },
+      "scanner_confidence": "high",
+      "id": "fnd_c47b7e491c54",
+      "status": "CONFIRMED",
+      "scanner": "bandit",
+      "rule_id": "B403",
+      "title": "blacklist",
+      "category": "deserialization",
+      "severity": "low",
+      "file": "DESER-001/app.py",
+      "line_start": 2,
+      "line_end": 2,
+      "location": "DESER-001/app.py:2-2",
+      "function": "",
+      "message": "Consider possible security implications associated with pickle module.",
+      "snippet": "import pickle",
+      "also_reported_by": [],
+      "family": "insecure-deserialization",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": false,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "single-pass+adversarial",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "3",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 1,
+      "hypothesis_title": null,
+      "locations": [
+        "DESER-001/app.py:2-2"
+      ],
+      "group_size": 1,
+      "vulnerability_type": "Insecure Deserialization",
+      "root_cause": "The application uses `pickle.loads` on raw user input from `request.data`.",
+      "attack_path": [
+        "HTTP POST request to /load with malicious pickle payload",
+        "pickle.loads deserializes the data",
+        "Arbitrary code execution during deserialization"
+      ],
+      "evidence": [
+        {
+          "file": "DESER-001/app.py",
+          "start_line": 7,
+          "end_line": 7,
+          "quote": "return str(pickle.loads(request.data))",
+          "reason": "Deserialization of untrusted user input using pickle.",
+          "verified": true
+        },
+        {
+          "file": "DESER-001/app.py",
+          "start_line": 5,
+          "end_line": 7,
+          "quote": "@app.route('/load', methods=['POST'])\ndef load():\n    return str(pickle.loads(request.data))",
+          "reason": "The Flask endpoint /load takes raw request.data (attacker-controlled bytes) and passes it directly to pickle.loads with no authentication, validation, or sanitization. pickle.loads on untrusted data allows arbitrary code execution via crafted __reduce__ payloads.",
+          "verified": true
+        }
+      ],
+      "counter_evidence": [],
+      "exploitable": true,
+      "exploitability_confidence": 0.8946,
+      "reasoning": "Clef-flash P(exploitable)=0.895, P(needs_context)=0.144; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "confirmed",
+      "verifier_reasoning": "The code is minimal and unambiguous: a Flask POST endpoint deserializes raw user input with pickle.loads. There is no guard, no auth check, no input validation, and no wrapper that would block the payload. The sink is directly reachable from an HTTP request. This is a textbook insecure deserialization vulnerability leading to RCE. The finding is fully confirmed.",
+      "missing_information": [],
+      "remediation": "Avoid using pickle for untrusted data. Use safe serialization formats like JSON or Protocol Buffers.",
+      "rounds": 1,
+      "failure": "",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "qwen/qwen3.8-27b",
+        "verification_model": "qwen/qwen3.8-27b",
+        "fallback_used": false,
+        "hypothesis_route": "single-pass",
+        "escalated": false
+      }
+    },
+    {
+      "cwe": "CWE-352",
+      "cwe_all": [
+        "CWE-352"
+      ],
+      "cwe_source": "scanner",
+      "owasp": "A01:2021-Broken Access Control",
+      "owasp_source": "scanner",
+      "confidence": {
+        "label": "Low",
+        "score": 0.25,
+        "basis": "scanner lead only; no verdict was obtained, so nothing has checked it"
+      },
+      "scanner_confidence": "low",
+      "id": "fnd_70005227fa20",
+      "status": "UNVERIFIED",
+      "scanner": "semgrep",
+      "rule_id": "javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage",
+      "title": "express check csurf middleware usage",
+      "category": "authentication",
+      "severity": "info",
+      "file": "XSS-002/server.js",
+      "line_start": 2,
+      "line_end": 2,
+      "location": "XSS-002/server.js:2-2",
+      "function": "",
+      "message": "A CSRF middleware was not detected in your express application. Ensure you are either using one such as `csurf` or `csrf` (see rule references) and/or you are properly doing CSRF validation in your routes with a token or cookies.",
+      "snippet": "const app = express();",
+      "also_reported_by": [],
+      "family": "javascript-express-security-audit-express-check-csurf-middleware-usage-express-check-csurf-middleware-usage",
+      "by_design": false,
+      "by_design_reason": "",
+      "unverified": true,
+      "facts": [],
+      "needs_review_reason": "",
+      "group_note": "",
+      "assessment_mode": "",
+      "cache_hit": false,
+      "cache_saved_tokens": 0,
+      "stale_verdict": false,
+      "logic_version": "",
+      "superseded": 0,
+      "origins": [
+        "scanner"
+      ],
+      "origin": "scanner",
+      "attack_surface": null,
+      "entrypoint": null,
+      "source": null,
+      "sink": null,
+      "tier": 3,
+      "hypothesis_title": null,
+      "locations": [
+        "XSS-002/server.js:2-2"
+      ],
+      "group_size": 1,
+      "vulnerability_type": null,
+      "root_cause": null,
+      "attack_path": [],
+      "evidence": [],
+      "counter_evidence": [],
+      "exploitable": false,
+      "exploitability_confidence": 0.2524,
+      "reasoning": "Clef-flash P(exploitable)=0.252, P(needs_context)=0.259; thresholds uncalibrated: scored and logged only, investigated",
+      "verification_status": "",
+      "verifier_reasoning": "",
+      "missing_information": [],
+      "remediation": "Enforce authentication on the route, verify tokens' signature, expiry and audience, and protect state-changing requests with CSRF tokens or SameSite cookies.",
+      "rounds": 0,
+      "failure": "hypothesis stage failed: provider error: HTTP 429: {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01m145femwenm9ra8tkgg9075f` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, ",
+      "routing": {
+        "prefilter_model": "qwen2.5:7b",
+        "confidence_model": "@cf/cloudflare/clef-flash",
+        "hypothesis_model": "",
+        "verification_model": "",
+        "fallback_used": false,
+        "hypothesis_route": "luna",
+        "escalated": false
+      }
+    }
+  ]
+}

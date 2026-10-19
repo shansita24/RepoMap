@@ -79,7 +79,7 @@ def detect(repo: Path, case: dict, *, external: bool) -> tuple[list, list[dict]]
     if external:
         from .external.runner import run_external
         ext, ed = run_external(repo, "all", timeout=180)
-        findings += [convert(__import__("dataclasses").asdict(f), repo, engine=f.engines[0]) for f in ext]
+        findings += [convert(__import__("dataclasses").asdict(f), repo, engine=f.engines[0]) for f in ext if f.status != "suppressed"]
         diags += [{"engine": d.engine, "ran": d.ran, "available": d.available, "error": d.error, "suspicious": d.suspicious} for d in ed]
     return findings, diags
 

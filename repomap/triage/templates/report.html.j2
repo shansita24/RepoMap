@@ -25,6 +25,7 @@ th{background:var(--soft);font-weight:700}.num td{text-align:right;font-variant-
 .box{background:var(--soft);border:1px solid var(--line);padding:7px 12px;margin:8px 0}
 details{margin:8px 0}summary{cursor:pointer;color:var(--mu);font-size:13px;font-weight:700}
 ul{margin:6px 0;padding-left:1.2rem}
+.kv{width:auto;margin:8px 0}.kv th{width:110px}
 @media print{details{display:block}details>summary{display:none}}
 </style>
 <div class="top"><h1>Security review: {{ meta.repository_name }}</h1><span class="m">Run {{ meta.run_id }}</span></div>
@@ -45,9 +46,9 @@ ul{margin:6px 0;padding-left:1.2rem}
 {% if findings %}
 <h2>Overview ({{ findings | length }})</h2>
 <div class="tablewrap"><table>
-<tr><th>Severity</th><th>Status</th><th>Finding</th><th>Location</th><th>Verification</th></tr>
-{% for f in findings %}<tr><td><span class="tag">{{ f.severity }}</span></td><td><span class="tag">{{ f.status | replace('_', ' ') }}</span></td>
-<td><a href="#{{ f.id }}">{{ f.title }}</a></td><td><code>{{ f.location }}</code></td><td>{{ f.verification_status }}{% if f.rounds %}, {{ f.rounds }} round{{ 's' if f.rounds != 1 else '' }}{% endif %}</td></tr>
+<tr><th>Severity</th><th>Confidence</th><th>Status</th><th>Finding</th><th>Location</th><th>CWE</th><th>OWASP</th></tr>
+{% for f in findings %}<tr><td><span class="tag">{{ f.severity }}</span></td><td>{{ f.confidence.label }}{% if f.confidence.score is not none %} ({{ '%.2f' | format(f.confidence.score) }}){% endif %}</td><td><span class="tag">{{ f.status | replace('_', ' ') }}</span></td>
+<td><a href="#{{ f.id }}">{{ f.title }}</a></td><td><code>{{ f.location }}</code></td><td>{{ f.cwe }}</td><td>{{ f.owasp }}</td></tr>
 {% endfor %}</table></div>
 {% endif %}
 {% macro show(f) %}
@@ -56,9 +57,15 @@ ul{margin:6px 0;padding-left:1.2rem}
 {% if f.locations | length > 1 %}<p class="where">All locations ({{ f.locations | length }}): {% for l in f.locations %}<code>{{ l }}</code> {% endfor %}</p>{% endif %}
 <p class="where"><code>{{ f.location }}</code>{% if f.function %} in <code>{{ f.function }}</code>{% endif %} · {{ f.scanner }} <code>{{ f.rule_id }}</code>
 {% for p in f.also_reported_by %} · also {{ p.scanner }} <code>{{ p.rule_id }}</code>{% endfor %} · {{ f.category }}{% if f.vulnerability_type %} · {{ f.vulnerability_type }}{% endif %}</p>
+<table class="kv">
+<tr><th>Location</th><td><code>{{ f.file }}</code>, line{% if f.line_end and f.line_end != f.line_start %}s {{ f.line_start }}&ndash;{{ f.line_end }}{% else %} {{ f.line_start }}{% endif %}</td></tr>
+<tr><th>Severity</th><td>{{ f.severity | capitalize }}</td></tr>
+<tr><th>Confidence</th><td>{{ f.confidence.label }}{% if f.confidence.score is not none %} ({{ '%.2f' | format(f.confidence.score) }}){% endif %}: {{ f.confidence.basis }}</td></tr>
+<tr><th>Standards</th><td>{% for c in f.cwe_all or [f.cwe] %}{{ c }}{{ ', ' if not loop.last }}{% endfor %}{% if f.cwe_source == 'default' %} <small>(category default; the scanner named none)</small>{% endif %}<br>OWASP Top 10 2021: {{ f.owasp }}</td></tr>
+</table>
 {% if f.root_cause %}<p><b>Why it matters.</b> {{ f.root_cause }}</p>{% endif %}
 {% if f.attack_path %}<p><b>Attack path.</b> {{ f.attack_path | join(' → ') }}</p>{% endif %}
-{% if f.remediation %}<p class="box"><b>Recommended action.</b> {{ f.remediation }}</p>{% endif %}
+<p class="box"><b>How to fix.</b> {{ f.remediation }}</p>
 {% if f.needs_review_reason %}<p class="box"><b>Needs review.</b> {{ f.needs_review_reason }}</p>{% endif %}
 {% if f.failure %}<p class="box"><b>Why no verdict.</b> {{ f.failure }}</p>{% endif %}
 {% if f.group_note %}<p class="box"><b>Grouped.</b> {{ f.group_note }}</p>{% endif %}

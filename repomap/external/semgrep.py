@@ -31,9 +31,9 @@ class SemgrepScanner(ExternalScanner):
         try:
             data = json.loads(proc.stdout)
         except ValueError:
-            if proc.returncode not in (0, 1):
-                raise RuntimeError((proc.stderr or "no output")[:300])
-            return [], proc.returncode, None
+            # Semgrep always prints a JSON document, even with no findings. Anything else (a crash on import, a broken install) is a scan that
+            # did not happen, and must never read as "ran, found nothing".
+            raise RuntimeError(f"semgrep produced no JSON (exit {proc.returncode}): {(proc.stderr or 'no output').strip()[-300:]}")
         # data["paths"]["scanned"] is semgrep's own confirmed file list --
         # confirmed live, this is real per-file output, not an estimate.
         scanned = len(data.get("paths", {}).get("scanned", []))

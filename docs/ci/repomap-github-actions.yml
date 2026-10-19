@@ -1,7 +1,9 @@
 name: RepoMap security review
 
-# Runs on every pull request to main and on every push to any other branch. A branch run reviews what the branch changed
-# (`--base auto`: the PR's base branch, or the default branch for a push); a run on main reviews the whole repository.
+# Advisory pull-request review. It runs by itself on every pull request to main, looks only at the files the pull request changed, posts one
+# comment (updated in place on every push), stays under a hard token and time budget, and can never block a merge: every job is
+# continue-on-error, `repomap pr-check` always exits 0, and nothing here uses --fail-on. Do NOT add these checks to the branch protection
+# "required status checks" list: that is the only thing that could make them block.
 on:
   pull_request:
     branches: [main]
@@ -13,10 +15,16 @@ permissions:
   contents: read
   security-events: write     # lets the SARIF upload below show findings in GitHub code scanning
 
+concurrency:
+  group: repomap-${{ github.ref }}
+  cancel-in-progress: true   # a newer push replaces the running review: one review's cost per branch at a time
+
 jobs:
   repomap-ci:
     name: repomap ci (deterministic, no secrets needed)
     runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +39,7 @@ jobs:
 
       - name: repomap ci
         run: repomap ci . --base auto --sarif repomap.sarif
-        # advisory by default (exit 0). To block merges once the tool has earned trust here: add  --fail-on high
+        # advisory by default (exit 0)
 
       - name: upload findings to code scanning
         if: always() && hashFiles('repomap.sarif') != ''
@@ -47,15 +55,18 @@ jobs:
           name: repomap-ci-report
           path: .repomap/ci.json
 
-  # Optional: scanner findings investigated and verified by models. Off until the repository variable REPOMAP_AGENTIC is "true", and it
-  # needs model credentials as repository secrets. It reviews only the files the branch changed and stops at a hard token budget.
-  repomap-agentic:
-    name: repomap agentic review (opt-in)
-    if: ${{ vars.REPOMAP_AGENTIC == 'true' }}
+  # The pull-request review. With model credentials as repository secrets the scanner findings are investigated and verified by models; without them
+  # (a fork's pull request has no secrets) the comment carries the scanner findings, labelled as unverified. The spend limit is the repository
+  # variable REPOMAP_TOKEN_BUDGET (hosted-model tokens, default 150,000); REPOMAP_TIME_LIMIT is the time limit in seconds (default 900).
+  repomap-pr-review:
+    name: repomap pull-request review (advisory)
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 25
     permissions:
       contents: read
-      pull-requests: write           # to post the short summary comment
+      pull-requests: write           # to post the comment
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -64,7 +75,29 @@ jobs:
       REPOMAP_HYPOTHESIS_MODEL: ${{ vars.REPOMAP_HYPOTHESIS_MODEL }}
       REPOMAP_VERIFICATION_PROVIDER: ${{ vars.REPOMAP_VERIFICATION_PROVIDER }}
       REPOMAP_VERIFICATION_MODEL: ${{ vars.REPOMAP_VERIFICATION_MODEL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      # admin dashboard (optional, `repomap dashboard`): set the repository variable REPOMAP_DASHBOARD_URL and the secret REPOMAP_DASHBOARD_TOKEN to use it
+      REPOMAP_DASHBOARD_URL: ${{ vars.REPOMAP_DASHBOARD_URL }}
+      REPOMAP_DASHBOARD_TOKEN: ${{ secrets.REPOMAP_DASHBOARD_TOKEN }}
+      REPOMAP_RUN_KEY: ${{ github.repository }}#${{ github.event.pull_request.number }}@${{ github.event.pull_request.head.sha }}
     steps:
+      - name: dashboard - pull request raised
+        if: ${{ vars.REPOMAP_DASHBOARD_URL != '' }}
+        continue-on-error: true
+        env:
+          # pull request text is attacker-controlled: it reaches the shell only through environment variables, never through ${{ }} inside the script
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_HEAD: ${{ github.head_ref }}
+          PR_BASE: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          body=$(jq -n --arg key "$REPOMAP_RUN_KEY" --arg repo "$GITHUB_REPOSITORY" --arg title "$PR_TITLE" --arg author "$PR_AUTHOR" \
+            --arg url "$PR_URL" --arg head "$PR_HEAD" --arg base "$PR_BASE" --arg n "$PR_NUMBER" \
+            '{event:"start", key:$key, repo:$repo, stage:"PR raised, review queued", pr:{number:$n, title:$title, author:$author, url:$url, head:$head, base:$base}}')
+          curl -fsS -m 10 -X POST "$REPOMAP_DASHBOARD_URL/api/events" -H "Authorization: Bearer $REPOMAP_DASHBOARD_TOKEN" \
+            -H "Content-Type: application/json" -d "$body"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -73,47 +106,40 @@ jobs:
           python-version: "3.12"
       - name: install repomap and the scanners
         run: pip install -e ".[triage]" semgrep bandit checkov
-      - name: repomap security --agentic (changed files only)
-        run: repomap security . --agentic --changed-since auto --token-budget 500000 -o repomap-agentic
-        # gate a merge on confirmed findings only: add  --fail-on high
-      - name: locate the report
-        id: report
-        if: always()
-        run: |
-          f=$(find repomap-agentic -name triage-summary.md | head -n 1)
-          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
-        # every run writes the same report: triage-report.html (and .json, .sarif, .md) plus triage-summary.md, a few lines meant for the PR comment
+      - name: repomap pr-check (changed files only, hard budget, always exit 0)
+        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr
+      - name: show the comment in the job summary
+        if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
+        run: cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
       - name: attach the full report to the run
         id: upload
-        if: always() && steps.report.outputs.dir != '.' && steps.report.outputs.dir != ''
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: repomap-review-${{ github.run_id }}
           path: |
-            ${{ steps.report.outputs.dir }}/triage-report.html
-            ${{ steps.report.outputs.dir }}/triage-report.json
-            ${{ steps.report.outputs.dir }}/triage-report.sarif
-            ${{ steps.report.outputs.dir }}/triage-summary.md
+            repomap-pr/triage/*/triage-report.html
+            repomap-pr/triage/*/triage-report.json
+            repomap-pr/triage/*/triage-report.sarif
+            repomap-pr/pr-comment.md
           retention-days: 30
-      - name: post the short summary on the pull request
-        if: always() && github.event_name == 'pull_request' && steps.upload.outcome == 'success'
-        continue-on-error: true            # a pull request from a fork gets a read-only token: the artifact is still attached to the run
+      - name: post the findings on the pull request
+        if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
+        continue-on-error: true            # a pull request from a fork gets a read-only token: the job summary and the artifact still carry the review
         uses: actions/github-script@v7
         env:
-          REPORT_DIR: ${{ steps.report.outputs.dir }}
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         with:
           script: |
             const fs = require('fs');
-            const summary = fs.readFileSync(`${process.env.REPORT_DIR}/triage-summary.md`, 'utf8').trim();
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const where = process.env.ARTIFACT_URL ? `[download the full report](${process.env.ARTIFACT_URL})` : `see the artifacts of [this run](${run})`;
             const pr = context.payload.pull_request;           // the pull request's own numbers, taken from GitHub: nothing here is typed by hand
-            const facts = pr ? `**Pull request:** #${pr.number} · ${pr.changed_files} files · +${pr.additions} / −${pr.deletions} lines\n` : '';
-            const lines = summary.replace(/\n\*\*Full report:\*\*.*$/m, '').trim().split('\n');     // the file's own last line names the files; the comment gets a link instead
-            const head = lines.slice(0, 2).join('\n');                        // the title and the repository / run line
-            const body = `<!-- repomap-review -->\n${head}\n\n${facts}\n${lines.slice(2).join('\n').trim()}\n\n**Full report:** ${where} (HTML and JSON, kept 30 days).`;
-            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
+            const facts = pr ? `**Pull request:** #${pr.number} · ${pr.changed_files} files · +${pr.additions} / −${pr.deletions} lines\n\n` : '';
+            const text = fs.readFileSync('repomap-pr/pr-comment.md', 'utf8').trim();
+            const lines = text.split('\n');                   // line 0 is the marker, line 1 the title
+            const body = `${lines.slice(0, 3).join('\n')}\n\n${facts}${lines.slice(3).join('\n')}\n\n**Full report:** ${where} (HTML and JSON, kept 30 days). Advisory only: this check never blocks a merge.`;
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number, per_page: 100 });
             const mine = comments.find(c => c.body.startsWith('<!-- repomap-review -->'));
             if (mine) {
               await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });

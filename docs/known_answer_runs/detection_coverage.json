@@ -1,0 +1,699 @@
+{
+ "seconds": 687.4,
+ "expected": 28,
+ "detected": 28,
+ "missed": [],
+ "recall": 1.0,
+ "negatives": 14,
+ "false_positives": [],
+ "false_positive_rate": 0.0,
+ "by_category": {
+  "secrets": {
+   "expected": 3,
+   "detected": 3
+  },
+  "history-secrets": {
+   "expected": 1,
+   "detected": 1
+  },
+  "injection": {
+   "expected": 8,
+   "detected": 8
+  },
+  "ssrf": {
+   "expected": 2,
+   "detected": 2
+  },
+  "authn-authz": {
+   "expected": 2,
+   "detected": 2
+  },
+  "iac-config": {
+   "expected": 7,
+   "detected": 7
+  },
+  "repository-hygiene": {
+   "expected": 5,
+   "detected": 5
+  }
+ },
+ "scanner_errors": [],
+ "ran_but_found_nothing": [
+  "checkov",
+  "semgrep"
+ ],
+ "findings": {
+  "total": 126,
+  "filtered": 0,
+  "deduplicated": 12,
+  "after_filtering": 114
+ },
+ "cases": [
+  {
+   "id": "SEC-001",
+   "category": "secrets",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "bandit:bandit:B105",
+    "gitleaks:gitleaks:aws-access-token",
+    "gitleaks:gitleaks:generic-api-key",
+    "repomap:hardcoded-secret"
+   ],
+   "findings_total": 6,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 4,
+   "note": "secrets scan (native) / Gitleaks / Bandit B105",
+   "outcome": "TP"
+  },
+  {
+   "id": "SEC-002",
+   "category": "secrets",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "gitleaks:gitleaks:private-key",
+    "repomap:hardcoded-secret",
+    "repomap:private-key-file-committed"
+   ],
+   "findings_total": 3,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "private-key material (native secrets + hygiene)",
+   "outcome": "TP"
+  },
+  {
+   "id": "SEC-003",
+   "category": "secrets",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:env-file-committed"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "committed environment file (hygiene) / secrets scan",
+   "outcome": "TP"
+  },
+  {
+   "id": "SEC-004",
+   "category": "secrets",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 0,
+   "findings_after_filtering": 0,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "placeholder template must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "HIS-001",
+   "category": "history-secrets",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:secret-in-history"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "history secret scan",
+   "outcome": "TP"
+  },
+  {
+   "id": "HIS-002",
+   "category": "history-secrets",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "a placeholder in history must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "SQLI-001",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "bandit:bandit:B608",
+    "repomap:sqli"
+   ],
+   "findings_total": 3,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "taint rule sqli / Bandit B608",
+   "outcome": "TP"
+  },
+  {
+   "id": "SQLI-002",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:sqli"
+   ],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "taint rule sqli (JS)",
+   "outcome": "TP"
+  },
+  {
+   "id": "SQLI-003",
+   "category": "injection",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "parameterised query must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "SSRF-001",
+   "category": "ssrf",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:ssrf"
+   ],
+   "findings_total": 3,
+   "findings_after_filtering": 3,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "taint rule ssrf",
+   "outcome": "TP"
+  },
+  {
+   "id": "SSRF-002",
+   "category": "ssrf",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:ssrf"
+   ],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "taint rule ssrf (JS)",
+   "outcome": "TP"
+  },
+  {
+   "id": "SSRF-003",
+   "category": "ssrf",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "a constant destination must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "CMD-001",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "bandit:bandit:B605",
+    "repomap:command-injection"
+   ],
+   "findings_total": 3,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "taint rule command-injection / Bandit B605",
+   "outcome": "TP"
+  },
+  {
+   "id": "CMD-002",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:command-injection",
+    "semgrep:semgrep:javascript-child-process-exec"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "taint rule command-injection (JS)",
+   "outcome": "TP"
+  },
+  {
+   "id": "CMD-003",
+   "category": "injection",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "argument list with validated input must not be flagged as injection",
+   "outcome": "TN"
+  },
+  {
+   "id": "PATH-001",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:path-traversal"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "taint rule path-traversal",
+   "outcome": "TP"
+  },
+  {
+   "id": "PATH-002",
+   "category": "injection",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "send_from_directory confinement must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "XSS-001",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:jinja-unsafe-output"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "template rule jinja-unsafe-output",
+   "outcome": "TP"
+  },
+  {
+   "id": "XSS-002",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:xss"
+   ],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "taint rule xss (JS)",
+   "outcome": "TP"
+  },
+  {
+   "id": "XSS-003",
+   "category": "injection",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "an auto-escaped template must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "DESER-001",
+   "category": "injection",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "bandit:bandit:B301",
+    "bandit:bandit:B403",
+    "repomap:insecure-deserialization",
+    "semgrep:semgrep:python-insecure-deserialization"
+   ],
+   "findings_total": 5,
+   "findings_after_filtering": 4,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "taint rule insecure-deserialization / Bandit B301",
+   "outcome": "TP"
+  },
+  {
+   "id": "DESER-002",
+   "category": "injection",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "json.loads must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "AUTH-001",
+   "category": "authn-authz",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:privileged-route-unguarded"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "sibling route-guard outlier (native)",
+   "outcome": "TP"
+  },
+  {
+   "id": "AUTHZ-001",
+   "category": "authn-authz",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:idor-missing-ownership-check"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "missing-authorization (IDOR) rule",
+   "outcome": "TP"
+  },
+  {
+   "id": "AUTHZ-002",
+   "category": "authn-authz",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "an ownership check must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "DOCK-001",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "checkov:checkov:CKV_DOCKER_2",
+    "checkov:checkov:CKV_DOCKER_3",
+    "checkov:checkov:CKV_DOCKER_7",
+    "repomap:curl-pipe-shell",
+    "repomap:docker-root-user"
+   ],
+   "findings_total": 5,
+   "findings_after_filtering": 4,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "Docker rules (native) / Checkov",
+   "outcome": "TP"
+  },
+  {
+   "id": "DOCK-002",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:compose-port-published-all-interfaces"
+   ],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "compose rules (native) / Checkov",
+   "outcome": "TP"
+  },
+  {
+   "id": "DOCK-003",
+   "category": "iac-config",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "a non-root pinned image must not be flagged for root/curl",
+   "outcome": "TN"
+  },
+  {
+   "id": "K8S-001",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "checkov:checkov:CKV_K8S_10",
+    "checkov:checkov:CKV_K8S_11",
+    "checkov:checkov:CKV_K8S_12",
+    "checkov:checkov:CKV_K8S_13",
+    "checkov:checkov:CKV_K8S_15",
+    "checkov:checkov:CKV_K8S_16",
+    "checkov:checkov:CKV_K8S_19",
+    "checkov:checkov:CKV_K8S_20",
+    "checkov:checkov:CKV_K8S_21",
+    "checkov:checkov:CKV_K8S_22",
+    "checkov:checkov:CKV_K8S_23",
+    "checkov:checkov:CKV_K8S_28",
+    "checkov:checkov:CKV_K8S_29",
+    "checkov:checkov:CKV_K8S_31",
+    "checkov:checkov:CKV_K8S_37",
+    "checkov:checkov:CKV_K8S_38",
+    "checkov:checkov:CKV_K8S_40",
+    "checkov:checkov:CKV_K8S_43",
+    "checkov:checkov:CKV_K8S_8",
+    "checkov:checkov:CKV_K8S_9"
+   ],
+   "findings_total": 21,
+   "findings_after_filtering": 21,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "Kubernetes rules (native) / Checkov",
+   "outcome": "TP"
+  },
+  {
+   "id": "K8S-002",
+   "category": "iac-config",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 16,
+   "findings_after_filtering": 16,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "a hardened pod must not be flagged for privilege",
+   "outcome": "TN"
+  },
+  {
+   "id": "TF-001",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "checkov:checkov:CKV_AWS_144",
+    "checkov:checkov:CKV_AWS_145",
+    "checkov:checkov:CKV_AWS_18",
+    "checkov:checkov:CKV_AWS_20",
+    "checkov:checkov:CKV_AWS_21",
+    "checkov:checkov:CKV_AWS_23",
+    "checkov:checkov:CKV_AWS_24",
+    "repomap:iac-ingress-open-to-world"
+   ],
+   "findings_total": 12,
+   "findings_after_filtering": 12,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "Terraform rules (native) / Checkov",
+   "outcome": "TP"
+  },
+  {
+   "id": "TF-002",
+   "category": "iac-config",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "a private CIDR must not be flagged as public",
+   "outcome": "TN"
+  },
+  {
+   "id": "CI-001",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:gha-pull-request-target-checkout",
+    "repomap:gha-unpinned-action"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "CI rules (native) / Checkov / Semgrep",
+   "outcome": "TP"
+  },
+  {
+   "id": "CI-002",
+   "category": "iac-config",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 0,
+   "findings_after_filtering": 0,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "a pinned, least-privilege workflow must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "CFG-001",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "bandit:bandit:B201",
+    "repomap:flask-debug-enabled"
+   ],
+   "findings_total": 4,
+   "findings_after_filtering": 3,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "flask-debug-enabled (native) / Bandit B201",
+   "outcome": "TP"
+  },
+  {
+   "id": "CFG-002",
+   "category": "iac-config",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:cors-credentials-wildcard"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "CORS rule (native cors-credentials-wildcard)",
+   "outcome": "TP"
+  },
+  {
+   "id": "HYG-001",
+   "category": "repository-hygiene",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:database-file-committed"
+   ],
+   "findings_total": 2,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "repository-hygiene: committed database",
+   "outcome": "TP"
+  },
+  {
+   "id": "HYG-002",
+   "category": "repository-hygiene",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:compiled-bytecode-committed"
+   ],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "repository-hygiene: committed bytecode",
+   "outcome": "TP"
+  },
+  {
+   "id": "HYG-003",
+   "category": "repository-hygiene",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:compiled-bytecode-committed"
+   ],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "repository-hygiene: committed compiled Java",
+   "outcome": "TP"
+  },
+  {
+   "id": "HYG-004",
+   "category": "repository-hygiene",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "repomap:backup-file-committed"
+   ],
+   "findings_total": 3,
+   "findings_after_filtering": 3,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "repository-hygiene: committed backup / dump",
+   "outcome": "TP"
+  },
+  {
+   "id": "HYG-005",
+   "category": "repository-hygiene",
+   "expected": false,
+   "detected": false,
+   "detectors": [],
+   "findings_total": 1,
+   "findings_after_filtering": 1,
+   "findings_filtered": 0,
+   "findings_deduplicated": 0,
+   "note": "an ignored (untracked) database must not be flagged",
+   "outcome": "TN"
+  },
+  {
+   "id": "HYG-006",
+   "category": "repository-hygiene",
+   "expected": true,
+   "detected": true,
+   "detectors": [
+    "gitleaks:gitleaks:private-key",
+    "repomap:private-key-file-committed"
+   ],
+   "findings_total": 3,
+   "findings_after_filtering": 2,
+   "findings_filtered": 0,
+   "findings_deduplicated": 1,
+   "note": "repository-hygiene: committed private key",
+   "outcome": "TP"
+  }
+ ]
+}

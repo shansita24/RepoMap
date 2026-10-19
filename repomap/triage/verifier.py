@@ -107,6 +107,48 @@ Never answer from the colleague's claim alone.
 """
 
 
+_VULN_CLAIM = re.compile(r"(?i)\b(?:appears?|seems?|looks?|is|are|does appear)\s+(?:to\s+be\s+)?(?:vulnerable|exploitable|susceptible)\b|\bvulnerable to\b|"
+                         r"\ballows?\s+(?:an\s+)?attackers?\b|\bis\s+attacker[- ]controlled\b|\bpotential\s+(?:security\s+)?(?:vulnerabilit\w+|risk|weakness)\b|"
+                         r"\bthe\s+real\s+(?:issue|problem|vulnerability)\s+is\b")
+_SAFE_CLAIM = re.compile(r"(?i)\b(?:not|isn'?t|cannot|can'?t|never)\b[^.]{0,25}\b(?:vulnerable|exploitable|exploited|reachable|attacker)|\b(?:is|are)\s+safe\b|"
+                         r"\bnot a (?:real )?vulnerab|false positive|\bno (?:real )?vulnerab")
+_ENV_HEDGE = re.compile(r"(?i)deploy|environment|infrastructure|further information|additional information|more information|\bcontext\b|production|unknown")
+
+
+_NO_CONTROL = re.compile(r"(?i)\bno\s+(?:explicit\s+|obvious\s+|visible\s+)?(?:guard|sanitiz\w*|validation|control|protection|check|escaping)\b|"
+                         r"\bnot\s+(?:found|present|shown)\b|\bdoes\s+not\s+(?:show|contain|include)\b")
+
+
+#: Words a real control or a real reason for safety uses. A refutation whose cited lines (quote or reason) use none of them cites something that describes
+#: the flaw (a request parameter being read, the vulnerable call itself) rather than something that prevents it.
+_CONTROL_WORDS = re.compile(r"(?i)sanitiz|validat|escap|parameteri|prepared|\bbind|placeholder|allow-?list|whitelist|block-?list|\bguard|authoriz|authenticat|login_required|"
+                            r"permission|csrf|encod|\bquote\(|restrict|\bint\(|\bfloat\(|isalnum|isdigit|fullmatch|secure_filename|realpath|resolve\(|is_relative_to|"
+                            r"startswith|unreachable|dead code|never called|not used|\btests?\b|mock|fixture|\bexample|\bsample|dummy|\bonly\b|\blimit|\bcast|"
+                            r"constant|hard-?coded|literal|\bfixed\b|\bnot\s+(?:user|attacker)|\bnot\s+controll|trusted|internal|loopback|localhost|127\.0\.0\.1|"
+                            r"\bno\s+(?:user|attacker|external)|\bbound\b|pinned|checksum|signature|digest|\bhash|integrity|immutable|verified|sandbox|read-?only|"
+                            r"middleware|decorator|\bfilter|polic(?:y|ies)|disabled|protect|prevent|block|reject|den(?:y|ied)|\brequires?\b|enforce|safe")
+
+
+def asserts_vulnerable(text: str) -> bool:
+    """The verdict's own prose says the code is vulnerable (and nowhere says it is safe). Used to refuse a refutation that contradicts its own reasoning."""
+    return bool(_VULN_CLAIM.search(text or "")) and not _SAFE_CLAIM.search(text or "")
+
+
+def hedges_on_environment(d: dict) -> bool:
+    """An `inconclusive` that says the code is vulnerable and asks only for deployment or environment details: the verifier is told, once, that these are
+    never required (the gap exists in the code; exploitability assumptions are stated, not investigated)."""
+    if d.get("status") != "inconclusive" or not asserts_vulnerable(str(d.get("reasoning", ""))):
+        return False
+    missing = [m for m in d.get("missing_information", []) if isinstance(m, str) and m.strip()]
+    return bool(missing) and all(_ENV_HEDGE.search(m) for m in missing)
+
+
+HEDGE_NUDGE = ("Deployment, environment and infrastructure details are never required to decide. Your reasoning says the code is vulnerable: if untrusted input reaches "
+               "the dangerous operation in the code you checked and you found no control for it, answer confirmed and state the deployment assumption in your reasoning. "
+               "Answer inconclusive only for a specific question about the CODE that your tools could not answer. Reply with your verdict now.")
+
+
+
 def validate_verifier_action(d: dict) -> str | None:
     action = d.get("action")
     if action == "tool":
@@ -263,6 +305,7 @@ class VerificationAgent:
                     {"role": "user", "content": _opening(f, a, ctx, tools, boundary, self.th, round_no, history or [], budget)}]
         ledger = EvidenceLedger() if self.th.evidence_ledger else None
         nudged = False
+        hedged = False
         out_of_budget = 0
         total = self.th.max_verifier_turns
         for turn in range(total):
@@ -343,6 +386,10 @@ class VerificationAgent:
                 messages.append({"role": "user", "content": "You have not used any tool. Search the repository for the guard that would "
                                                             "make this false (read_file, grep_repo, find_definition, find_callers) before a verdict."})
                 continue
+            if not hedged and left > 1 and hedges_on_environment(d):
+                hedged = True
+                messages.append({"role": "user", "content": HEDGE_NUDGE})
+                continue
             self._accept(res, d, ctx, f, a, tools)
             break
         else:
@@ -385,6 +432,10 @@ class VerificationAgent:
         res.evidence = _evidence_dicts(good_ev)
 
         kept, problems, fatal = [e for e in cev if e.verified], [], False
+        if status == "refuted" and asserts_vulnerable(res.reasoning):
+            status, res.downgraded_from = "inconclusive", "refuted"
+            res.downgraded = "refutation not accepted: the verdict's own reasoning says the code is vulnerable"
+            res.missing_information = res.missing_information or ["the specific control that makes this safe (file, lines, verbatim), or confirm the finding"]
         if status == "refuted":
             kept, problems, fatal = self._refutation_problems(d, cev, f, a, allowed, lab=(getattr(ctx, "repo_context", None) or {}).get("kind") == "intentionally_vulnerable")
             res.refutation = {"contradicts": str(d.get("contradicts", ""))[:600], "why_safe": str(d.get("why_safe", ""))[:600]}
@@ -433,6 +484,14 @@ class VerificationAgent:
         if same:
             problems.append("the cited counter-evidence is the vulnerable code the hypothesis already quotes, not a control")
             kept = [e for e in kept if e not in same]
+        admits = [e for e in kept if _NO_CONTROL.search(e.reason or "")]
+        if admits:
+            problems.append("the cited counter-evidence says itself that no guard, sanitizer or control was found, so it is not a control")
+            kept = [e for e in kept if e not in admits]
+        no_control = [e for e in kept if not _CONTROL_WORDS.search(f"{e.reason or ''} {e.quote or ''}")]
+        if no_control:
+            problems.append("the cited lines do not name any guard, validation, restriction or reason for safety (" + ", ".join(f"{e.file}:{e.start_line}" for e in no_control[:2]) + ")")
+            kept = [e for e in kept if e not in no_control]
         fatal = not kept or len(fabricated) > len([e for e in cev if e.verified])
         if fatal and not kept and not problems:
             problems.append("no counter-evidence was cited")

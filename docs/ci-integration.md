@@ -167,9 +167,12 @@ deterministic pass alone isn't enough. See `docs/agent-architecture.md`.
 `--sarif PATH` writes the in-scope findings as SARIF 2.1.0 for `github/codeql-action/upload-sarif`, so they appear in the repository's
 code-scanning tab. `--fail-on <severity>` still gates on the branch's own changes only (a flaw already on `main` does not fail a feature branch).
 `.github/workflows/security.yml` (copy: `docs/ci/repomap-github-actions.yml`) is the ready-made workflow: deterministic job on every PR and branch
-push, plus an opt-in agentic job.
+push, plus the pull-request review (`repomap pr-check`: changed files only, hard token and time budget, always exit 0; see [pr-check.md](pr-check.md)).
 
 ## The agentic review in CI
+
+> The workflow uses `repomap pr-check`, which wraps this command with the lean profile, a default 150,000-token budget and a 15-minute limit, falls back to
+> scanner-only findings when no model is available, and never fails. The flags below are for running the pipeline by hand or building a stricter gate.
 
 `repomap security . --agentic --changed-since auto` investigates and verifies only the findings in files the branch changed; every other finding is
 recorded as `OUT_OF_SCOPE` and costs no model call. Combine it with `--token-budget N` (a hard stop) and, once you trust it, `--fail-on <severity>`:
@@ -177,7 +180,7 @@ the exit code is 1 only for CONFIRMED or directly reported findings at or above 
 fail a build. Model credentials come from repository secrets (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) and the model choice from
 repository variables (`REPOMAP_HYPOTHESIS_PROVIDER`/`_MODEL`, `REPOMAP_VERIFICATION_PROVIDER`/`_MODEL`); nothing is stored in the repository.
 
-## The full report and a short summary on every pull request (agentic job)
+## The full report and the findings on every pull request
 
 Every agentic run writes the same files into its run folder, from the same templates: `triage-report.html` (the formal, monochrome report), `triage-report.json` (the
 machine-readable record it is rendered from), `triage-report.sarif`, `triage-report.md` and `triage-summary.md` (a few lines of numbers: the counts, hosted tokens, model calls, time, findings by severity, and a
@@ -186,7 +189,7 @@ warning if anything has no verdict yet).
 GitHub does not let a bot attach a file to a pull-request comment, so the workflow in `docs/ci/repomap-github-actions.yml` does the equivalent in two steps:
 
 1. **Attach the report to the run:** `actions/upload-artifact` stores the HTML, JSON, SARIF and summary for 30 days (`retention-days`), under a name that carries the run id.
-2. **Comment the summary:** `actions/github-script` posts `triage-summary.md` on the pull request, with the pull request's own numbers (`#N, files, +added / -removed lines`, read from GitHub's event, nothing typed by hand) and a link to that artifact. The comment carries a hidden marker, so a new push
+2. **Comment the findings:** `actions/github-script` posts `pr-comment.md` (the summary plus a table of the ten highest findings: severity, confidence, `file:line`, CWE and OWASP, how to fix) on the pull request, with the pull request's own numbers (`#N, files, +added / -removed lines`, read from GitHub's event, nothing typed by hand) and a link to that artifact. The comment carries a hidden marker, so a new push
    updates the same comment instead of adding another.
 
 To keep the HTML permanently reachable instead of for 30 days, publish it from the same job to GitHub Pages or a release asset and put that link in the comment. A pull request from a fork

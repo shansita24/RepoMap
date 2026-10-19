@@ -15,7 +15,7 @@
                       "region": {"startLine": {{ [f.line_start, 1] | max }}, "endLine": {{ [f.line_end, 1] | max }}}}}],
        "properties": {"status": {{ f.status | tojson }}, "verificationStatus": {{ f.verification_status | tojson }},
                       "severity": {{ f.severity | tojson }}, "category": {{ f.category | tojson }},
-                      "rounds": {{ f.rounds }}, "remediation": {{ (f.remediation or '') | tojson }},
+                      "cwe": {{ f.cwe_all | tojson }}, "owasp": {{ f.owasp | tojson }}, "confidence": {{ f.confidence | tojson }}, "rounds": {{ f.rounds }}, "remediation": {{ (f.remediation or '') | tojson }},
                       "attackPath": {{ f.attack_path | tojson }}, "evidence": {{ f.evidence | tojson }},
                       "counterEvidence": {{ f.counter_evidence | tojson }}, "routing": {{ f.routing | tojson }}}}{{ "," if not loop.last }}
 {%- endfor %}

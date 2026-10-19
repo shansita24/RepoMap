@@ -87,6 +87,12 @@ _CSRF_FAMILIES = {"missing-csrf"}
 
 def guard_present(f: Finding, repo: Path, window: int = 25) -> str:
     """Evidence that the control a finding says is missing is right there, else ''. Only the same file, within `window` lines."""
+    if f.scanner == "bandit" and f.rule_id in ("B603", "B607"):
+        from ..noise import inert_subprocess_call
+        try:
+            return inert_subprocess_call((repo / f.file).read_text("utf-8", "replace").splitlines(), f.line_start)
+        except OSError:
+            return ""
     fam = rule_family(f.scanner, f.rule_id, f.category)
     if fam not in _CSRF_FAMILIES:
         return ""

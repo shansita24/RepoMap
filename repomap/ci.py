@@ -63,13 +63,16 @@ def resolve_base(repo: Path, explicit: str | None = None, env=None) -> tuple[str
     head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD") or ""
     default = env.get("REPOMAP_DEFAULT_BRANCH") or (head.split("/", 1)[1] if "/" in head else "")
     if not default:
-        default = next((b for b in ("main", "master", "develop") if _git(repo, "rev-parse", "--verify", "--quiet", f"origin/{b}")), "")
+        default = next((b for b in ("main", "master", "develop")
+                        if _git(repo, "rev-parse", "--verify", "--quiet", f"origin/{b}") or _git(repo, "rev-parse", "--verify", "--quiet", b)), "")
     if not default:
         return None, "no default branch found: scanning the whole repository"
     if current == default:
         return None, f"on the default branch ({default}): scanning the whole repository"
     cand = f"origin/{default}"
     if not _git(repo, "rev-parse", "--verify", "--quiet", cand):
+        if _git(repo, "rev-parse", "--verify", "--quiet", default):          # a local-only checkout (no remote): the local branch is the base
+            return default, f"branch {current or 'HEAD'} against the local branch {default}"
         return None, f"{cand} is not fetched (use fetch-depth: 0): scanning the whole repository"
     return cand, f"branch {current or 'HEAD'} against {cand}"
 

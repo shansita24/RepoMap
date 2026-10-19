@@ -1,0 +1,13 @@
+# Both model stages on the Gemini Flash family (free tier, each model has its own daily quota; the pool uses them in turn). Compared with lean_benchmark.yaml,
+# which verifies with Cloudflare llama-3.3-70b: the known-answer test showed that verifier hedges ("depends on the deployment") instead of deciding.
+profile: lean
+models:
+  hypothesis:
+    primary:
+      provider: pool
+      model: "gemini:gemini-3.5-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite"
+    fallback: null
+  verification:
+    provider: pool
+    model: "gemini:gemini-3.8-flash,gemini:gemini-3.7-flash,gemini:gemini-3.6-flash"
+parallel: 2
