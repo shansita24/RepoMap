@@ -87,7 +87,7 @@ html{scroll-behavior:smooth}
 
 <div class="strip" role="list">
   <div class="stat" role="listitem"><b>312,492</b><span>tokens, whole PromptMe repo (4,388 lines), down from 3.7M (−92%)</span></div>
-  <div class="stat" role="listitem"><b>31.9K–41.5K</b><span>tokens, a 116-line test PR, down from ~293,800 (standard pipeline, estimate)</span></div>
+  <div class="stat" role="listitem"><b>31.9K–41.5K</b><span>tokens, a 116-line test PR, down from ~293,800 (original, estimate)</span></div>
   <div class="stat" role="listitem"><b>0 of 7</b><span>safe files flagged, in every run; 6–8 of 8 planted bugs confirmed, the rest held by rate limits, none dismissed</span></div>
   <div class="stat" role="listitem"><b>$0</b><span>spent: free model tiers only</span></div>
 </div>
@@ -100,7 +100,7 @@ html{scroll-behavior:smooth}
       <thead><tr><th>Level</th><th>Original</th><th>Optimized</th></tr></thead>
       <tbody>
         <tr><td><strong>Repo</strong><br><small>PromptMe, 4,388 lines</small></td><td class="big">3.7M</td><td class="big">312,492</td></tr>
-        <tr><td><strong>PR</strong><br><small>simulated 1,150-line PR</small></td><td class="big">96,779 <small>(standard pipeline)</small></td><td class="big">11,979</td></tr>
+        <tr><td><strong>Pull request</strong><br><small>test PR: +116 lines, 16 files</small></td><td class="big">~293,800 <small>(estimate)</small></td><td class="big">31,871 – 41,485 <small>(3 runs)</small></td></tr>
       </tbody>
     </table>
   </div>
@@ -120,7 +120,7 @@ html{scroll-behavior:smooth}
       <p>Test PR time: <span class="n">6–8 min</span> on the free Groq tier (rate limits, not model speed).</p>
     </div>
   </div>
-  <div class="note"><p><strong>Read with care.</strong> The repo figure is from the full PromptMe run before the latest cuts: it was stopped by its own 300,000-token budget (5 findings left unverified) and the baseline used other models. Re-measuring the repo with the latest cuts was not possible today: Groq's free tier allows 200,000 tokens a day, less than a full repo run, so only the PR level is re-measured. The test-PR "standard" figure is an estimate (22,600 tokens × 13 candidates). The three optimized PR runs differ by 30% from each other on identical code, so treat the range as the answer, not one number.</p></div>
+  <div class="note"><p><strong>Read with care.</strong> The repo figure is from the full PromptMe run before the latest cuts: it was stopped by its own 300,000-token budget (5 findings left unverified) and the baseline used other models. Re-measuring the repo with the latest cuts was not possible today: Groq's free tier allows 200,000 tokens a day, less than a full repo run, so only the PR level is re-measured. The test-PR "original" figure is an estimate (about 22,600 tokens per candidate × 13 candidates). The three optimized PR runs differ by 30% from each other on identical code, so treat the range as the answer, not one number.</p></div>
 </section>
 
 <section id="prcheck">
