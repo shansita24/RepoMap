@@ -194,3 +194,9 @@ def test_the_candidate_count_is_recorded_so_the_dashboard_can_compare_with_the_s
     reg.apply({"event": "finish", "key": "k", "status": "completed", "tokens_used": 58164, "ai_candidates": 13})
     assert reg.get("k")["ai_candidates"] == 13
     assert "ai_candidates" in PAGE and "(est.)" in PAGE and "estimate" in PAGE                       # the comparison is on the page and labelled as an estimate
+
+
+def test_undecided_counts_each_unreached_finding_once_like_the_report_summary():
+    final = {"confirmed_vulnerabilities": 8, "direct_reports": 0, "needs_review": 0, "inconclusive": 3, "unverified": 3, "false_positives_refuted": 0}
+    out = pr_check._result_fields([], {"final": final}, [], Path("."))
+    assert out["counts"]["undecided"] == 3                 # `inconclusive` already contains the unverified ones

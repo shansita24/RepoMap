@@ -83,7 +83,7 @@ def _result_fields(verified: list, metrics: dict, notes: list, run_dir: Path) ->
     total = (metrics.get("usage") or {}).get("total") or {}
     html = run_dir / "triage-report.html"
     return {"counts": {"confirmed": final.get("confirmed_vulnerabilities", 0) + final.get("direct_reports", 0), "needs_review": final.get("needs_review", 0),
-                       "undecided": final.get("inconclusive", 0) + final.get("unverified", 0), "refuted": final.get("false_positives_refuted", 0),
+                       "undecided": final.get("inconclusive", 0), "refuted": final.get("false_positives_refuted", 0),
                        "by_severity": by_sev},
             "findings": sorted(shown, key=lambda v: {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}.get(v["severity"], 5)),
             "tokens_used": int(total.get("hosted_tokens", 0) or 0), "model_calls": int(total.get("model_calls", 0) or 0),
