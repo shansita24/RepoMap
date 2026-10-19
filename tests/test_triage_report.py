@@ -43,7 +43,7 @@ def render(fmt, findings=FINDINGS, **kw):
 
 def test_markdown_shows_every_verified_field():
     md = render("md")
-    for needle in ("# RepoMap SAST report: proj", "1 confirmed · 1 direct · 1 inconclusive · 3 refuted (not listed) · 2 low priority",
+    for needle in ("# RepoMap SAST report: proj", "1 confirmed · 1 direct · 3 refuted (not listed) · 2 low priority",
                    "app/repo.py:6-6", "bandit `B608`", "also semgrep `sqli`", "SQL injection", "string formatting into a query",
                    "search → query → execute", "traced the flow end to end", "after 2 rounds", "Clef P(exploitable) 0.91",
                    "use a parameterised query", "is term attacker-controlled?", "Counter-evidence considered", "no guard found",

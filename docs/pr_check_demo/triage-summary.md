@@ -1,12 +1,11 @@
 ### RepoMap security review
-repo · run `live2`
+demo-repo · run `live2`
 
 | Result | Count |
 |---|---:|
 | Confirmed vulnerabilities | 8 |
 | Reported without AI (git history, known-vulnerable dependency) | 0 |
 | Need review (a person must decide) | 0 |
-| Undecided or unverified | 3 |
 | Refuted (not listed) | 0 |
 
 **By severity:** 1 critical, 7 high, 3 medium, 0 low

@@ -1,6 +1,6 @@
 # RepoMap SAST report: {{ meta.repository_name }}
 
-Run `{{ meta.run_id }}` · {{ summary.confirmed }} confirmed · {{ summary.direct }} direct · {{ summary.inconclusive }} inconclusive · {{ summary.refuted }} refuted (not listed) · {{ summary.low_priority }} low priority (logged)
+Run `{{ meta.run_id }}` · {{ summary.confirmed }} confirmed · {{ summary.direct }} direct · {{ summary.refuted }} refuted (not listed) · {{ summary.low_priority }} low priority (logged)
 
 Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }}` · hypothesis `{{ models.hypothesis }}` · verification `{{ models.verification }}`
 {% if dependency_line %}
