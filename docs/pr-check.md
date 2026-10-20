@@ -37,6 +37,14 @@ Statuses: **Confirmed** (a verifier checked the evidence in the repository), **D
 **Needs review** (a model tried to dismiss it but its evidence did not hold; not cleared), **Inconclusive** (the verifier says what is missing),
 **Unverified** (no verdict: quota, budget or outage; not a statement about the code). Refuted findings are not listed, but are kept in the run record.
 
+## Scanner preflight
+
+A scanner that is installed is not necessarily a scanner that works: Semgrep once answered `--version` and then crashed the moment it scanned, which looked like "ran, found nothing".
+`repomap preflight` starts Semgrep, Bandit and Gitleaks on a tiny probe file that contains a known finding and requires them to find it (Checkov: its version command, since it only reads
+IaC files). `repomap pr-check` runs it first; a scanner that fails is named in the comment as a **coverage gap** and in the dashboard, and the review still runs and still exits 0.
+`repomap preflight` itself exits 1 when a required scanner is broken, so a pipeline can gate on it. The workflow pins `semgrep`, `bandit` and `checkov`, installs Gitleaks from a pinned
+release with a verified checksum (it was not installed in CI before, which would have been a silent coverage gap) and prints the preflight in the job summary.
+
 ## Never blocks a merge
 
 * `repomap pr-check` always exits 0: a crash, a missing model, a scanner failure or a pipeline error is caught and turned into a comment saying the
