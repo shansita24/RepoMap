@@ -104,8 +104,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: install repomap and the scanners
-        run: pip install -e ".[triage]" semgrep bandit checkov
+      - name: "install repomap and the scanners (versions pinned, because an unpinned scanner upgrade can change results or break a scan)"
+        run: pip install -e ".[triage]" "semgrep==1.177.0" "bandit==1.9.4" "checkov==3.3.19"
+      - name: "install gitleaks (pinned release, checksum verified)"
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks gitleaks.tgz
+      - name: "scanner preflight (does each scanner really run; pr-check also runs it and reports gaps in the comment)"
+        continue-on-error: true
+        run: repomap preflight | tee -a "$GITHUB_STEP_SUMMARY"
       - name: repomap pr-check (changed files only, hard budget, always exit 0)
         run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr
       - name: show the comment in the job summary

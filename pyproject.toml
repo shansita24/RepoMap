@@ -5,3 +5,4 @@ build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_preflight: runs the scanner preflight for real instead of the healthy stand-in the suite installs by default"]

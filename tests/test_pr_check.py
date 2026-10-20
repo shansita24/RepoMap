@@ -107,3 +107,12 @@ def test_no_workflow_step_puts_attacker_controlled_pull_request_text_into_a_shel
     for job in d["jobs"].values():
         for step in job["steps"]:
             assert not re.search(r"\$\{\{\s*github\.(event\.(pull_request|head_commit|comment|issue)|head_ref)", step.get("run", "")), step.get("name")
+
+
+def test_the_workflow_pins_every_scanner_installs_gitleaks_with_a_checksum_and_runs_the_preflight():
+    yml = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+    for pin in ('"semgrep==', '"bandit==', '"checkov=='):
+        assert pin in yml, pin
+    assert "gitleaks_${GITLEAKS_VERSION}_linux_x64" in yml and "sha256sum -c" in yml and "GITLEAKS_SHA256" in yml
+    assert "repomap preflight" in yml
+    assert "semgrep bandit checkov\n" not in yml                    # no unpinned install line left

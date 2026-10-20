@@ -110,6 +110,16 @@ def run(args, main) -> int:
                         url=getattr(args, "dashboard_url", None) or os.environ.get("REPOMAP_DASHBOARD_URL"),
                         token=os.environ.get("REPOMAP_DASHBOARD_TOKEN"), meta={**meta_env, "budget_tokens": args.token_budget})
     reporter.send("stage", stage="review started")
+    gaps: list[str] = []
+    try:                                                # scanner preflight: a scanner that cannot run is a stated gap, not a quiet review
+        from .preflight import failing, run_preflight
+        health = run_preflight()
+        gaps = [f"{h.name} ({h.detail})" for h in failing(health)]
+        reporter.send("stage", stage="scanner preflight: " + ("all required scanners run" if not gaps else "FAILED for " + ", ".join(h.name for h in failing(health))))
+        for h in health:
+            print(f"[preflight] {h.line()}", file=sys.stderr)
+    except Exception as e:                              # noqa: BLE001 - the preflight must never stop the review
+        gaps = [f"preflight itself failed ({type(e).__name__})"]
     real_stderr = sys.stderr
     if reporter.enabled:
         sys.stderr = _StageTee(real_stderr, reporter)
@@ -130,13 +140,16 @@ def run(args, main) -> int:
             return 0
         verified, metrics, notes, meta = _read(run_dir)
         down = [n.split(":", 1)[0].replace("scanner ", "").replace(" DID NOT RUN", "") for n in notes if n.startswith("scanner ") and "DID NOT RUN" in n]
+        down = [*down, *[g.split(" (")[0] for g in gaps if g.split(" (")[0] not in down]]          # the preflight's findings count as gaps too
         if down:                                        # a scanner that did not run is a gap in coverage, never a clean result
             banner = (banner + " " if banner else "") + (f"**Coverage gap:** {', '.join(down)} did not run, so what it would have found is not in this "
                                                           "review. The absence of findings from it means nothing.")
         spent = int((((metrics.get("usage") or {}).get("total")) or {}).get("hosted_tokens", 0) or 0)
         text = pr_comment(verified, metrics, meta, banner=banner)
         comment_path.write_text(text, encoding="utf-8")
-        reporter.send("finish", status="completed", mode="scanner-only" if banner.startswith("**AI verification did not run") else "ai", **_result_fields(verified, metrics, notes, run_dir))
+        fields = _result_fields(verified, metrics, notes, run_dir)
+        fields["scanners_down"] = sorted({*fields["scanners_down"], *down})
+        reporter.send("finish", status="completed", mode="scanner-only" if banner.startswith("**AI verification did not run") else "ai", **fields)
         print(f"pr-check: {len(verified)} finding(s) reported; comment written to {comment_path}; hosted tokens spent {spent:,} of "
               f"{args.token_budget:,}", file=real_stderr)
     except BaseException as e:                            # advisory: whatever went wrong, the merge is not blocked

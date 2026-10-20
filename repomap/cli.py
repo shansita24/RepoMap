@@ -316,6 +316,11 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--pr-number", type=int, default=None, help="pull request number shown in the dashboard (taken from the GitHub event when there is one)")
     pc.add_argument("--pr-title", default="", help="pull request title shown in the dashboard")
 
+    pf = sub.add_parser("preflight", help="check that each scanner (semgrep, bandit, gitleaks, checkov) actually runs here, on a probe file with a known finding; exit 1 if a required one does not")
+    pf.add_argument("--scanners", default=",".join(("semgrep", "bandit", "gitleaks", "checkov")), help="comma list to check")
+    pf.add_argument("--json", action="store_true", help="print the result as JSON")
+    pf.add_argument("--timeout", type=int, default=90, help="seconds allowed per scanner")
+
     db = sub.add_parser("dashboard", help="admin dashboard: every pull-request review from PR raised to result (docs/dashboard.md)")
     db.add_argument("--dir", default=".repomap-dashboard", metavar="DIR", help="registry directory the reviews are recorded in")
     db.add_argument("--host", default="127.0.0.1", help="address to bind (default 127.0.0.1; any other address requires both tokens)")
@@ -431,6 +436,11 @@ def main(argv: list[str] | None = None) -> int:
             args.json_out.write_text(json.dumps(m, indent=1), encoding="utf-8")
         return 0
 
+    if args.cmd == "preflight":
+        from . import preflight as _pf
+        res = _pf.run_preflight(tuple(x.strip() for x in args.scanners.split(",") if x.strip()), timeout=args.timeout)
+        print(_pf.to_json(res) if args.json else _pf.format_report(res))
+        return 1 if _pf.failing(res) else 0
     if args.cmd == "dashboard":
         from .dashboard import serve as _serve_dashboard
         return _serve_dashboard(args.dir, host=args.host, port=args.port,
