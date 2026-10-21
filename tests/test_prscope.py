@@ -218,6 +218,30 @@ def test_baseline_failure_falls_back_to_changed_files(tmp_path, monkeypatch, cap
     assert "falling back to --scope files" in capsys.readouterr().err
 
 
+def test_baseline_reuses_the_heads_parse_cache_and_leaves_no_rows_behind(tmp_path):
+    files = {f"mod{i}.py": f"def f{i}():\n    return {i}\n" for i in range(6)}
+    repo, base = _repo(tmp_path, {**files, "app.py": VULN})
+    _commit(repo, {"app.py": VULN.replace("return 1", "return 2")})
+    _, model, _ = _ci(tmp_path, repo, base)
+    cache = model["ci"]["baseline"]["cache"]
+    assert cache["cached_by_content"] == 6 and cache["parsed"] == 1   # only the changed file is parsed again
+
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "cache" / "repomap.db")
+    roots = [r[0] for r in db.execute("SELECT root FROM repositories")]
+    leftover = db.execute("SELECT COUNT(*) FROM files WHERE repo_id NOT IN (SELECT id FROM repositories)").fetchone()[0]
+    db.close()
+    assert roots == [str(repo.resolve())] and leftover == 0
+
+
+def test_a_cached_parse_is_never_reused_for_different_content(tmp_path):
+    repo, base = _repo(tmp_path, {"app.py": "def ok():\n    return 1\n"})
+    _commit(repo, {"app.py": VULN})                          # same path, new content
+    _, model, _ = _ci(tmp_path, repo, base)
+    assert model["ci"]["baseline"]["cache"]["cached_by_content"] == 0
+    assert ("command-injection", "app.py") in _new(model)
+
+
 def test_base_worktree_is_always_removed(tmp_path):
     repo, base = _repo(tmp_path, {"app.py": VULN})
     _commit(repo, {"app.py": VULN.replace("return 1", "return 2")})

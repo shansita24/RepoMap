@@ -241,20 +241,51 @@ def classify(head_model: dict, head_root: Path, base_model: dict, diff: Diff) ->
     return {**tiers, "fixed": m.fixed}
 
 
-def scan_base(repo: Path, mb: str, analyze: Callable[[Path, Path], dict]) -> dict:
-    """Run `analyze(tree, cache_dir)` on a temporary worktree checked out at `mb`; always removes the worktree."""
+def _mirror_unchanged(repo: Path, mb: str, tree: Path) -> int:
+    """Copy every file git reports unchanged since `mb` from the head checkout into the base worktree.
+
+    Their content is the same blob on both sides, but the bytes on disk need not be: line-ending conversion
+    (core.autocrlf, .gitattributes) and a working tree whose files were written with other endings than a fresh
+    checkout would produce both change them. With byte-identical copies, the parse cache (keyed by path and
+    content hash, `Store.get_cached_by_content`) reuses the head's results exactly, and the base scan can never
+    differ from the head on these files because of line endings alone."""
+    tracked = set((_git(repo, "ls-files", "-z") or "").split("\0"))
+    changed = set((_git(repo, "diff", "--name-only", "-z", "--no-renames", mb) or "").split("\0"))
+    n = 0
+    for rel in sorted(tracked - changed - {""}):
+        src, dst = repo / rel, tree / rel
+        if src.is_file() and dst.is_file() and not src.is_symlink():
+            shutil.copyfile(src, dst)
+            n += 1
+    return n
+
+
+def scan_base(repo: Path, mb: str, analyze: Callable[[Path, Path], dict],
+              forget: Callable[[Path], None] | None = None) -> dict:
+    """Run `analyze(tree, scratch_dir)` on a temporary worktree checked out at `mb`; always removes the worktree.
+
+    `analyze` may ignore `scratch_dir` and use the head's own cache directory instead: files whose path and
+    content are unchanged since the merge base (usually nearly all of them) then reuse the head's parse results
+    (`Store.get_cached_by_content`). `forget(tree)` runs afterwards so that cache does not keep rows for a
+    checkout that no longer exists."""
     tmp = Path(tempfile.mkdtemp(prefix="repomap-base-"))
     tree = tmp / "tree"
     if _git(repo, "worktree", "add", "--detach", "--force", str(tree), mb, timeout=300) is None:
         shutil.rmtree(tmp, ignore_errors=True)
         raise RuntimeError(f"could not check out the merge base {mb[:12]} into a worktree")
     try:
+        _mirror_unchanged(repo, mb, tree)
         model = analyze(tree, tmp / "cache")
         texts: dict = {}
         for f in model.get("security", {}).get("findings", []):   # the tree is gone after this, so read lines now
             f["line_text"] = _line_text(tree, f["file"], int(f.get("line") or 0), texts)
         return model
     finally:
+        if forget is not None:
+            try:
+                forget(tree)
+            except Exception:  # noqa: BLE001 -- cache housekeeping must never fail the run
+                pass
         _git(repo, "worktree", "remove", "--force", str(tree))
         shutil.rmtree(tmp, ignore_errors=True)
         _git(repo, "worktree", "prune")

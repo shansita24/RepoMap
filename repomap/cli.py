@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from . import __version__
@@ -1064,7 +1065,11 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
                 raise RuntimeError(f"no merge base between {base} and HEAD")
             print(f"baseline: scanning the merge base {mb[:12]} to tell new findings from pre-existing ones",
                   file=sys.stderr)
-            base_model = prscope.scan_base(repo, mb, lambda tree, cdir: analyze_repo(tree, cdir, **scan_opts))
+            t_base = time.time()
+            base_model = prscope.scan_base(
+                repo, mb, lambda tree, _scratch: analyze_repo(tree, cache_dir, **scan_opts),
+                forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
+            base_seconds = time.time() - t_base
             tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb))
             scope_note = f"introduced since the merge base {mb[:12]}"
         except Exception as e:  # noqa: BLE001 -- a failed baseline must never fail the job; fall back visibly
@@ -1078,7 +1083,8 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
                        "new": [f["id"] for f in tiers["new"]],
                        "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
                        "backlog": len(tiers["backlog"]),
-                       "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]]}
+                       "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
+                       "baseline": {"seconds": round(base_seconds, 1), "cache": base_model["analysis"].get("cache", {})}}
     else:
         changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)
         summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",

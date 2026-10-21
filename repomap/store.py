@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS llm_cache (
     created_at REAL
 );
 
+CREATE INDEX IF NOT EXISTS ix_files_path_sha  ON files(path, sha256);
 CREATE INDEX IF NOT EXISTS ix_sym_repo_kind   ON symbols(repo_id, kind);
 CREATE INDEX IF NOT EXISTS ix_sym_repo_qual   ON symbols(repo_id, qualified_name);
 CREATE INDEX IF NOT EXISTS ix_sym_repo_file   ON symbols(repo_id, file);
@@ -325,6 +326,37 @@ class Store:
             return FileAnalysis.from_dict(json.loads(row["facts_json"]))
         except Exception:
             return None
+
+    def get_cached_by_content(self, path: str, sha256: str, analyzer: str | None,
+                              analyzer_version: int) -> FileAnalysis | None:
+        """The same lookup across every repository root in this store: parsing is a pure function of
+        `(path, bytes)` (`core._parse_one`; import resolution happens later, in `graph.py`), so a file with this
+        path and content parsed by this analyzer version in another checkout -- e.g. the merge-base worktree
+        `repomap ci` scans next to the head -- has exactly these facts."""
+        row = self.conn.execute(
+            "SELECT facts_json FROM files WHERE path=? AND sha256=? AND analyzer IS ? "
+            "AND analyzer_version=? AND status!='error' LIMIT 1",
+            (path, sha256, analyzer, analyzer_version),
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            return FileAnalysis.from_dict(json.loads(row["facts_json"]))
+        except Exception:
+            return None
+
+    def forget_repo(self, root: str) -> None:
+        """Drop every row for one repository root (a temporary checkout that will not exist again)."""
+        row = self.conn.execute("SELECT id FROM repositories WHERE root=?", (root,)).fetchone()
+        if row is None:
+            return
+        tables = [r[0] for r in self.conn.execute(
+            "SELECT m.name FROM sqlite_master m WHERE m.type='table' AND EXISTS "
+            "(SELECT 1 FROM pragma_table_info(m.name) p WHERE p.name='repo_id')")]
+        for t in tables:
+            self.conn.execute(f"DELETE FROM {t} WHERE repo_id=?", (row["id"],))
+        self.conn.execute("DELETE FROM repositories WHERE id=?", (row["id"],))
+        self.conn.commit()
 
     def touch_mtime(self, repo_id: int, path: str, mtime_ns: int) -> None:
         """Refresh the recorded mtime after a content-hash cache hit, so the
