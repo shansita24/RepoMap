@@ -552,7 +552,7 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
         f"{th.max_model_calls_per_finding} model calls; attack-surface hypotheses {'ON' if cfg.attack_surface.enabled else 'off'}")
     clients, notes = build_clients(cfg)
     for n in notes:
-        say(n)
+        say(n + (" -> skipped; the review continues without it (normal on a CI runner)" if n.startswith(("prefilter", "confidence", "hypothesis_fallback", "hypothesis_simple")) else ""))
     investigate_ok = (clients.hypothesis.available or (clients.hypothesis_fallback and clients.hypothesis_fallback.available))
     no_ai = bool(getattr(args, "no_ai", False))
     if not no_ai and not (investigate_ok and clients.verifier.available):

@@ -387,7 +387,17 @@ class Pipeline:
             self.say(f"investigating {len(todo)} finding(s); hosted-token budget "
                      f"{self.budget.limit if self.budget.limit is not None else 'unlimited'} (used so far {self.budget.used})")
 
+            progress = {"done": 0}
+            progress_lock = threading.Lock()
+
             def work(f: Finding) -> None:
+                _work(f)
+                with progress_lock:                          # one line per finished finding: an investigation is minutes of model calls and would otherwise look hung
+                    progress["done"] += 1
+                    self.say(f"investigated {progress['done']}/{len(todo)}: {f.rule_id} at {f.file}:{f.line_start} -> {State(f.state).value} "
+                             f"(hosted tokens used so far {self.budget.used:,})")
+
+            def _work(f: Finding) -> None:
                 a = analyses[f.id]
                 try:
                     if not a.hypothesis and f.state == State.HYPOTHESIS_PENDING.value and not self._admit(f, a, store, findings):
