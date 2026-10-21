@@ -42,6 +42,16 @@ def _idents(text: str) -> set[str]:
     return set(_IDENT.findall(text or ""))
 
 
+def _pick(names, tainted: dict[str, tuple]) -> str:
+    """Which of several tainted identifiers an expression's taint is taken from.
+
+    Was `next(iter(set))`: Python randomises str hashes per process, so the choice -- and with it the reported
+    path and even the `sanitized` flag (`clean + raw` came out sanitised or not depending on the run) -- changed
+    between runs of the same code on the same tree. Unsanitised first, because one raw input reaching a sink is
+    enough; then by name, so the result is reproducible."""
+    return min(names, key=lambda n: (bool(tainted[n][2]), n))
+
+
 class _Fn:
     __slots__ = ("qual", "file", "language", "params", "assigns", "calls", "line")
 
@@ -138,7 +148,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                 if not src_pat and not hit:
                     continue
                 if hit:
-                    base_cat, steps, san = tainted[next(iter(hit))]
+                    base_cat, steps, san = tainted[_pick(hit, tainted)]
                 else:
                     base_cat, steps, san = src_pat.subcategory, [], False
                 san_pat = (_real_sanitizer(cat.match_sanitizer(a.rhs_call or "", fn.language), a.rhs)
@@ -189,7 +199,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                     arg_sanitizer = sp
                     break
             if hit_vars:
-                base_cat, steps, san = tainted[hit_vars[0]]
+                base_cat, steps, san = tainted[_pick(hit_vars, tainted)]
             else:
                 base_cat, steps, san = direct_src.subcategory, [
                     DataFlowStep("source", c.args[0][:120], fn.file, c.line,
@@ -227,7 +237,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                     ids = _idents(arg_text)
                     hit = ids & tainted.keys()
                     if hit:
-                        base_cat, steps, san = tainted[next(iter(hit))]
+                        base_cat, steps, san = tainted[_pick(hit, tainted)]
                         new_seed[pname] = (
                             base_cat,
                             list(steps) + [DataFlowStep(

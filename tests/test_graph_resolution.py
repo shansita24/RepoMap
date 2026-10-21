@@ -69,3 +69,23 @@ def test_unique_qualname_still_resolves_without_needing_reachability():
 
     assert a.calls[0].status == "resolved"
     assert a.calls[0].callee_file == "b.py"
+
+
+def test_suffix_match_is_on_whole_segments_only():
+    # step 2 of resolution: `obj.Cart.total` must reach `shop.Cart.total`; `obj.art.total` must not, although
+    # "art.total" is a raw suffix of it (the tail index replaced a scan of every name with
+    # `q.endswith("." + suffix)`; same contract)
+    lib = _fa("lib.py", symbols=[_fn("lib.py", "shop.Cart.total")])
+    app = _fa("app.py", calls=[_call("app.py", "obj.Cart.total", caller="main"),
+                               _call("app.py", "obj.art.total", caller="main", line=6)])
+    build([lib, app])
+    whole, partial = app.calls
+    assert (whole.status, whole.callee_symbol) == ("resolved", "shop.Cart.total")
+    assert partial.status != "resolved"
+
+
+def test_suffix_match_with_two_candidates_is_not_resolved():
+    lib = _fa("lib.py", symbols=[_fn("lib.py", "a.Cart.total"), _fn("lib.py", "b.Cart.total", line=9)])
+    app = _fa("app.py", calls=[_call("app.py", "x.Cart.total", caller="main")])
+    build([lib, app])
+    assert app.calls[0].status != "resolved"
