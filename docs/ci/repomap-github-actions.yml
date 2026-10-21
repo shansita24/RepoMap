@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read              # a private repository's SARIF upload reads the workflow run; without it: "Resource not accessible by integration"
   security-events: write     # lets the SARIF upload below show findings in GitHub code scanning
 
 concurrency:
@@ -43,7 +44,8 @@ jobs:
 
       - name: upload findings to code scanning
         if: always() && hashFiles('repomap.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true      # code scanning needs GitHub Advanced Security on a private repository; a refused upload must never make this advisory check fail
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: repomap.sarif
           category: repomap

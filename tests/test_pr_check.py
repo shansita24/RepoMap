@@ -116,3 +116,11 @@ def test_the_workflow_pins_every_scanner_installs_gitleaks_with_a_checksum_and_r
     assert "gitleaks_${GITLEAKS_VERSION}_linux_x64" in yml and "sha256sum -c" in yml and "GITLEAKS_SHA256" in yml
     assert "repomap preflight" in yml
     assert "semgrep bandit checkov\n" not in yml                    # no unpinned install line left
+
+
+def test_the_sarif_upload_has_the_permissions_a_private_repo_needs_and_can_never_fail_the_check():
+    import yaml
+    d = yaml.safe_load((ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8"))
+    assert d["permissions"]["actions"] == "read" and d["permissions"]["security-events"] == "write"
+    step = next(s for s in d["jobs"]["repomap-ci"]["steps"] if "upload-sarif" in s.get("uses", ""))
+    assert step["continue-on-error"] is True and step["uses"].endswith("@v4")
