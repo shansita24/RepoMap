@@ -6,8 +6,11 @@ rule engine as `repomap security`, but:
 
 - only re-parses files changed since the diff base (cache fast-path — see
   `--since` on `repomap security`, which `repomap ci` uses internally),
-- filters the findings it surfaces down to files the PR actually touched
-  (the repo's pre-existing backlog doesn't show up as PR noise),
+- also scans the merge base and surfaces only findings the PR **introduced**,
+  wherever they are, with a collapsed FYI list of pre-existing ones in code the
+  PR edits (the repo's backlog, and old issues in unrelated parts of a file the
+  PR happens to touch, don't show up as PR noise; see "What counts as this
+  pull request's finding" below),
 - emits GitHub workflow annotations (inline `::warning`/`::error` on the
   diff) and a Markdown job summary, and
 - **exits 0 by default regardless of findings** — advisory, not blocking,
@@ -110,11 +113,11 @@ this same job just wrote, keeps the token in the workflow's hands:
           script: |
             const fs = require('fs');
             const model = JSON.parse(fs.readFileSync('.repomap/ci.json', 'utf8'));
-            const changed = new Set(model.analysis.changed_files || []);
+            const fresh = new Set((model.ci && model.ci.new) || []);
             const findings = (model.security.findings || [])
-              .filter(f => changed.has(f.file));
+              .filter(f => fresh.has(f.id));
             if (findings.length === 0) return;
-            const body = `**RepoMap: ${findings.length} finding(s) in this PR's changed files.** ` +
+            const body = `**RepoMap: ${findings.length} new finding(s) in this PR.** ` +
               `See the job summary for detail.`;
             const { data: comments } = await github.rest.issues.listComments({
               ...context.repo, issue_number: context.issue.number });
@@ -129,6 +132,48 @@ this same job just wrote, keeps the token in the workflow's hands:
 This is deliberately not built into `repomap ci` itself — see "No network
 call of its own" above.
 
+## What counts as this pull request's finding (`--scope`)
+
+A pull request's author should hear about what their change did, not about
+old issues in parts of a file they happened to open and may not own. So by
+default (`--scope new`, `repomap/prscope.py`) `repomap ci` scans the head and
+the **merge base** with identical options (the base in a temporary
+`git worktree`, always removed) and puts every head finding in one tier:
+
+| tier | meaning | where it shows | blocks with `--fail-on`? |
+|---|---|---|---|
+| **new** | not present at the merge base | annotations, summary detail, SARIF, `--post-comment` | yes |
+| **touched** | present at the base, and the PR edits its line, a line on its source-to-sink path, or the function containing it | one collapsed FYI list in the summary, with the reason | no |
+| **backlog** | present at the base and untouched | only counted in the summary; full detail in `ci.json` | no |
+
+Base findings with no head counterpart are listed as **fixed**. Everything is
+in `ci.json` under `model["ci"]` (`new`, `touched` with reasons, `backlog`
+count, `fixed`).
+
+Comparing scans rather than diff lines matters in both directions. A route the
+PR adds that sends input into an *unchanged* helper is **new**, although the
+finding is anchored in a file the PR never touched. Removing a sanitizer the
+engine recognises is **new**, although the sink line is unchanged (see Limits). Code that only moves (lines
+shifting, a renamed file) is **not** new: matching never uses line numbers
+(`Finding.id` contains one), only the rule, the file (following renames), the
+source and sink kinds, and the normalised text of the flagged line, falling
+back to the first four for a finding whose own line the PR edited (the same
+defect, reworded: *touched*, not new).
+
+`--scope files` keeps the older behaviour: every finding whose file the PR
+touched. If the baseline cannot be scanned (no merge base, a worktree error),
+`repomap ci` says why and falls back to it rather than failing the job.
+
+Cost: one more deterministic scan, of the merge base, without the head's
+parse cache. On the projects in this repository's own benchmarks that is
+seconds; external scanners (`--external`) run on both sides, so they double.
+
+Limits: a finding's tier is only as good as the engine's finding at each
+commit. For example, the taint engine does not credit a sanitizer applied to
+an argument passed into another function (`run_tool(shlex.quote(x))`), so it
+reports that flow at both commits, and deleting that `shlex.quote` shows up as
+*touched*, not *new*.
+
 ## `--fail-on`: moving from advisory to blocking
 
 Once the team trusts the signal on a given repo:
@@ -137,7 +182,11 @@ Once the team trusts the signal on a given repo:
 repomap ci . --base origin/main --fail-on high
 ```
 
-Exits 1 if any changed-file finding is `high` or `critical`. Recommended
+Exits 1 if any **new** finding is `high` or `critical` (with `--scope files`,
+any finding in a changed file). Pre-existing findings never block a pull
+request, including ones in code it edits. A run with no diff base (the
+default branch) has nothing to compare with and gates on every finding, so
+`--fail-on` there fails on the existing backlog. Recommended
 progression: run advisory-only for a few weeks, review what fires against
 what a reviewer would actually flag, then turn on `--fail-on` at the severity
 where the false-positive rate is low enough not to block real work — per the

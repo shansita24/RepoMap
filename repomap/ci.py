@@ -1,13 +1,14 @@
-"""CI-mode orchestration: scope a security run to a PR's changed files and
+"""CI-mode orchestration: scope a security run to what a PR changed and
 emit GitHub-friendly output (workflow annotations + a job-summary Markdown
 block), advisory by default.
 
 `repomap ci` runs the same deterministic pipeline as `repomap security
---since <base>` and then filters findings down to files the diff actually
-touched, so a PR only surfaces issues in the files it changed — not the
-repo's entire pre-existing backlog. That filtering is itself the cheap,
-deterministic "70%" triage: no LLM is needed to cut review noise down to
-the diff.
+--since <base>`. By default (`--scope new`) it also scans the merge base and
+reports only findings the PR introduced, wherever they are, plus an FYI list
+of pre-existing ones in code the PR edits (see `repomap/prscope.py`).
+`--scope files` keeps the older behaviour: every finding whose file the PR
+touched. Either way it is deterministic triage: no LLM is needed to cut
+review noise down to the change.
 
 This module itself makes no network call by default — the only opt-in one
 that lives here is `--post-comment` (`repomap/github.py`), off unless you
@@ -155,6 +156,51 @@ def render_step_summary(security_model: dict[str, Any], changed_findings: list[d
                      key=lambda f: (-SEV_ORDER.index(f["severity"]), -f["confidence"]))
     for f in ordered:
         finding_block(w, f, security_model)
+    return "\n".join(lines) + "\n"
+
+
+def render_pr_summary(security_model: dict[str, Any], tiers: dict[str, list[dict]], base: str,
+                      changed_files: list[str]) -> str:
+    """Step summary for `--scope new` (see `prscope`): full detail for what this pull request introduced, a
+    collapsed FYI list for pre-existing issues in code it edits, and only counts for everything else."""
+    new, touched = tiers["new"], tiers["touched"]
+    lines: list[str] = []
+    w = lines.append
+    w("## RepoMap security review (introduced by this pull request)")
+    w("")
+    w(f"Compared with `{base}` · {len(changed_files)} file(s) changed · "
+      f"{len(new)} new · {len(touched)} pre-existing in edited code · "
+      f"{len(tiers['backlog'])} elsewhere (not shown) · {len(tiers['fixed'])} fixed by this change")
+    w("")
+    if not new:
+        w("No new findings.")
+    else:
+        counts: dict[str, int] = {}
+        for f in new:
+            counts[f["severity"]] = counts.get(f["severity"], 0) + 1
+        rollup = " · ".join(f"{sev} {counts[sev]}" for sev in reversed(SEV_ORDER) if sev in counts)
+        w(f"**{len(new)} new finding(s)** — {rollup}")
+        w("")
+        for f in sorted(new, key=lambda f: (-SEV_ORDER.index(f["severity"]), -f["confidence"])):
+            finding_block(w, f, security_model)
+    if touched:
+        w("")
+        w(f"<details><summary>{len(touched)} pre-existing finding(s) in code this pull request edits "
+          "(FYI, not introduced here, does not block)</summary>")
+        w("")
+        for f in sorted(touched, key=lambda f: (-SEV_ORDER.index(f["severity"]), f["file"], f["line"])):
+            w(f"- **{f['severity']}** `{f['rule_id']}` at `{f['file']}:{f['line']}`: {f['title']} ({f['touch_reason']})")
+        w("")
+        w("</details>")
+    if tiers["fixed"]:
+        w("")
+        w(f"<details><summary>{len(tiers['fixed'])} finding(s) present at `{base}` are gone after this change"
+          "</summary>")
+        w("")
+        for f in sorted(tiers["fixed"], key=lambda f: (f["file"], f["line"])):
+            w(f"- `{f['rule_id']}` at `{f['file']}:{f['line']}` (line at the base): {f['title']}")
+        w("")
+        w("</details>")
     return "\n".join(lines) + "\n"
 
 

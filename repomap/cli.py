@@ -271,10 +271,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="diff base: a ref such as 'origin/main', or 'auto' (the default): in a GitHub Actions pull-request job the PR's base "
                          "branch, on a push to a feature branch the repository's default branch (so the run reviews what the branch changed), "
                          "and on the default branch, or where no base is fetched, the whole repository")
+    ci.add_argument("--scope", default="new", choices=["new", "files"],
+                    help="'new' (the default): also scan the merge base and report only findings this change introduced, "
+                         "wherever they are, plus an FYI list of pre-existing ones in code it edits; annotations, --fail-on and "
+                         "--post-comment use the new ones only. 'files': every finding in a changed file (the older behaviour). "
+                         "Without a diff base both scan the whole repository.")
     ci.add_argument("--sarif", type=Path, default=None, metavar="PATH",
-                    help="also write the in-scope findings as SARIF 2.1.0 (for github/codeql-action/upload-sarif)")
+                    help="also write the in-scope findings (with --scope new: the new ones) as SARIF 2.1.0 (for "
+                         "github/codeql-action/upload-sarif). A run on the default branch has no diff base and writes every "
+                         "finding, which is how code scanning keeps tracking the pre-existing ones")
     ci.add_argument("--fail-on", default=None, choices=["low", "medium", "high", "critical"],
-                    help="exit non-zero if a changed-file finding meets/exceeds this "
+                    help="exit non-zero if an in-scope finding (with --scope new: a new one) meets/exceeds this "
                          "severity. Omit to stay advisory (exit 0) regardless of findings — "
                          "the recommended default until the tool has proven itself on this repo.")
     ci.add_argument("--step-summary", type=Path, default=None,
@@ -1027,13 +1034,10 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         if not args.quiet:
             print(f"  {'cache' if kind == 'cache' else 'parse'}  {path}", file=sys.stderr)
 
-    from .ci import resolve_base, to_sarif
+    from .ci import render_pr_summary, resolve_base, to_sarif
     base, base_note = resolve_base(repo, args.base)
     print(f"base: {base or 'none (whole repository)'} - {base_note}", file=sys.stderr)
-    model = analyze_repo(
-        repo, cache_dir,
-        rebuild=args.rebuild,
-        since=base,
+    scan_opts = dict(
         extra_ignores=tuple(args.ignore),
         security=True,
         external=args.external,
@@ -1042,19 +1046,48 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         jobs=args.jobs,
         max_file_kb=args.max_file_kb,
         include_vendored=args.include_vendored,
-        progress=progress,
     )
+    model = analyze_repo(repo, cache_dir, rebuild=args.rebuild, since=base, progress=progress, **scan_opts)
 
     security_model = model["security"]
     changed = set(model["analysis"].get("changed_files") or [])
     whole = base is None
-    changed_findings = list(security_model.get("findings", [])) if whole else filter_findings_to_changed(security_model, changed)
+    reported = [f for f in security_model.get("findings", []) if f.get("status", "reported") == "reported"]
+
+    tiers = None
+    scope_note = "whole repository (no diff base)" if whole else "changed files"
+    if not whole and args.scope == "new":
+        from . import prscope
+        mb = prscope.merge_base(repo, base)
+        try:
+            if not mb:
+                raise RuntimeError(f"no merge base between {base} and HEAD")
+            print(f"baseline: scanning the merge base {mb[:12]} to tell new findings from pre-existing ones",
+                  file=sys.stderr)
+            base_model = prscope.scan_base(repo, mb, lambda tree, cdir: analyze_repo(tree, cdir, **scan_opts))
+            tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb))
+            scope_note = f"introduced since the merge base {mb[:12]}"
+        except Exception as e:  # noqa: BLE001 -- a failed baseline must never fail the job; fall back visibly
+            print(f"baseline: {e}; falling back to --scope files (every finding in a changed file)", file=sys.stderr)
+            scope_note = f"changed files (baseline unavailable: {e})"
+
+    if tiers is not None:
+        changed_findings = tiers["new"]
+        summary_md = render_pr_summary(security_model, tiers, base, sorted(changed))
+        model["ci"] = {"scope": "new", "base": base, "merge_base": mb,
+                       "new": [f["id"] for f in tiers["new"]],
+                       "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
+                       "backlog": len(tiers["backlog"]),
+                       "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]]}
+    else:
+        changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)
+        summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
+                                         sorted(changed))
+        model["ci"] = {"scope": "files" if not whole else "whole-repository", "base": base, "note": scope_note}
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     write_json(model, cache_dir / "ci.json")
 
-    summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
-                                     sorted(changed))
     if args.sarif:
         args.sarif.parent.mkdir(parents=True, exist_ok=True)
         args.sarif.write_text(to_sarif(changed_findings), encoding="utf-8")
@@ -1072,7 +1105,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         or "none"
     print(f"\n{repo.name}: {('whole repository' if whole else str(len(changed)) + ' file(s) changed since ' + str(base))} | "
           f"{security_model['summary']['findings_reported']} finding(s) total ({sv}) | "
-          f"{len(changed_findings)} in changed files")
+          f"{len(changed_findings)} {'new' if tiers is not None else 'in scope'} ({scope_note})")
     print(f"wrote {cache_dir / 'ci.json'}")
 
     if args.post_comment:
@@ -1083,7 +1116,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         if any(f["severity"] in _FAIL_SEV_ORDER
                and _FAIL_SEV_ORDER.index(f["severity"]) >= threshold
                for f in changed_findings):
-            print(f"failing: a changed-file finding meets --fail-on {args.fail_on}",
+            print(f"failing: {'a new' if tiers is not None else 'an in-scope'} finding meets --fail-on {args.fail_on}",
                   file=sys.stderr)
             return 1
     return 0
