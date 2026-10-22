@@ -80,7 +80,7 @@ def build_layout(repo: Path, cases: list[str], layout: str) -> tuple[list[str], 
         return [], list(cases)
     pre, added = split_cases(cases, layout)
     if repo.exists():
-        shutil.rmtree(repo, ignore_errors=True)
+        _remove_tree(repo)
     repo.mkdir(parents=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.email", "bench@example.invalid")
@@ -100,9 +100,21 @@ def build_layout(repo: Path, cases: list[str], layout: str) -> tuple[list[str], 
     return pre, added
 
 
+def _remove_tree(path: Path) -> None:
+    """Delete a previous run's repository. git writes its objects read-only, which `ignore_errors=True` would silently leave behind on Windows
+    (and the next `mkdir` then fails), so clear the flag and retry."""
+    import stat
+
+    def unlock(func, p, _exc):
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+
+    shutil.rmtree(path, onerror=unlock)
+
+
 def build_repo(repo: Path, cases: list[str]) -> None:
     if repo.exists():
-        shutil.rmtree(repo, ignore_errors=True)
+        _remove_tree(repo)
     repo.mkdir(parents=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.email", "bench@example.invalid")
