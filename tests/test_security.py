@@ -255,3 +255,14 @@ def test_determinism(tmp_path):
     fa = sorted((f["rule_id"], f["file"], f["line"], f["confidence"]) for f in a["findings"])
     fb = sorted((f["rule_id"], f["file"], f["line"], f["confidence"]) for f in b["findings"])
     assert fa == fb
+
+
+def test_dynamic_sql_ignores_bound_parameters(tmp_path):
+    """Only the query text decides whether SQL was built: arithmetic in a bound parameter is not concatenation."""
+    (tmp_path / "db.py").write_text(
+        "def search(conn, qv, k, name):\n"
+        "    conn.execute('SELECT * FROM t WHERE e MATCH ? AND k = ?', (qv, max(k * 10, 100)))\n"
+        "    conn.execute('SELECT * FROM t WHERE name = ' + name)\n", "utf-8")
+    model = analyze_repo(tmp_path, tmp_path / ".cache", security=True)
+    lines = {f["line"] for f in model["security"]["findings"] if f["rule_id"] == "sqli"}
+    assert lines == {3}

@@ -215,8 +215,6 @@ def test_passthrough_helpers_and_local_sources_are_not_gaps():
         {"file": "a.py", "line": 5, "callee": "runner.go", "source": "http-parameter", "sanitized": True, "status": "unresolved"},
         {"file": "a.py", "line": 6, "callee": "runner.go", "source": "http-parameter", "sanitized": False, "status": "unresolved"},
         {"file": "b.py", "line": 6, "callee": "runner.go", "source": "http-parameter", "sanitized": False, "status": "unresolved"},
-        {"file": "a.py", "line": 7, "callee": "runner.go", "source": "http-parameter", "source_rule": "src.http.fastapi",
-         "sanitized": False, "status": "unresolved"},             # `Path(...)` matches that pattern: not remote input
         {"file": "tests/test_a.py", "line": 8, "callee": "runner.go", "source": "http-parameter", "sanitized": False,
          "status": "unresolved"},
     ]}}

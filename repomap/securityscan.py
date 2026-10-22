@@ -661,7 +661,9 @@ def _dynamic_query_flows(files, cat):
             sp = cat.match_sink(c.callee_expr, c.language)
             if not sp or sp.subcategory != "sql-execution":
                 continue
-            arg_blob = " ".join(c.args)
+            # the query text only: the rest are bound parameters (`execute("... ?", (a, k * 10))`), and building one of
+            # those is not building SQL -- they also render arithmetic as `+`
+            arg_blob = c.args[0] if c.args else ""
             built_here = bool(_CONCAT.search(arg_blob)) and not _only_static_interpolations(arg_blob)
             feeder = None
             arg_ids = set(re.findall(r"[A-Za-z_]\w*", arg_blob))

@@ -23,7 +23,7 @@ import builtins as _builtins
 import re
 from dataclasses import asdict
 
-from .catalog import Catalog, MARKUP_SINKS
+from .catalog import Catalog, MARKUP_SINKS, source_scopes
 from .model import DataFlowPath, DataFlowStep, FileAnalysis
 
 _IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
@@ -73,6 +73,7 @@ class _Fn:
 def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
         *, max_hops: int = 3) -> dict:
     cat = catalog or Catalog()
+    scopes = source_scopes(files)
 
     # -- index functions by (file, qualified name) ----------------------
     # Python's own __qualname__ convention (which the analyzers mirror) does
@@ -148,7 +149,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
         for _ in range(len(fn.assigns) + 1):
             changed = False
             for a in fn.assigns:
-                src_pat = cat.match_source(a.rhs, fn.language)
+                src_pat = cat.match_source(a.rhs, fn.language, scopes.get(fn.file))
                 rhs_ids = set(a.rhs_names) | _idents(a.rhs)
                 hit = rhs_ids & tainted.keys()
                 if not src_pat and not hit:
@@ -191,7 +192,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             # also: a source used directly as an argument
             direct_src = None
             for arg in c.args:
-                p = cat.match_source(arg, fn.language)
+                p = cat.match_source(arg, fn.language, scopes.get(fn.file))
                 if p:
                     direct_src = p
                     break
@@ -278,7 +279,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                                 f"-> param {pname}")],
                             san)
                     else:
-                        sp = cat.match_source(arg_text, fn.language)
+                        sp = cat.match_source(arg_text, fn.language, scopes.get(fn.file))
                         if sp:
                             new_seed[pname] = (sp.subcategory, [DataFlowStep(
                                 "source", arg_text[:120], fn.file, c.line, fn.qual,
