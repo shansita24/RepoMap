@@ -133,8 +133,12 @@ class Pipeline:
     # -- the run ---------------------------------------------------------------------------------------------------
     def run(self, repo: Path, *, run_id: str | None = None, resume: bool = True, scan_report: ScanReport | None = None,
             runner=None, ctx: SecurityContext | None = None, retry_failed: bool = False,
-            scope_files: set[str] | None = None, rerun: list[str] | None = None, only: list[str] | None = None) -> PipelineResult:
+            scope_files: set[str] | None = None, rerun: list[str] | None = None, only: list[str] | None = None,
+            pr_base: str | None = None) -> PipelineResult:
+        """`pr_base`: with `scope_files`, the merge base of a pull-request run. Findings are then compared with a scan of it (`baseline.py`)
+        and only new or worsened ones go on to the models; without it, or if that scan fails, the run keeps the changed-file scope."""
         repo = Path(repo).resolve()
+        self._runner = runner
         run_id = run_id or f"{repo.name}-{time.strftime('%Y%m%d-%H%M%S')}"
         store = RunStore(self.store_root, run_id)
         notes: list[str] = []
@@ -266,7 +270,17 @@ class Pipeline:
                         n_only += 1
                 store.update_meta(only={"selectors": list(only), "left_out": n_only})
                 self.say(f"--only {', '.join(only)}: {n_only} finding(s) left out")
-            if scope_files is not None:
+            tiers = None
+            if scope_files is not None and pr_base:
+                try:
+                    tiers = self._baseline(repo, pr_base, findings, ctx, store)
+                except Exception as e:  # noqa: BLE001 - a failed baseline falls back to the changed-file scope, visibly
+                    notes.append(f"PR BASELINE UNAVAILABLE: the merge base {pr_base[:12]} could not be scanned ({type(e).__name__}: {str(e)[:160]}); "
+                                 "reviewed every finding in the changed files instead")
+                    self.say(notes[-1])
+            if tiers is not None:
+                self._apply_baseline(tiers, findings, analyses, scope_files, pr_base, store, notes)
+            elif scope_files is not None:
                 # A branch or pull-request run reviews the files it changed. Findings elsewhere are recorded with their reason, not discarded
                 # silently, and they cost no model call.
                 n_scope = n_flow = 0
@@ -324,6 +338,9 @@ class Pipeline:
             store.update_meta(precision_drops=pcounts, prefilter_metrics=out.metrics, clusters=out.clusters,
                               usage_prefilter={"calls": pst.calls, "tokens_in": pst.tokens_in, "tokens_out": pst.tokens_out} if pst else {})
             store.mark_stage("prefilter", time.time() - t0)
+        for n in store.meta.get("pr_baseline_notes") or []:      # restored on a resumed run, which skips the stage that wrote them
+            if n not in notes:
+                notes.append(n)
         by_id = {f.id: f for f in findings}
 
         # 2. Clef confidence --------------------------------------------------------------------------------------
@@ -434,6 +451,81 @@ class Pipeline:
     def _analyze(self, repo: Path, store: RunStore) -> dict:
         from ..core import analyze_repo
         return analyze_repo(repo, store.dir / "cache", security=True, history=self.cfg.history)
+
+    def _baseline(self, repo: Path, pr_base: str, findings: list[Finding], ctx, store: RunStore) -> dict:
+        """Scan the merge base with the same analysis and the same scanners as this run, and classify this run's scanner findings against it
+        (`baseline.classify`). Deterministic: no model is called."""
+        from ..core import analyze_repo
+        from .baseline import classify as classify_against_base
+        which = tuple((store.meta.get("scanner_plan") or {}).get("run") or self.cfg.scanners)
+        cache = store.dir / "cache"
+
+        def scan_tree(tree: Path):
+            model = analyze_repo(tree, cache, security=True, history=self.cfg.history)
+            rep = run_scanners(tree, which, semgrep_config=self.cfg.semgrep_config or None, history=self.cfg.history, native_model=model,
+                               **({"runner": self._runner} if self._runner else {}))
+            if rep.errors:
+                raise RuntimeError("scanner(s) failed on the merge base: " + ", ".join(sorted(rep.errors)))
+            return model, list(rep.findings)
+
+        head = [f for f in findings if f.state != State.DROPPED.value and ORIGIN_SCANNER in f.origins]
+        self.say(f"pr baseline: scanning the merge base {pr_base[:12]} with {', '.join(which) or 'no scanners'} to tell new findings from pre-existing ones")
+        return classify_against_base(repo, pr_base, head, ctx.model, scan_tree, cache_root=cache)
+
+    def _apply_baseline(self, tiers: dict, findings: list[Finding], analyses: dict, scope_files: set[str], pr_base: str, store: RunStore,
+                        notes: list[str]) -> None:
+        """New and worsened scanner findings go on to the models, tagged with why they are attributed to this change; pre-existing ones are
+        recorded with their reason and cost no model call. Attack-surface candidates have no base counterpart to compare with, so they keep the
+        changed-file rule. Where the analysis of the change was incomplete, the run says so (a note per gap), so no comment reads it as clean."""
+        verdict: dict[str, tuple[str, str]] = {}
+        for f in tiers["new"]:
+            verdict[f["id"]] = ("new", f"not present at the merge base {pr_base[:12]}")
+        for f in tiers["worsened"]:
+            verdict[f["id"]] = ("worsened", f["worsened_reason"])
+        for f in tiers["touched"]:
+            verdict[f["id"]] = ("pre_existing_touched", f["touch_reason"])
+        for f in tiers["backlog"]:
+            verdict[f["id"]] = ("pre_existing", "this change does not touch it")
+        counts = {"new": 0, "worsened": 0, "pre_existing_touched": 0, "pre_existing": 0, "surface_out_of_scope": 0}
+        for f in findings:
+            if f.state == State.DROPPED.value:
+                continue
+            if f.id not in verdict:
+                if ORIGIN_SCANNER not in f.origins and f.file not in scope_files:
+                    f.state, f.drop_reason = State.DROPPED.value, "OUT_OF_SCOPE"
+                    a = analyses.setdefault(f.id, FindingAnalysis(f.id))
+                    a.prefilter = {"keep": False, "reason": "an attack-surface candidate outside the files this pull request changed",
+                                   "decided_by": "deterministic", "classification": "out_of_scope"}
+                    a.state = State.DROPPED.value
+                    counts["surface_out_of_scope"] += 1
+                continue
+            tier, why = verdict[f.id]
+            counts[tier] += 1
+            if tier in ("new", "worsened"):
+                f.metadata["pr_tier"], f.metadata["pr_reason"] = tier, why
+                continue
+            f.state, f.drop_reason = State.DROPPED.value, "PRE_EXISTING"
+            a = analyses.setdefault(f.id, FindingAnalysis(f.id))
+            a.prefilter = {"keep": False, "reason": f"present at the merge base {pr_base[:12]} and not made worse: {why}", "decided_by": "deterministic",
+                           "classification": tier}
+            a.state = State.DROPPED.value
+        gaps = tiers.get("inconclusive") or []
+        store.update_meta(pr_baseline={"merge_base": pr_base, **counts, "fixed": len(tiers.get("fixed") or []),
+                                       "inconclusive": gaps, "base_seconds": round(tiers.get("base_seconds") or 0, 1)})
+        mine: list[str] = []
+        mine.append(f"PR BASELINE: compared with the merge base {pr_base[:12]}: {counts['new']} new, {counts['worsened']} worsened; "
+                     f"{counts['pre_existing_touched'] + counts['pre_existing']} pre-existing left out before any model call "
+                     f"({counts['pre_existing_touched']} in code this change edits); {len(tiers.get('fixed') or [])} fixed by this change")
+        for g in gaps[:20]:
+            mine.append(f"INCONCLUSIVE: {g['kind']} at {g['where']}: {g['detail']}")
+        if len(gaps) > 20:
+            mine.append(f"INCONCLUSIVE: {len(gaps) - 20} more place(s) where this change was not fully analysed (see the run metadata)")
+        store.update_meta(pr_baseline_notes=mine)
+        notes.extend(mine)
+        if gaps:
+            self.say(f"pr baseline: {len(gaps)} place(s) where this change was not fully analysed")
+        self.say(f"pr baseline: {counts['new']} new, {counts['worsened']} worsened, "
+                 f"{counts['pre_existing_touched'] + counts['pre_existing']} pre-existing left out")
 
     def _attach_facts(self, findings: list[Finding], analyses: dict, repo: Path) -> None:
         """Deterministic checks read from the repository (facts.py): exposed debug console, bind-all listener, remote script run at build, credential in
@@ -1171,11 +1263,12 @@ _PRECISION_REASONS = {"FRAMEWORK_MISMATCH", "GUARD_PRESENT", "GROUPED"}
 def candidate_funnel(findings: list[Finding], analyses: dict, meta: dict) -> list[dict]:
     """How many findings are left after each filtering stage, and what each stage removed. Nothing is dropped silently: each stage's removals carry a reason."""
     raw = sum((meta.get("scanner_report", {}).get("raw_counts") or {}).values()) or len(findings)
-    scoped = [f for f in findings if f.drop_reason not in ("OUT_OF_SCOPE", "NOT_SELECTED")]
+    scoped = [f for f in findings if f.drop_reason not in ("OUT_OF_SCOPE", "NOT_SELECTED", "PRE_EXISTING")]
     left = [len(findings)]
     out = [{"stage": "scanner output (raw)", "remaining": raw}, {"stage": "after scanner-level duplicate merging", "remaining": len(findings), "removed": raw - len(findings)}]
     if len(scoped) != len(findings):
-        out.append({"stage": "after scope (changed files / --only)", "remaining": len(scoped), "removed": len(findings) - len(scoped)})
+        out.append({"stage": "after scope (changed files / pre-existing at the merge base / --only)", "remaining": len(scoped),
+                    "removed": len(findings) - len(scoped)})
     after_pre = [f for f in scoped if f.drop_reason not in _PREFILTER_REASONS]
     out.append({"stage": "after pre-filter (duplicates, low-value files, test code)", "remaining": len(after_pre), "removed": len(scoped) - len(after_pre)})
     after_prec = [f for f in after_pre if f.drop_reason not in _PRECISION_REASONS]

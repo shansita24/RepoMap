@@ -576,17 +576,23 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
               + "\n  - ".join(bad), file=sys.stderr)
         return 2
     scope = None
+    pr_base = None
     if getattr(args, "changed_since", None):
         from .ci import resolve_base
         from .core import changed_since
         base, why = resolve_base(repo, args.changed_since)
         say(f"base: {base or 'none (whole repository)'} - {why}")
         scope = changed_since(repo, base) if base else None
+        if base:
+            from . import prscope
+            pr_base = prscope.merge_base(repo, base)
+            if not pr_base:
+                say(f"no merge base between {base} and HEAD: reviewing every finding in the changed files")
     out = (args.output or (repo / ".repomap")).resolve()
     out = out.parent if out.suffix else out
     pipe = Pipeline(cfg, clients, out / "triage", parallel=max(cfg.parallel, getattr(args, "parallel", 1) or 1), progress=say, use_models=not no_ai)
     try:
-        res = pipe.run(repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope,
+        res = pipe.run(repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope, pr_base=pr_base,
                        rerun=[x.strip() for x in args.rerun.split(",") if x.strip()] if getattr(args, "rerun", None) else None,
                        only=[x.strip() for x in args.only.split(",") if x.strip()] if getattr(args, "only", None) else None)
     except RuntimeError as e:

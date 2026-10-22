@@ -14,7 +14,10 @@ the first end-to-end test of the GitHub-specific steps (checkout depth, token pe
 pull_request ─► checkout (full history) ─► repomap pr-check
                                               │  1. base = the PR's base branch; changed files = git diff base...HEAD
                                               │  2. scanners (Semgrep, Bandit, Gitleaks, Checkov, RepoMap's own rules) on the repository
-                                              │  3. keep findings in changed files, plus findings whose data flow crosses a changed file
+                                              │  3. the same analysis + scanners on the merge base (a temporary worktree, no model): keep
+                                              │     findings this change introduced or made worse (wherever they are); pre-existing ones are
+                                              │     recorded with their reason and cost no model call; where the change was not fully
+                                              │     analysed, the comment says so first (see "Compared with the merge base" below)
                                               │  4. deterministic filters: tests/vendored/generated code, duplicates, framework mismatch, proven-inert reports
                                               │  5. models (lean profile): batched single-pass assessment, tool-using investigation only where needed,
                                               │     adversarial check of high-severity refutations
@@ -36,6 +39,24 @@ Each finding in the comment and in the full report carries:
 Statuses: **Confirmed** (a verifier checked the evidence in the repository), **Direct report** (established without a model),
 **Needs review** (a model tried to dismiss it but its evidence did not hold; not cleared), **Inconclusive** (the verifier says what is missing),
 **Unverified** (no verdict: quota, budget or outage; not a statement about the code). Refuted findings are not listed, but are kept in the run record.
+
+## Compared with the merge base
+
+Before any model call, the run scans the merge base (what the branch started from) with the same RepoMap analysis and the same
+scanners, and classifies every scanner finding exactly as `repomap ci --scope new` does (docs/ci-integration.md):
+
+* **new** (not at the merge base) and **worsened** (suppressed there, e.g. sanitised, or reported at a lower severity) go on to the
+  models, tagged with why they are attributed to this change (`metadata.pr_tier`, `metadata.pr_reason`);
+* **pre-existing** findings, including ones in code the change edits, are dropped with `drop_reason: PRE_EXISTING` and their reason.
+  They are not this pull request's to fix, and they spend no tokens;
+* places where the change was **not fully analysed** (a changed source file not parsed, the taint engine's budget, remote input passed
+  into a call RepoMap could not resolve) open the comment as *"Incomplete analysis, so this is not a clean result"*. An empty findings
+  table is never presented as a clean bill.
+
+Matching never uses line numbers, so code that only moves is not new. If there is no merge base, or the base scan fails (a scanner
+that runs on the head but not on the base, for example), the run says so and falls back to the changed-file scope. The base scan costs
+scanner time, not tokens, and counts against `--max-seconds`; RepoMap's parse cache is reused for files the change did not touch.
+Attack-surface candidates (generated, so they have no base counterpart) keep the changed-file rule.
 
 ## Scanner preflight
 
@@ -115,9 +136,10 @@ Read these before relying on the check.
   set. No labelled false-positive corpus large enough to put a rate on real code exists yet.
 * **Models can be wrong in both directions.** A confirmation can be mistaken (a false positive) and so can a refutation (a false negative; one dismissed
   a real finding in an early run, which is why refutations now need verified counter-evidence and are escalated).
-* **Diff scope has blind spots.** A finding is reviewed when its file changed or its data flow crosses a changed file. A vulnerability introduced by a
-  change in file A that only becomes reachable through unchanged file B can be missed; a pull request that only changes configuration is checked only for
-  what the scanners know about that configuration.
+* **The comparison is only as good as the scanners at each commit.** A finding introduced anywhere is caught when a scanner reports it at the head and
+  not at the merge base, including one in an unchanged file that the change made reachable. But if the engine reports the same flow at both commits
+  (for example, it does not credit a sanitizer applied to an argument passed into another function), removing that sanitizer is seen as pre-existing,
+  not worsened. A pull request that only changes configuration is checked only for what the scanners know about that configuration.
 * **Languages and rules are bounded by the scanners.** Python is covered best (native taint rules plus Bandit); JavaScript/TypeScript, Go, Java and
   others rely on Semgrep rules and RepoMap's pattern rules. A weakness no scanner rule describes is never a candidate, so a model never sees it
   (the "attack-surface" hypothesis mode can propose some, off by default for cost).
