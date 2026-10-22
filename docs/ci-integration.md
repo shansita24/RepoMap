@@ -42,8 +42,11 @@ which already has a `GITHUB_TOKEN` (e.g. via `gh pr comment` or the
 
 `--post-comment` (`repomap/github.py`) is an opt-in alternative: RepoMap
 posts the same Markdown it already writes to the step summary, directly,
-via the GitHub REST API (stdlib `urllib` only, no new dependency). It
-needs three things, none of which RepoMap ever stores or logs:
+via the GitHub REST API (stdlib `urllib` only, no new dependency). Each run
+**updates the comment an earlier run left** (found by its first line,
+`<!-- repomap-ci -->`, across every page of the PR's comments) instead of
+adding another; `repomap pr-check`'s comment has its own marker and is never
+touched. It needs three things, none of which RepoMap ever stores or logs:
 - `GITHUB_TOKEN` in the environment (GitHub Actions sets this
   automatically for the default `GITHUB_TOKEN` secret; `permissions:
   pull-requests: write` must be set on the job for it to have comment

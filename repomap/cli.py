@@ -291,7 +291,8 @@ def main(argv: list[str] | None = None) -> int:
     ci.add_argument("--external-timeout", type=int, default=120, metavar="SEC")
     ci.add_argument("--semgrep-config", default=None, metavar="PATH")
     ci.add_argument("--post-comment", action="store_true",
-                    help="also post the step summary as a PR comment via the GitHub API. "
+                    help="also post the step summary as a PR comment via the GitHub API, updating the comment an earlier run left "
+                         "instead of adding another. "
                          "Off by default -- without this flag repomap ci makes no network "
                          "call. Needs GITHUB_TOKEN in the environment (never stored, never "
                          "logged, never required otherwise) and a resolvable PR number "
@@ -1136,7 +1137,7 @@ def _post_ci_comment(args, summary_md: str) -> None:
     report the outcome -- never raises, never changes `ci`'s own exit code.
     A comment-posting failure is visible (stderr) but stays advisory, same
     as everything else `repomap ci` does by default."""
-    from .github import post_pr_comment, pr_number_from_ref
+    from .github import pr_number_from_ref, upsert_pr_comment
 
     token = os.environ.get("GITHUB_TOKEN")
     repo_slug = args.repo_slug or os.environ.get("GITHUB_REPOSITORY")
@@ -1150,7 +1151,7 @@ def _post_ci_comment(args, summary_md: str) -> None:
              "(advisory -- the rest of this run's output is unaffected)", file=sys.stderr)
         return
 
-    ok, msg = post_pr_comment(repo_slug, pr_number, summary_md, token)
+    ok, msg = upsert_pr_comment(repo_slug, pr_number, summary_md, token)
     print(f"--post-comment: {'posted' if ok else 'failed'} — {msg}",
          file=sys.stderr if not ok else sys.stdout)
 
