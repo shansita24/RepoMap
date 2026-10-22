@@ -48,6 +48,58 @@ def git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
 
 
+LAYOUTS = ("pr-adds-all", "mixed")
+_COMMENT = {".py": "#", ".js": "//", ".ts": "//", ".java": "//", ".go": "//", ".php": "//", ".rb": "#", ".cs": "//", ".tf": "#", ".yaml": "#",
+            ".yml": "#", ".sh": "#"}
+
+
+def split_cases(cases: list[str], layout: str) -> tuple[list[str], list[str]]:
+    """(already on main, added by the pull request). `mixed` alternates through the case list, so both sides get vulnerable and safe cases."""
+    if layout == "mixed":
+        return cases[0::2], cases[1::2]
+    return [], list(cases)
+
+
+def touch_case(repo: Path, case: str) -> int:
+    """A harmless edit to every source file of a case already on main (an appended comment), so a changed-file scope reviews it again."""
+    n = 0
+    for p in sorted((repo / case).rglob("*")):
+        mark = _COMMENT.get(p.suffix.lower())
+        if p.is_file() and mark:
+            with open(p, "a", encoding="utf-8") as fh:
+                fh.write(f"\n{mark} touched by the pull request\n")
+            n += 1
+    return n
+
+
+def build_layout(repo: Path, cases: list[str], layout: str) -> tuple[list[str], list[str]]:
+    """`pr-adds-all` (the original benchmark): main holds a README, the pull request adds every case. `mixed`: main already holds half the cases,
+    and the pull request adds the other half and edits the first half harmlessly. Labels are the fixtures' own either way."""
+    if layout == "pr-adds-all":
+        build_repo(repo, cases)
+        return [], list(cases)
+    pre, added = split_cases(cases, layout)
+    if repo.exists():
+        shutil.rmtree(repo, ignore_errors=True)
+    repo.mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.email", "bench@example.invalid")
+    git(repo, "config", "user.name", "bench")
+    (repo / "README.md").write_text("# demo service\n", encoding="utf-8")
+    for c in pre:
+        shutil.copytree(FIXTURES / c, repo / c, ignore=shutil.ignore_patterns("__pycache__", ".git"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    git(repo, "checkout", "-q", "-b", "pr")
+    for c in added:
+        shutil.copytree(FIXTURES / c, repo / c, ignore=shutil.ignore_patterns("__pycache__", ".git"))
+    for c in pre:
+        touch_case(repo, c)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "add cases, touch the existing ones")
+    return pre, added
+
+
 def build_repo(repo: Path, cases: list[str]) -> None:
     if repo.exists():
         shutil.rmtree(repo, ignore_errors=True)
@@ -110,14 +162,30 @@ def score(findings: list[dict], truth: dict[str, bool]) -> dict:
             "precision_confirmed": round(caught / (caught + false_alarm), 3) if caught + false_alarm else None, "cases": rows}
 
 
-def summarize(out: Path, cases: list[str], run_id: str = "pr-check") -> dict:
+def summarize(out: Path, cases: list[str], run_id: str = "pr-check", pre_existing: list[str] | None = None) -> dict:
     run_dir = out / "triage" / run_id
     doc = json.loads((run_dir / "triage-report.json").read_text("utf-8"))
     m = doc.get("metrics") or {}
     u = (m.get("usage") or {}).get("total") or {}
     acc = m.get("accounting") or {}
     h = acc.get("hosted") or {}
-    result = score(doc["findings"], labels(cases))
+    pre = list(pre_existing or [])
+    added = [c for c in cases if c not in pre]
+    result = score(doc["findings"], labels(added))
+    if pre:
+        # cases already on main: whatever the comment reports there is not this pull request's doing (the edit is a comment line)
+        old = [f for f in doc["findings"] if any(f["file"].startswith(c + "/") for c in pre) and not f.get("by_design")]
+        result["pre_existing"] = {"cases": len(pre), "vulnerable": sum(labels(pre).values()), "findings_reported": len(old),
+                                  "cases_with_a_reported_finding": len({f["file"].split("/", 1)[0] for f in old}),
+                                  "sent_to_models": None}
+    cand = acc.get("candidates") or []
+    result["candidates_sent_to_models"] = len(cand)
+    store = run_dir / "findings.json"
+    file_of = {f["id"]: f["file"] for f in json.loads(store.read_text("utf-8"))} if store.is_file() else {}
+    if pre:
+        result["pre_existing"]["sent_to_models"] = sum(1 for c in cand if any(file_of.get(c["finding_id"], "").startswith(p + "/") for p in pre))
+    run_meta = run_dir / "run.json"
+    result["pr_baseline"] = json.loads(run_meta.read_text("utf-8")).get("pr_baseline") if run_meta.is_file() else None
     result["cost"] = {"hosted_tokens": u.get("hosted_tokens"), "tokens_in": h.get("tokens_in"), "tokens_out": h.get("tokens_out"),
                       "model_calls": u.get("model_calls"), "tool_calls": u.get("tool_calls"), "runtime_seconds": (m.get("usage") or {}).get("runtime_seconds"),
                       "budget": (acc.get("budget") or {})}
@@ -135,25 +203,48 @@ def main() -> int:
     ap.add_argument("--config", type=Path, default=ROOT / "evaluation" / "lean_benchmark.yaml")
     ap.add_argument("--env", type=Path, default=ROOT / ".env")
     ap.add_argument("--summarize-only", action="store_true")
-    ap.add_argument("--no-ai", action="store_true", help="scanners only (the comment says its findings are unverified)")
+    ap.add_argument("--no-ai", action="store_true", help="scanners only, and no model call: .env is not read and model credentials are "
+                    "removed from the run's environment (the comment says its findings are unverified)")
+    ap.add_argument("--layout", choices=LAYOUTS, default="pr-adds-all",
+                    help="pr-adds-all (default, the original test): main holds a README and the pull request adds every case. mixed: main already "
+                         "holds every other case and the pull request adds the rest and edits those harmlessly; detection is scored on the added "
+                         "cases, and what is still reported or sent to a model for the pre-existing ones is counted separately")
+    ap.add_argument("--code-root", type=Path, default=ROOT,
+                    help="run the RepoMap in this checkout (e.g. a worktree of main), to compare two versions on identical fixtures")
     a = ap.parse_args()
     cases = [c.strip() for c in a.cases.split(",") if c.strip()]
     repo = a.out / "repo"
     if not a.summarize_only:
-        load_env(a.env)
-        build_repo(repo, cases)
-        env = {**os.environ, "REPOMAP_VERDICT_CACHE_DIR": str(a.out / "_empty_cache"), "PYTHONIOENCODING": "utf-8"}
+        if not a.no_ai:
+            load_env(a.env)
+        pre, _added = build_layout(repo, cases, a.layout)
+        env = {**os.environ, "REPOMAP_VERDICT_CACHE_DIR": str(a.out / "_empty_cache"), "PYTHONIOENCODING": "utf-8",
+               "PYTHONPATH": str(a.code_root.resolve())}
+        if a.no_ai:
+            # Model-free for certain: with credentials in the shell, pr-check would otherwise still call the models (it only falls back to the
+            # scanners when they are unavailable). Without them it takes that documented fallback.
+            for k in [k for k in env if k.endswith(("_API_KEY", "_API_TOKEN")) or k in ("CLOUDFLARE_ACCOUNT_ID",) or k.startswith("REPOMAP_LLM_")]:
+                env.pop(k)
         cmd = [sys.executable, "-m", "repomap", "pr-check", str(repo), "--token-budget", str(a.token_budget), "--max-seconds", str(a.max_seconds),
                "-o", str(a.out / "pr"), "--triage-config", str(a.config)]
         t0 = time.time()
-        rc = subprocess.run(cmd if not a.no_ai else cmd + ["--scanners", "repomap"], env=env, cwd=str(ROOT)).returncode
+        rc = subprocess.run(cmd if not a.no_ai else cmd + ["--scanners", "repomap"], env=env, cwd=str(a.code_root.resolve())).returncode
         print(f"pr-check exited {rc} after {time.time() - t0:.0f}s", file=sys.stderr)
-    res = summarize(a.out / "pr", cases, "pr-check")
+    # without model credentials pr-check runs the scanner-only review under "<run id>-noai"
+    run_id = "pr-check" if (a.out / "pr" / "triage" / "pr-check" / "triage-report.json").is_file() else "pr-check-noai"
+    res = summarize(a.out / "pr", cases, run_id, pre_existing=split_cases(cases, a.layout)[0])
+    res["run_id"] = run_id
+    res["layout"], res["code_root"] = a.layout, str(a.code_root)
     (a.out / "known_answer_result.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     c = res["cost"]
     print(f"vulnerable cases {res['vulnerable_cases']}: caught {res['caught']}, held {res['held']}, missed {res['missed']}; "
           f"safe cases {res['safe_cases']}: false alarms (confirmed) {res['false_alarms_confirmed']}, flagged at all {res['safe_cases_flagged_at_all']}; "
-          f"hosted tokens {c['hosted_tokens']}, model calls {c['model_calls']}, {c['runtime_seconds']}s")
+          f"hosted tokens {c['hosted_tokens']}, model calls {c['model_calls']}, {c['runtime_seconds']}s; "
+          f"candidates sent to models {res['candidates_sent_to_models']}")
+    if res.get("pre_existing"):
+        pe = res["pre_existing"]
+        print(f"pre-existing cases {pe['cases']} ({pe['vulnerable']} vulnerable): findings still reported {pe['findings_reported']} "
+              f"(in {pe['cases_with_a_reported_finding']} case(s)), sent to models {pe['sent_to_models']}")
     for r in res["cases"]:
         print(f"  {r['case']:<10} {'VULN' if r['vulnerable'] else 'safe':<5} {r['verdict']:<12} " + "; ".join(f"{f['status']}:{f['rule']}{'' if f['on_topic'] in (None, True) else '(off-topic)'}" for f in r["findings"])[:110])
     return 0

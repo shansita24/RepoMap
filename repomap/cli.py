@@ -1098,6 +1098,9 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)
         summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
                                          sorted(changed))
+        if not whole and args.scope == "new":                  # the baseline was asked for and failed: say so where reviewers read
+            summary_md = (f"> **Baseline comparison unavailable** ({scope_note.split('baseline unavailable: ', 1)[-1].rstrip(')')}): "
+                          "this lists every finding in the changed files, including ones that predate this pull request.\n\n" + summary_md)
         model["ci"] = {"scope": "files" if not whole else "whole-repository", "base": base, "note": scope_note}
 
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -1158,7 +1161,7 @@ def _post_ci_comment(args, summary_md: str) -> None:
         return
 
     ok, msg = upsert_pr_comment(repo_slug, pr_number, summary_md, token)
-    print(f"--post-comment: {'posted' if ok else 'failed'} — {msg}",
+    print(f"--post-comment: {msg if ok else 'failed — ' + msg}",
          file=sys.stderr if not ok else sys.stdout)
 
 

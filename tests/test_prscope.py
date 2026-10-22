@@ -302,9 +302,10 @@ def test_baseline_failure_falls_back_to_changed_files(tmp_path, monkeypatch, cap
         raise RuntimeError("worktree unavailable")
 
     monkeypatch.setattr(prscope, "scan_base", boom)
-    rc, model, _ = _ci(tmp_path, repo, base, "--fail-on", "low")
+    rc, model, summary = _ci(tmp_path, repo, base, "--fail-on", "low")
     assert rc == 1                                           # still gates, on the changed-file findings
     assert model["ci"]["scope"] == "files" and "worktree unavailable" in model["ci"]["note"]
+    assert summary.startswith("> **Baseline comparison unavailable** (worktree unavailable)")
     assert "falling back to --scope files" in capsys.readouterr().err
 
 
