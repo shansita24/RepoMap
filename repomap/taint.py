@@ -19,6 +19,7 @@ from the IR.
 """
 from __future__ import annotations
 
+import builtins as _builtins
 import re
 from dataclasses import asdict
 
@@ -36,6 +37,10 @@ _MAX_PATHS = 2000
 _MAX_VISITS = 400000      # global safety net
 _ROOT_VISITS = 400        # inter-procedural visits allowed below one root function
 _MAX_FN_ASSIGNS = 400     # skip taint for pathologically large functions
+
+
+#: names a bare Python call can resolve to without being repository code (len, str, print, ...): not a gap
+_PY_BUILTINS = frozenset(dir(_builtins))
 
 
 def _idents(text: str) -> set[str]:
@@ -117,6 +122,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
     root_visits = [0]
     truncated: set[str] = set()
     skipped_large = [0]
+    dead_ends: dict[tuple, dict] = {}
 
     # work item: (fn_qual, {tainted_ident: (source_cat, [steps], sanitized)}, hops)
     def analyse(fn: _Fn, seed: dict[str, tuple], hops: int, visiting: frozenset):
@@ -223,6 +229,32 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                 seen_ids.add(dfp.id)
                 paths.append(dfp)
 
+        # where tainted data leaves what the engine can follow: an argument to a call it could not resolve to repository
+        # code or a known library. Not a finding -- the path may well end safely -- but a gap: a sink behind that call
+        # would be invisible, so a pull-request review must not read "no finding" there as "safe".
+        for c in fn.calls:
+            if c.status not in ("unresolved", "ambiguous") or cat.match_sink(c.callee_expr, fn.language):
+                continue
+            expr = (c.callee_expr or c.callee_name or "").split("(")[0]
+            if fn.language == "python" and "." not in expr and expr in _PY_BUILTINS:
+                continue
+            if "." not in expr and any(a.target == expr for a in fn.assigns):
+                continue                     # a local alias (`w = lines.append`), not code the engine failed to find
+            arg_ids: set[str] = set()
+            for arg in c.args:
+                arg_ids |= _idents(arg)
+            hit = arg_ids & tainted.keys()
+            if hit:
+                key = (fn.file, c.line, expr)
+                if key not in dead_ends:
+                    base_cat, steps, san = tainted[_pick(hit, tainted)]
+                    origin = steps[0].note if steps and steps[0].kind in ("source", "param") else None
+                    dead_ends[key] = {"file": fn.file, "line": c.line, "callee": expr[:120], "status": c.status,
+                                      "function": fn.qual, "source": base_cat, "source_rule": origin,
+                                      "sanitized": bool(san), "hops": hops}
+                elif hops < dead_ends[key]["hops"]:
+                    dead_ends[key]["hops"] = hops                    # the shortest route from a source is what counts
+
         # inter-procedural: pass tainted args into resolved callees
         if hops < max_hops:
             for c in fn.calls:
@@ -270,6 +302,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
 
     return {
         "data_flow_paths": [_p2d(p) for p in paths],
+        "unresolved_tainted_calls": sorted(dead_ends.values(), key=lambda d: (d["file"], d["line"], d["callee"])),
         "stats": {
             "visits": visits[0],
             "truncated": sorted(truncated),
@@ -278,6 +311,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             "by_sink": _count(p.sink_category for p in paths),
             "sanitized": sum(1 for p in paths if p.sanitized),
             "inter_procedural": sum(1 for p in paths if p.hops > 0),
+            "unresolved_tainted_calls": len(dead_ends),
         },
     }
 

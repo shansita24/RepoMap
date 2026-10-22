@@ -1077,10 +1077,12 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
             scope_note = f"changed files (baseline unavailable: {e})"
 
     if tiers is not None:
-        changed_findings = tiers["new"]
+        changed_findings = tiers["new"] + tiers["worsened"]
         summary_md = render_pr_summary(security_model, tiers, base, sorted(changed))
         model["ci"] = {"scope": "new", "base": base, "merge_base": mb,
                        "new": [f["id"] for f in tiers["new"]],
+                       "worsened": [{"id": f["id"], "reason": f["worsened_reason"]} for f in tiers["worsened"]],
+                       "inconclusive": tiers["inconclusive"],
                        "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
                        "backlog": len(tiers["backlog"]),
                        "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
@@ -1111,7 +1113,8 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         or "none"
     print(f"\n{repo.name}: {('whole repository' if whole else str(len(changed)) + ' file(s) changed since ' + str(base))} | "
           f"{security_model['summary']['findings_reported']} finding(s) total ({sv}) | "
-          f"{len(changed_findings)} {'new' if tiers is not None else 'in scope'} ({scope_note})")
+          f"{len(changed_findings)} {'new or worsened' if tiers is not None else 'in scope'} ({scope_note})"
+          + (f" | {len(tiers['inconclusive'])} inconclusive" if tiers is not None and tiers["inconclusive"] else ""))
     print(f"wrote {cache_dir / 'ci.json'}")
 
     if args.post_comment:
@@ -1122,7 +1125,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         if any(f["severity"] in _FAIL_SEV_ORDER
                and _FAIL_SEV_ORDER.index(f["severity"]) >= threshold
                for f in changed_findings):
-            print(f"failing: {'a new' if tiers is not None else 'an in-scope'} finding meets --fail-on {args.fail_on}",
+            print(f"failing: {'a new or worsened' if tiers is not None else 'an in-scope'} finding meets --fail-on {args.fail_on}",
                   file=sys.stderr)
             return 1
     return 0

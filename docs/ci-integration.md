@@ -143,17 +143,37 @@ the **merge base** with identical options (the base in a temporary
 | tier | meaning | where it shows | blocks with `--fail-on`? |
 |---|---|---|---|
 | **new** | not present at the merge base | annotations, summary detail, SARIF, `--post-comment` | yes |
+| **worsened** | present at the base but suppressed there (e.g. sanitised) and reported now, or reported at a higher severity | same as new, with why it is attributed to this PR | yes |
 | **touched** | present at the base, and the PR edits its line, a line on its source-to-sink path, or the function containing it | one collapsed FYI list in the summary, with the reason | no |
 | **backlog** | present at the base and untouched | only counted in the summary; full detail in `ci.json` | no |
 
-Base findings with no head counterpart are listed as **fixed**. Everything is
-in `ci.json` under `model["ci"]` (`new`, `touched` with reasons, `backlog`
-count, `fixed`).
+Reported base findings with no head counterpart are listed as **fixed**. A
+confidence change alone never makes a finding *worsened*, unless it crosses
+the reporting threshold (which is a suppressed finding becoming reported).
+
+**Inconclusive** lists where the analysis of the change itself was incomplete,
+so that "no new finding" there is not evidence of safety:
+
+- a changed source file that was not analysed (parse error, a language with no
+  analyser, over `--max-file-kb`); docs, config and lockfiles are not gaps;
+- the taint engine stopped early (its visit or path budget), or more functions
+  were too large for it than at the merge base;
+- remotely controlled data (an HTTP request, an upload, deserialised input),
+  unsanitised, passed on a changed line into a call RepoMap could not resolve:
+  a sink behind that call would not be seen.
+
+Tests, fixtures, examples and docs paths are never gaps. With any gap the
+summary says *"no new or worsened findings were found, but the analysis of
+this change is incomplete; this is not a clean result"*, never just "no new
+findings". Inconclusive never blocks (`--fail-on` stays on new and worsened).
+Everything is in `ci.json` under `model["ci"]` (`new`, `worsened` and
+`touched` with reasons, `inconclusive`, `backlog` count, `fixed`, and
+`baseline` with the base scan's seconds and cache counters).
 
 Comparing scans rather than diff lines matters in both directions. A route the
 PR adds that sends input into an *unchanged* helper is **new**, although the
 finding is anchored in a file the PR never touched. Removing a sanitizer the
-engine recognises is **new**, although the sink line is unchanged (see Limits). Code that only moves (lines
+engine recognises is **worsened**, although the sink line is unchanged (see Limits). Code that only moves (lines
 shifting, a renamed file) is **not** new: matching never uses line numbers
 (`Finding.id` contains one), only the rule, the file (following renames), the
 source and sink kinds, and the normalised text of the flagged line, falling
@@ -164,15 +184,22 @@ defect, reworded: *touched*, not new).
 touched. If the baseline cannot be scanned (no merge base, a worktree error),
 `repomap ci` says why and falls back to it rather than failing the job.
 
-Cost: one more deterministic scan, of the merge base, without the head's
-parse cache. On the projects in this repository's own benchmarks that is
-seconds; external scanners (`--external`) run on both sides, so they double.
+Cost: one more deterministic scan, of the merge base. Files unchanged since
+the merge base are copied byte-for-byte from the head checkout into the base
+worktree and reuse the head's parse results (on this repository: 306 of 317
+files); what remains is the whole-repository security pass, which runs on both
+sides. Measured on this repository: 102 s cold / 97 s warm for `--scope new`
+against 75 s / 68 s for `--scope files`. External scanners (`--external`) run
+on both sides, so their time doubles.
 
 Limits: a finding's tier is only as good as the engine's finding at each
 commit. For example, the taint engine does not credit a sanitizer applied to
 an argument passed into another function (`run_tool(shlex.quote(x))`), so it
 reports that flow at both commits, and deleting that `shlex.quote` shows up as
-*touched*, not *new*.
+*touched*, not *worsened*. The unresolved-call gaps ignore two catalog source
+patterns that match far too broadly (`src.http.fastapi` matches any `Path(`
+call, `src.file-upload` any `.file` attribute) until the catalog enforces
+frameworks.
 
 ## `--fail-on`: moving from advisory to blocking
 

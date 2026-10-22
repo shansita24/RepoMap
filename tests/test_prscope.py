@@ -102,7 +102,7 @@ def test_old_finding_in_an_edited_file_is_backlog_not_a_blocker(tmp_path):
     rc, model, summary = _ci(tmp_path, repo, base, "--fail-on", "low")
     assert rc == 0
     assert model["ci"]["new"] == [] and model["ci"]["touched"] == [] and model["ci"]["backlog"] >= 1
-    assert "No new findings." in summary
+    assert "No new or worsened findings." in summary
 
     rc_files, _, _ = _ci(tmp_path, repo, base, "--fail-on", "low", "--scope", "files")
     assert rc_files == 1                                     # the older behaviour still blocks on it
@@ -149,13 +149,103 @@ def test_new_caller_of_an_unchanged_sink_is_new_even_though_its_file_did_not_cha
     assert legacy["ci"]["scope"] == "files"                 # and the older scope would not have shown it
 
 
-def test_removing_a_sanitizer_is_new(tmp_path):
+def test_removing_a_sanitizer_is_worsened_and_gates(tmp_path):
     quoted = VULN.replace("import subprocess", "import shlex\nimport subprocess").replace(
         "subprocess.run(cmd, shell=True)", 'subprocess.run("tool " + shlex.quote(cmd), shell=True)')
     repo, base = _repo(tmp_path, {"app.py": quoted})
     _commit(repo, {"app.py": VULN.replace("subprocess.run(cmd, shell=True)", 'subprocess.run("tool " + cmd, shell=True)')})
-    _, model, _ = _ci(tmp_path, repo, base)
-    assert ("command-injection", "app.py") in _new(model)
+    rc, model, summary = _ci(tmp_path, repo, base, "--fail-on", "low")
+    assert model["ci"]["new"] == []
+    assert [w["reason"].split(" (")[0] for w in model["ci"]["worsened"]] == ["at the merge base this was suppressed"]
+    assert rc == 1 and "Why this is attributed to this pull request" in summary
+
+
+def test_severity_rise_is_worsened_and_a_confidence_change_alone_is_not():
+    base = {"rule_id": "sqli", "severity": "medium", "status": "reported", "confidence": 0.5}
+    assert prscope.worsened_reason({**base, "severity": "high"}, base) == "severity rose from medium at the merge base to high"
+    assert prscope.worsened_reason({**base, "confidence": 0.9}, base) is None
+    assert prscope.worsened_reason({**base, "severity": "low"}, base) is None
+    assert "suppressed" in prscope.worsened_reason(base, {**base, "status": "suppressed"})
+
+
+def test_classify_prefers_a_reported_twin_over_a_suppressed_one():
+    """Two base findings with the same key, one reported and one suppressed: a single head finding pairs with the
+    reported one, so it is not called worsened just because a suppressed look-alike exists."""
+    f = {"rule_id": "sqli", "file": "a.py", "line": 3, "source": "s", "sink": "k", "severity": "high",
+         "status": "reported", "confidence": 0.8, "evidence": [], "line_text": "q(x)"}
+    head = {"security": {"findings": [{**f, "id": "h1"}], "taint_stats": {}}, "symbols": [], "files": []}
+    base = {"security": {"findings": [{**f, "id": "b1", "status": "suppressed"}, {**f, "id": "b2"}], "taint_stats": {}}}
+    root = Path(__file__).parent        # line text is read from here; neither side's text matches, so pass 2 decides
+    tiers = prscope.classify(head, root, base, prscope.Diff(hunks={"a.py": [(3, 3)]}))
+    assert tiers["worsened"] == [] and [t["id"] for t in tiers["touched"]] == ["h1"] and tiers["fixed"] == []
+
+
+def test_a_changed_file_too_large_to_parse_is_inconclusive_not_clean(tmp_path):
+    repo, base = _repo(tmp_path, {"safe.py": "def f():\n    return 1\n"})
+    _commit(repo, {"big.py": "def g():\n    return 2\n" + "# padding\n" * 400})
+    rc, model, summary = _ci(tmp_path, repo, base, "--max-file-kb", "1", "--fail-on", "low")
+    assert rc == 0                                           # advisory: incomplete is reported, never a blocker
+    assert [(g["kind"], g["where"]) for g in model["ci"]["inconclusive"]] == [("not-analysed", "big.py")]
+    assert "This is not a clean result." in summary and "No new or worsened findings." not in summary
+
+
+def test_request_data_into_an_unresolvable_call_is_inconclusive(tmp_path):
+    repo, base = _repo(tmp_path, {"safe.py": "def f():\n    return 1\n"})
+    _commit(repo, {"api.py": """
+        from flask import request
+        import vendor_sdk
+
+
+        def handler():
+            payload = request.args.get("q")
+            client = make_client()
+            client.dispatch(payload)
+    """})
+    _, model, summary = _ci(tmp_path, repo, base)
+    gaps = [g for g in model["ci"]["inconclusive"] if g["kind"] == "unresolved-call"]
+    assert [g["where"] for g in gaps] == ["api.py:8"] and "client.dispatch" in gaps[0]["detail"]
+    assert "Inconclusive" in summary
+
+
+def test_passthrough_helpers_and_local_sources_are_not_gaps():
+    d = prscope.Diff(hunks={"a.py": [(1, 50)]})
+    model = {"files": [], "security": {"taint_stats": {}, "unresolved_tainted_calls": [
+        {"file": "a.py", "line": 3, "callee": "parts.append", "source": "http-parameter", "sanitized": False, "status": "unresolved"},
+        {"file": "a.py", "line": 4, "callee": "runner.go", "source": "cli-argument", "sanitized": False, "status": "unresolved"},
+        {"file": "a.py", "line": 5, "callee": "runner.go", "source": "http-parameter", "sanitized": True, "status": "unresolved"},
+        {"file": "a.py", "line": 6, "callee": "runner.go", "source": "http-parameter", "sanitized": False, "status": "unresolved"},
+        {"file": "b.py", "line": 6, "callee": "runner.go", "source": "http-parameter", "sanitized": False, "status": "unresolved"},
+        {"file": "a.py", "line": 7, "callee": "runner.go", "source": "http-parameter", "source_rule": "src.http.fastapi",
+         "sanitized": False, "status": "unresolved"},             # `Path(...)` matches that pattern: not remote input
+        {"file": "tests/test_a.py", "line": 8, "callee": "runner.go", "source": "http-parameter", "sanitized": False,
+         "status": "unresolved"},
+    ]}}
+    d.hunks["tests/test_a.py"] = [(1, 50)]
+    assert [g["where"] for g in prscope.coverage_gaps(model, None, d)] == ["a.py:6"]
+
+
+def test_taint_budget_exhaustion_is_inconclusive():
+    d = prscope.Diff()
+    head = {"files": [], "security": {"taint_stats": {"truncated": ["root-visits"], "skipped_large_functions": 2}}}
+    base = {"files": [], "security": {"taint_stats": {"truncated": [], "skipped_large_functions": 1}}}
+    kinds = [(g["kind"], g["where"]) for g in prscope.coverage_gaps(head, base, d)]
+    assert kinds == [("budget", "head"), ("budget", "head")]
+
+
+def test_an_empty_diff_is_clean_and_says_so(tmp_path):
+    repo, base = _repo(tmp_path, {"app.py": VULN})
+    rc, model, summary = _ci(tmp_path, repo, base, "--fail-on", "low")
+    assert rc == 0
+    assert model["ci"]["new"] == model["ci"]["worsened"] == model["ci"]["inconclusive"] == model["ci"]["touched"] == []
+    assert "No new or worsened findings." in summary and "0 file(s) changed" in summary
+
+
+def test_a_clean_pull_request_is_clean(tmp_path):
+    repo, base = _repo(tmp_path, {"app.py": VULN})
+    _commit(repo, {"util.py": "def add(a, b):\n    return a + b\n"})
+    rc, model, summary = _ci(tmp_path, repo, base, "--fail-on", "low")
+    assert rc == 0 and model["ci"]["new"] == [] and model["ci"]["inconclusive"] == []
+    assert "No new or worsened findings." in summary
 
 
 def test_fixing_an_issue_is_reported_as_fixed(tmp_path):

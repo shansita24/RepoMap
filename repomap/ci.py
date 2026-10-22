@@ -161,28 +161,44 @@ def render_step_summary(security_model: dict[str, Any], changed_findings: list[d
 
 def render_pr_summary(security_model: dict[str, Any], tiers: dict[str, list[dict]], base: str,
                       changed_files: list[str]) -> str:
-    """Step summary for `--scope new` (see `prscope`): full detail for what this pull request introduced, a
-    collapsed FYI list for pre-existing issues in code it edits, and only counts for everything else."""
-    new, touched = tiers["new"], tiers["touched"]
+    """Step summary for `--scope new` (see `prscope`): full detail for what this pull request introduced or made
+    worse, where its analysis was incomplete, a collapsed FYI list for pre-existing issues in code it edits, and
+    only counts for everything else. "No new findings" is only said when nothing was left unanalysed."""
+    new, worse, touched = tiers["new"], tiers.get("worsened", []), tiers["touched"]
+    gaps = tiers.get("inconclusive", [])
     lines: list[str] = []
     w = lines.append
     w("## RepoMap security review (introduced by this pull request)")
     w("")
     w(f"Compared with `{base}` · {len(changed_files)} file(s) changed · "
-      f"{len(new)} new · {len(touched)} pre-existing in edited code · "
+      f"{len(new)} new · {len(worse)} worsened · {len(gaps)} inconclusive · "
+      f"{len(touched)} pre-existing in edited code · "
       f"{len(tiers['backlog'])} elsewhere (not shown) · {len(tiers['fixed'])} fixed by this change")
     w("")
-    if not new:
-        w("No new findings.")
-    else:
+    if not new and not worse:
+        w("No new or worsened findings." if not gaps else
+          "**No new or worsened findings were found, but the analysis of this change is incomplete** (see "
+          "*Inconclusive* below). This is not a clean result.")
+    for title, items, why in (("new finding(s)", new, None), ("worsened finding(s)", worse, "worsened_reason")):
+        if not items:
+            continue
         counts: dict[str, int] = {}
-        for f in new:
+        for f in items:
             counts[f["severity"]] = counts.get(f["severity"], 0) + 1
         rollup = " · ".join(f"{sev} {counts[sev]}" for sev in reversed(SEV_ORDER) if sev in counts)
-        w(f"**{len(new)} new finding(s)** — {rollup}")
+        w(f"**{len(items)} {title}** — {rollup}")
         w("")
-        for f in sorted(new, key=lambda f: (-SEV_ORDER.index(f["severity"]), -f["confidence"])):
+        for f in sorted(items, key=lambda f: (-SEV_ORDER.index(f["severity"]), -f["confidence"])):
+            if why:
+                w(f"> **Why this is attributed to this pull request:** {f[why]}")
+                w("")
             finding_block(w, f, security_model)
+    if gaps:
+        w("")
+        w(f"### Inconclusive: {len(gaps)} place(s) where this change was not fully analysed")
+        w("")
+        for g in gaps:
+            w(f"- **{g['kind']}** `{g['where']}`: {g['detail']}")
     if touched:
         w("")
         w(f"<details><summary>{len(touched)} pre-existing finding(s) in code this pull request edits "
