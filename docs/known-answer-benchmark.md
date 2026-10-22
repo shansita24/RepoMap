@@ -80,6 +80,37 @@ Three runs on one 15-file PR show the direction, not the size of the saving, and
 The weaker guard search could in principle let a cross-file guard go unseen; it is only a first pass, and the verifier keeps its tools, but this has not been tested on a flow
 whose guard lives in another file.
 
+## 2b. Comparing with the merge base (runs 12 to 15)
+
+`pr-check` now scans the merge base too and only sends findings the pull request introduced or made worse to the models
+(docs/pr-check.md, "Compared with the merge base"). To measure that, the harness gained `--layout mixed`: `main` already holds every
+other case (4 vulnerable, 4 safe), and the pull request adds the other seven and appends a comment line to each pre-existing case, so a
+changed-file scope reviews them again. Detection is scored on the cases the pull request added; what is still reported, or sent to a
+model, for the pre-existing ones is counted separately. Same fixtures and labels as above. `--code-root` ran both versions on identical
+repositories. Groq `qwen/qwen3.8-27b` for both stages (`evaluation/groq_benchmark.yaml`), lean profile, 150,000-token budget, one run each.
+
+| Run | Layout | Code | Caught | Held | Missed | False alarms / flagged (safe) | Pre-existing still reported | Candidates sent to models (pre-existing) | Hosted tokens | Model calls | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 12 | original (8 vuln, 7 safe added) | before (`origin/main`) | 6 | 2 | 0 | 0 / 0 of 7 | n/a | 11 | 38,454 | 41 | 401 s |
+| 13 | original | merge-base comparison | 8 | 0 | 0 | 0 / 0 of 7 | n/a | 11 | 47,283 | 43 | 466 s |
+| 14 | mixed (4 vuln, 3 safe added) | before | 2 | 2 | 0 | 0 / 0 of 3 | **4** | 11 (**4**) | 28,671 | 31 | 309 s |
+| 15 | mixed | merge-base comparison | 3 | 1 | 0 | 0 / 0 of 3 | **0** | 7 (**0**) | **20,752** | **22** | 307 s |
+
+All four are valid: every held finding is *Unverified* (no verdict reached; each run logged Groq HTTP 429s: 6, 3, 2 and 2), none was
+refuted or missed. Without models (`--no-ai`, 0 tokens: `noai_*.json`) both versions surface 8 of 8 / 4 of 4 and flag no safe case; in
+the mixed layout the old scope still reports 4 pre-existing findings and the new one 0.
+
+What this shows, and what it does not:
+
+* **When a pull request touches files with old flaws, they no longer reach the models or the comment**: 4 pre-existing candidates
+  and 4 re-reported findings before, 0 and 0 after, with 7,919 fewer hosted tokens (-28%) and 9 fewer calls for this pull request. The
+  merge base's scan took 6 to 10 s.
+* **When everything is new (the original layout), nothing changes in what is sent**: 11 candidates either way. The 6 to 8 caught and
+  38k to 47k tokens difference between runs 12 and 13 is run-to-run variation on the same 11 candidates (runs 7 to 11 above ranged
+  6 to 8 caught, 32k to 58k tokens) driven by which calls were rate-limited, not an effect of the change.
+* Detection on the cases the pull request added was not worse in either layout. One run per configuration, on a small labelled set;
+  the token saving scales with how much already-flawed code a pull request touches, which these fixtures set by construction.
+
 ## 3. Compared with Week 1
 
 "Week 1" is the baseline recorded before the optimization work (`docs/token-optimization-benchmark.md`, PromptMe, 4,388 lines). The workloads differ: PromptMe is a
