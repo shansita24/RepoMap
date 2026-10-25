@@ -28,6 +28,8 @@ def _argv(args, out: Path, run_id: str, no_ai: bool) -> list[str]:
          "--time-limit", str(args.max_seconds), "-o", str(out), "--run-id", run_id]
     if args.triage_config:
         a += ["--triage-config", str(args.triage_config)]
+    if getattr(args, "pr_scope", "new") == "slice":
+        a += ["--pr-scope", "slice"]
     if args.scanners:
         a += ["--scanners", args.scanners]
     if no_ai:

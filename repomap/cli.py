@@ -117,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
     ag.add_argument("--max-investigations", type=int, default=None, metavar="N",
                     help="cost guard: investigate at most N findings (highest severity first); the rest are reported as "
                          "inconclusive with the reason, never dropped")
+    ag.add_argument("--pr-scope", default="new", choices=["new", "slice"],
+                    help="with --changed-since: 'new' (default) compares with a whole-repository scan of the merge base; 'slice' scans and "
+                         "investigates only the code the change can affect (its impact slice), at the head and the merge base: no "
+                         "whole-repository scan, for repositories whose backlog a scheduled full scan owns")
     ag.add_argument("--changed-since", default=None, metavar="REF|auto",
                     help="CI mode: review only findings in files changed since REF (a ref, or 'auto': the PR base, or the default branch for a "
                          "feature branch; the whole repository on the default branch). Cuts model cost to the size of the change")
@@ -322,6 +326,9 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("-o", "--output", default=".repomap-pr", metavar="DIR", help="where the reports and pr-comment.md are written")
     pc.add_argument("--comment-file", default=None, metavar="FILE", help="also write the comment text here (default <output>/pr-comment.md)")
     pc.add_argument("--run-id", default="pr-check")
+    pc.add_argument("--scope", default="new", choices=["new", "slice"], dest="pr_scope",
+                    help="'new': compare with a whole-repository scan of the merge base; 'slice': scan only the change's impact slice "
+                         "(callers up to entry points, callees down to sinks), at the head and the merge base")
     pc.add_argument("--triage-config", type=Path, default=None, metavar="FILE")
     pc.add_argument("--scanners", default=None, metavar="LIST")
     pc.add_argument("--dashboard-dir", default=None, metavar="DIR",
@@ -597,9 +604,30 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
                 say(f"no merge base between {base} and HEAD: reviewing every finding in the changed files")
     out = (args.output or (repo / ".repomap")).resolve()
     out = out.parent if out.suffix else out
+    run_repo, base_tree, pr_diff = repo, None, None
+    if pr_base and getattr(args, "pr_scope", "new") == "slice":
+        # impact slice: the pipeline scans and investigates only the code the change can affect, written to a small tree;
+        # the merge base's version of the same files is the baseline (prslice.py). No whole-repository scan.
+        from . import prscope, prslice
+        from .core import analyze_repo as _ar
+        index = _ar(repo, out / "slice-cache", security=False)
+        pr_diff = prscope.read_diff(repo, pr_base)
+        sl = prslice.compute_slice(index, pr_diff)
+        slice_root = out / "slice" / (args.run_id or "run")
+        import shutil as _sh
+        _sh.rmtree(slice_root, ignore_errors=True)
+        run_repo, base_tree, _ = prslice.materialise(repo, sl.files, pr_diff, pr_base, slice_root)
+        scope = set(sl.files)
+        say(f"impact slice: {len(sl.files)} file(s), {sl.functions} function(s) reached from the change"
+            + (" (capped)" if sl.capped else ""))
+        notes.append(f"IMPACT SLICE: only {len(sl.files)} file(s) the change can affect were scanned and reviewed, at the head and at the "
+                     f"merge base {pr_base[:12]}; the rest of the repository is left to the scheduled full scan")
+        for g in sl.gaps:
+            notes.append(f"INCONCLUSIVE: {g['kind']} at {g['where']}: {g['detail']}")
     pipe = Pipeline(cfg, clients, out / "triage", parallel=max(cfg.parallel, getattr(args, "parallel", 1) or 1), progress=say, use_models=not no_ai)
     try:
-        res = pipe.run(repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope, pr_base=pr_base,
+        res = pipe.run(run_repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope, pr_base=pr_base,
+                       pr_base_tree=base_tree, pr_diff=pr_diff,
                        rerun=[x.strip() for x in args.rerun.split(",") if x.strip()] if getattr(args, "rerun", None) else None,
                        only=[x.strip() for x in args.only.split(",") if x.strip()] if getattr(args, "only", None) else None)
     except RuntimeError as e:

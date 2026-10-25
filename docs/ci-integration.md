@@ -216,9 +216,19 @@ left to the full scan. Reported as *inconclusive*, never as clean: a reached
 cap, and a changed configuration or data file (the slice does not trace which
 code reads a key).
 
-Measured on this repository (a 13-file change touching `cli.py`, a hub): the
-slice was 50 of ~320 files and 309 functions; same new/worsened verdict as
-`--scope new`; 24 s against 45 to 49 s warm. On the test suite's pull-request
+A call the graph could not resolve does not end the slice silently: a call
+through an imported module (`repo.query(...)` after `from app import repo`)
+follows that module, and a bare name follows its import or up to three
+same-named functions. A method on an object of unknown type is not guessed at;
+if remote data reaches one, the taint engine's dead-end check reports it as
+inconclusive during the slice's analysis.
+
+Measured on this repository: a 13-file change through `cli.py` (a hub): 85 of
+~320 files, 543 functions, same new/worsened verdict as `--scope new`, 18 s
+against 30 s warm. The planted SQL injection on `demo/planted-bug`: 1 file,
+2.4 s against 32.6 s, the injection reported; its paired
+`sqli-credential-exposure` (which reads every table schema in the repository)
+is a whole-repository rule, left to the full scan. On the test suite's pull-request
 scenarios (new flaw, untouched old flaw, shifted lines, new caller of an
 unchanged sink, removed sanitizer, fix) the two modes agree exactly
 (`tests/test_prslice.py`).

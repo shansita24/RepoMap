@@ -38,10 +38,14 @@ def adapt_native(d: dict) -> dict:
 
 
 def classify(repo: Path, merge_base: str, head_findings: list[Finding], head_model: dict,
-             scan_base_tree: Callable[[Path], tuple[dict, list[Finding]]], cache_root: Path | None = None) -> dict:
+             scan_base_tree: Callable[[Path], tuple[dict, list[Finding]]], cache_root: Path | None = None,
+             base_tree: Path | None = None, diff: "prscope.Diff | None" = None) -> dict:
     """`scan_base_tree(tree)` analyses and scans the base worktree and returns `(analyze_repo model, triage findings)`.
     Returns `prscope.classify`'s tiers (lists of adapted dicts whose `id` is the head triage finding's id) plus
-    `diff` and `base_seconds`."""
+    `diff` and `base_seconds`.
+
+    `base_tree` + `diff` (impact-slice mode, prslice.py): the merge base's slice is already written to `base_tree` and
+    `repo` is the head's slice tree, not a git checkout; the base is scanned there instead of in a new worktree."""
     import time
 
     from ..store import Store
@@ -53,9 +57,20 @@ def classify(repo: Path, merge_base: str, head_findings: list[Finding], head_mod
 
     forget = (lambda tree: Store(cache_root / "repomap.db").forget_repo(str(tree.resolve()))) if cache_root else None
     t0 = time.time()
-    base = prscope.scan_base(repo, merge_base, analyse, forget=forget)
+    if base_tree is not None:
+        base = analyse(base_tree, base_tree)
+        texts: dict = {}
+        for f in base["security"]["findings"]:
+            f["line_text"] = prscope._line_text(base_tree, f["file"], int(f.get("line") or 0), texts)
+        if forget is not None:
+            try:
+                forget(base_tree)
+            except Exception:  # noqa: BLE001
+                pass
+    else:
+        base = prscope.scan_base(repo, merge_base, analyse, forget=forget)
     seconds = time.time() - t0
     head = {**head_model, "security": {**(head_model.get("security") or {}), "findings": [adapt(f) for f in head_findings]}}
-    diff = prscope.read_diff(repo, merge_base)
+    diff = diff if diff is not None else prscope.read_diff(repo, merge_base)
     tiers = prscope.classify(head, repo, base, diff)
     return {**tiers, "diff": diff, "base_seconds": seconds}

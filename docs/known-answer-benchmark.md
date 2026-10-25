@@ -111,6 +111,23 @@ What this shows, and what it does not:
 * Detection on the cases the pull request added was not worse in either layout. One run per configuration, on a small labelled set;
   the token saving scales with how much already-flawed code a pull request touches, which these fixtures set by construction.
 
+### Run 16: impact slice (`pr-check --scope slice`)
+
+Same mixed layout and models as run 15, but only the code the change can affect is scanned and reviewed, at the head and at
+the merge base: no whole-repository scan.
+
+| Run | Layout | Mode | Caught | Held | Missed | False alarms / flagged (safe) | Pre-existing still reported | Candidates to models (pre-existing) | Hosted tokens | Model calls | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 15 | mixed | merge-base comparison | 3 | 1 | 0 | 0 / 0 of 3 | 0 | 7 (0) | 20,752 | 22 | 307 s |
+| 16 | mixed | impact slice | 4 | 0 | 0 | 0 / 0 of 3 | 0 | 7 (0) | 23,830 | 22 | 197 s |
+
+The same 7 findings reached the models in both, so the token difference is model variance (one finding was verified instead
+of held). What the slice saves is scanning: model-free (`noai_*__slice.json`), it surfaces 8 of 8 / 4 of 4 with no safe
+case flagged and no pre-existing finding, as the whole-repository comparison does. On the planted SQL injection of
+`demo/planted-bug` (`repomap ci`), the slice analysed 1 file in 2.4 s against 32.6 s for the whole-repository comparison and
+reported the injection; the paired `sqli-credential-exposure` (which reads every table schema in the repository) is a
+whole-repository rule left to the scheduled full scan.
+
 ## 3. Compared with Week 1
 
 "Week 1" is the baseline recorded before the optimization work (`docs/token-optimization-benchmark.md`, PromptMe, 4,388 lines). The workloads differ: PromptMe is a

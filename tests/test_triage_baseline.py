@@ -115,6 +115,37 @@ def test_a_failed_baseline_falls_back_to_the_changed_files_and_says_so(tmp_path,
     assert next(f for f in res.findings if f.rule_id == "B608").drop_reason == "OUT_OF_SCOPE"   # the old changed-file rule
 
 
+def test_slice_mode_scans_only_the_impact_slice(tmp_path, monkeypatch):
+    """`security --agentic --changed-since <base> --pr-scope slice`: the pipeline runs on a tree holding only the files the change can
+    affect. app/config.py (the secret) is outside the slice and never scanned; app/repo.py is reached from the edited routes.py, so its
+    old SQL injection is scanned at both commits and left out as pre-existing; the new command injection goes to the models."""
+    import repomap.cli as cli
+    root, base = pr_repo(tmp_path)
+    luna, sol = Model(HYPO_ROUND(), name="luna"), Model(VERIFY_ROUND(), name="sol")
+    cl, *_ = clients(luna=luna, sol=sol)
+    scanned = []
+
+    def scanner(repo, which=(), **kw):
+        scanned.append(Path(repo))
+        return content_scanner(repo, which, **kw)
+
+    monkeypatch.setattr(PL, "build_clients", lambda c, env=None: (cl, []))
+    monkeypatch.setattr(PL, "run_scanners", scanner)
+    monkeypatch.setattr(PL, "preflight", lambda c: [])
+    monkeypatch.setattr("repomap.triage.config.load_config", lambda path=None, env=None: cfg())
+    out = tmp_path / "o"
+    cli.main(["security", str(root), "--agentic", "--changed-since", base, "--pr-scope", "slice", "--run-id", "s1", "-o", str(out), "--quiet"])
+    report = json.loads((out / "triage" / "s1" / "triage-report.json").read_text("utf-8"))
+    store = json.loads((out / "triage" / "s1" / "findings.json").read_text("utf-8"))
+    rules = {f["rule_id"]: f for f in store}
+    assert "generic-api-key" not in rules                                   # config.py was not in the slice
+    assert rules["B608"]["drop_reason"] == "PRE_EXISTING"
+    assert rules["B605"]["drop_reason"] == "" and rules["B605"]["metadata"]["pr_tier"] == "new"
+    assert all(not (p / "app" / "config.py").exists() for p in scanned)   # neither tree held it
+    assert any(n.startswith("IMPACT SLICE:") for n in report["notes"])
+    assert len(luna.calls) == 2
+
+
 def test_the_comment_leads_with_incomplete_analysis_and_never_reads_clean():
     notes = ["PR BASELINE: compared with the merge base abc123: 0 new, 0 worsened; 3 pre-existing left out before any model call (1 in code "
              "this change edits); 0 fixed by this change",

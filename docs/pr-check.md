@@ -58,6 +58,18 @@ that runs on the head but not on the base, for example), the run says so and fal
 scanner time, not tokens, and counts against `--max-seconds`; RepoMap's parse cache is reused for files the change did not touch.
 Attack-surface candidates (generated, so they have no base counterpart) keep the changed-file rule.
 
+### `--scope slice`: no whole-repository scan
+
+`repomap pr-check --scope slice` (the agentic command: `security --agentic --changed-since <base> --pr-scope slice`) scans and
+reviews only the change's **impact slice**: the functions it touches, their callers up to the entry points, their callees down
+to the sinks, what a changed decorator wraps, and the module a call goes through when the call graph could not resolve it
+(`repo.query(...)` after `from app import repo`). The slice's files at the head and at the merge base are written to two small
+trees; the scanners, RepoMap's analysis and the models only ever see those. Meant for repositories whose backlog a scheduled
+full scan owns; see docs/ci-integration.md (`--scope slice`) for the rules, caps and what is left to the full scan.
+
+**Removed controls.** In both modes, a route that had an authentication or authorization guard at the merge base and has none
+now is reported first in the comment (`Security check removed by this change`), whether or not a scanner rule fires.
+
 ## Scanner preflight
 
 A scanner that is installed is not necessarily a scanner that works: Semgrep once answered `--version` and then crashed the moment it scanned, which looked like "ran, found nothing".

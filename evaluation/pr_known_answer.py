@@ -221,6 +221,8 @@ def main() -> int:
                     help="pr-adds-all (default, the original test): main holds a README and the pull request adds every case. mixed: main already "
                          "holds every other case and the pull request adds the rest and edits those harmlessly; detection is scored on the added "
                          "cases, and what is still reported or sent to a model for the pre-existing ones is counted separately")
+    ap.add_argument("--pr-scope", choices=("new", "slice"), default=None,
+                    help="pass `--scope` to pr-check: 'new' (whole-repository merge-base comparison) or 'slice' (impact slice only)")
     ap.add_argument("--code-root", type=Path, default=ROOT,
                     help="run the RepoMap in this checkout (e.g. a worktree of main), to compare two versions on identical fixtures")
     a = ap.parse_args()
@@ -238,7 +240,7 @@ def main() -> int:
             for k in [k for k in env if k.endswith(("_API_KEY", "_API_TOKEN")) or k in ("CLOUDFLARE_ACCOUNT_ID",) or k.startswith("REPOMAP_LLM_")]:
                 env.pop(k)
         cmd = [sys.executable, "-m", "repomap", "pr-check", str(repo), "--token-budget", str(a.token_budget), "--max-seconds", str(a.max_seconds),
-               "-o", str(a.out / "pr"), "--triage-config", str(a.config)]
+               "-o", str(a.out / "pr"), "--triage-config", str(a.config)] + (["--scope", a.pr_scope] if a.pr_scope else [])
         t0 = time.time()
         rc = subprocess.run(cmd if not a.no_ai else cmd + ["--scanners", "repomap"], env=env, cwd=str(a.code_root.resolve())).returncode
         print(f"pr-check exited {rc} after {time.time() - t0:.0f}s", file=sys.stderr)
@@ -246,7 +248,7 @@ def main() -> int:
     run_id = "pr-check" if (a.out / "pr" / "triage" / "pr-check" / "triage-report.json").is_file() else "pr-check-noai"
     res = summarize(a.out / "pr", cases, run_id, pre_existing=split_cases(cases, a.layout)[0])
     res["run_id"] = run_id
-    res["layout"], res["code_root"] = a.layout, str(a.code_root)
+    res["layout"], res["code_root"], res["pr_scope"] = a.layout, str(a.code_root), a.pr_scope or "new"
     (a.out / "known_answer_result.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     c = res["cost"]
     print(f"vulnerable cases {res['vulnerable_cases']}: caught {res['caught']}, held {res['held']}, missed {res['missed']}; "

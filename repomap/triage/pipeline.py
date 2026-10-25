@@ -134,11 +134,12 @@ class Pipeline:
     def run(self, repo: Path, *, run_id: str | None = None, resume: bool = True, scan_report: ScanReport | None = None,
             runner=None, ctx: SecurityContext | None = None, retry_failed: bool = False,
             scope_files: set[str] | None = None, rerun: list[str] | None = None, only: list[str] | None = None,
-            pr_base: str | None = None) -> PipelineResult:
+            pr_base: str | None = None, pr_base_tree: Path | None = None, pr_diff=None) -> PipelineResult:
         """`pr_base`: with `scope_files`, the merge base of a pull-request run. Findings are then compared with a scan of it (`baseline.py`)
         and only new or worsened ones go on to the models; without it, or if that scan fails, the run keeps the changed-file scope."""
         repo = Path(repo).resolve()
         self._runner = runner
+        self._pr_base_tree, self._pr_diff = pr_base_tree, pr_diff
         run_id = run_id or f"{repo.name}-{time.strftime('%Y%m%d-%H%M%S')}"
         store = RunStore(self.store_root, run_id)
         notes: list[str] = []
@@ -470,7 +471,8 @@ class Pipeline:
 
         head = [f for f in findings if f.state != State.DROPPED.value and ORIGIN_SCANNER in f.origins]
         self.say(f"pr baseline: scanning the merge base {pr_base[:12]} with {', '.join(which) or 'no scanners'} to tell new findings from pre-existing ones")
-        return classify_against_base(repo, pr_base, head, ctx.model, scan_tree, cache_root=cache)
+        return classify_against_base(repo, pr_base, head, ctx.model, scan_tree, cache_root=cache,
+                                     base_tree=self._pr_base_tree, diff=self._pr_diff)
 
     def _apply_baseline(self, tiers: dict, findings: list[Finding], analyses: dict, scope_files: set[str], pr_base: str, store: RunStore,
                         notes: list[str]) -> None:

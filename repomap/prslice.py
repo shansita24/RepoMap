@@ -67,7 +67,25 @@ def compute_slice(model: dict, diff: prscope.Diff, *, max_files: int = 200, max_
     known = {(s["file"], s["qualified_name"]) for fs in funcs.values() for s in fs}
     callers: dict[tuple, set] = defaultdict(set)
     callees: dict[tuple, set] = defaultdict(set)
+    unresolved: dict[tuple, list] = defaultdict(list)          # caller -> calls the graph could not resolve
+    by_name: dict[str, list] = defaultdict(list)                # simple name -> repository functions with it
+    for fs in funcs.values():
+        for s in fs:
+            by_name[s["name"]].append((s["file"], s["qualified_name"]))
+    aliases: dict[str, dict[str, str]] = defaultdict(dict)    # file -> {name a module is imported as: its file}
+    for imp in model.get("imports", []):
+        tgt = imp.get("resolved_file")
+        if not tgt:
+            continue
+        raw = str(imp.get("raw") or "")
+        for n in imp.get("names") or []:
+            aliases[imp["file"]][str(n).split(" as ")[-1].strip()] = tgt
+        if " as " in raw and not imp.get("names"):
+            aliases[imp["file"]][raw.rsplit(" as ", 1)[1].strip()] = tgt
+        aliases[imp["file"]].setdefault(str(imp.get("module") or "").rsplit(".", 1)[-1], tgt)
     for c in model.get("calls", []):
+        if c.get("caller") and c.get("status") in ("unresolved", "ambiguous"):
+            unresolved[(c["file"], c["caller"])].append(c)
         if c.get("status") != "resolved" or not c.get("callee_file") or not c.get("callee_symbol") or not c.get("caller"):
             continue
         a, b = (c["file"], c["caller"]), (c["callee_file"], c["callee_symbol"])
@@ -130,6 +148,27 @@ def compute_slice(model: dict, diff: prscope.Diff, *, max_files: int = 200, max_
             nxt += [(n, f"decorated by {node[1]} ({node[0]})") for n in decorated.get(name, ()) if n in known]
         else:
             nxt = [(n, f"called from {node[1]} ({node[0]})") for n in callees.get(node, ())]
+            # a call the graph could not resolve (a module alias such as `repo.query(...)`, a method on an untyped object)
+            # must not silently end the slice: include every repository function with that name when there are few,
+            # otherwise say the slice may be incomplete there
+            for c in unresolved.get(node, ()):
+                expr = (c.get("callee_expr") or "").split("(")[0]
+                name = c.get("callee_name") or expr.rsplit(".", 1)[-1]
+                parts = expr.split(".")
+                if len(parts) >= 2:
+                    # `mod.f(...)` where `mod` is a module this file imports: follow exactly that module's `f`. A method on
+                    # an object of unknown type is not guessed at; if attacker data reaches it, the taint engine's dead-end
+                    # check reports that during the slice's analysis.
+                    target = aliases.get(c["file"], {}).get(parts[0])
+                    cands = [n for n in by_name.get(name, ()) if n[0] == target] if target else []
+                else:
+                    # a bare name: the module this file imported it from, else up to three same-named functions; beyond that
+                    # (a callback parameter, a helper many modules define) it is not guessed at, for the same reason as above
+                    target = aliases.get(c["file"], {}).get(name)
+                    cands = [n for n in by_name.get(name, ()) if n != node and (target is None or n[0] == target)]
+                    if len(cands) > 3:
+                        cands = []
+                nxt += [(n, f"may be called from {node[1]} ({node[0]}:{c.get('line')}, `{expr}`, unresolved)") for n in cands]
         if depth >= max_depth:
             if nxt:
                 capped = True
