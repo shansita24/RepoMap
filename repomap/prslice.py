@@ -99,6 +99,9 @@ def compute_slice(model: dict, diff: prscope.Diff, *, max_files: int = 200, max_
 
     seeds: list[tuple] = []
     gaps: list[dict] = []
+    # what exists at the head: the analysed file list, and the checkout itself (discovery leaves some files out, e.g. a `.env`)
+    root = Path((model.get("repository") or {}).get("root") or ".")
+    at_head = {f["path"] for f in model.get("files", [])} | {p for p in diff.changed_paths() if (root / p).is_file()}
     reasons: dict[str, str] = {}
     from .rulekit import is_non_prod
     for path in sorted(diff.changed_paths()):
@@ -108,8 +111,12 @@ def compute_slice(model: dict, diff: prscope.Diff, *, max_files: int = 200, max_
                          "detail": "a configuration or data file changed; the slice does not trace which code reads it, so its effect is "
                                    "left to the scheduled full scan"})
         if not fs:
-            if path in {f["path"] for f in model.get("files", []) if f.get("status") == "analyzed"}:
-                reasons.setdefault(path, "changed (module-level code)")
+            # every changed file is in the slice, code or not: a Dockerfile, a workflow, a .env or a JSON config has its own
+            # file-level checks (secrets, infrastructure, committed artefacts). The replay of a real history missed exactly
+            # those when only files with functions were taken.
+            if path in at_head:
+                reasons.setdefault(path, "changed" if path.lower().endswith(_CONFIG_SUFFIXES) or "." not in path.rsplit("/", 1)[-1]
+                                   else "changed (no functions)")
             continue
         hit = [s for s in fs if diff.touches_range(path, s["line"], s.get("end_line") or s["line"])]
         outside = any(not any(s["line"] <= a and b <= (s.get("end_line") or s["line"]) for s in fs)
@@ -215,6 +222,11 @@ def materialise(repo: Path, files: list[str], diff: prscope.Diff, merge_base: st
             n_base += 1
     head.mkdir(parents=True, exist_ok=True)
     base.mkdir(parents=True, exist_ok=True)
+    # each tree is a git repository with its files staged: checks about what is committed (a `.env`, a log, a database)
+    # read git's tracked list, and without one they would see nothing in the slice
+    for t in (head, base):
+        _git_bytes(t, "init", "-q")
+        _git_bytes(t, "add", "-A", "-f")
     return head, base, n_base
 
 

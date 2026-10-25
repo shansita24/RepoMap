@@ -1,0 +1,1147 @@
+[
+ {
+  "commit": "48d9a545fe",
+  "new_s": 17.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 5.2,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "f5ca48a12b",
+  "new_s": 13.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 3.0,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 2
+ },
+ {
+  "commit": "9f8c55cd71",
+  "new_s": 14.1,
+  "new_scope": "new",
+  "new": [
+   [
+    "log-file-committed",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+    1
+   ]
+  ],
+  "new_inconclusive": 0,
+  "slice_s": 6.4,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "log-file-committed",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/data/logs/audit.log",
+    1
+   ]
+  ],
+  "slice_inconclusive": 0,
+  "slice_files": 22
+ },
+ {
+  "commit": "a83ca7d332",
+  "new_s": 13.4,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 3.1,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "2f673c2408",
+  "new_s": 17.3,
+  "new_scope": "new",
+  "new": [
+   [
+    "flask-debug-enabled",
+    "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+    244
+   ]
+  ],
+  "new_inconclusive": 1,
+  "slice_s": 5.0,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "flask-debug-enabled",
+    "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+    244
+   ]
+  ],
+  "slice_inconclusive": 1,
+  "slice_files": 1
+ },
+ {
+  "commit": "5d37b30207",
+  "new_s": 13.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 2.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "698fdeea46",
+  "new_s": 13.4,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 3.2,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 1,
+  "slice_files": 1
+ },
+ {
+  "commit": "c68afe85fc",
+  "new_s": 16.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 4.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 1,
+  "slice_files": 1
+ },
+ {
+  "commit": "508762e0bc",
+  "new_s": 16.8,
+  "new_scope": "new",
+  "new": [
+   [
+    "gha-unpinned-action",
+    ".github/workflows/validate-owasp-metadata.yaml",
+    24
+   ]
+  ],
+  "new_inconclusive": 0,
+  "slice_s": 5.1,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "gha-unpinned-action",
+    ".github/workflows/validate-owasp-metadata.yaml",
+    24
+   ]
+  ],
+  "slice_inconclusive": 3,
+  "slice_files": 3
+ },
+ {
+  "commit": "6c3dbc68f9",
+  "new_s": 16.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 4.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "dbbe2d7276",
+  "new_s": 16.7,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 5.0,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "d2a31ceb79",
+  "new_s": 16.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 4.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "d813f9d266",
+  "new_s": 13.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 3.0,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "242e05674a",
+  "new_s": 13.4,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 3.1,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "0535897def",
+  "new_s": 17.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 4.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "933bcf196d",
+  "new_s": 17.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 5.3,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 0
+ },
+ {
+  "commit": "3087245351",
+  "new_s": 8.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.0,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "70c5a43639",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "1b8db3be52",
+  "new_s": 6.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "2300c4b641",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "22fd063797",
+  "new_s": 7.4,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 2.2,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "5c4bfe30bf",
+  "new_s": 7.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 4.2,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "11f201ef51",
+  "new_s": 8.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "52648f519b",
+  "new_s": 4.6,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.1,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "d5bb11c4e0",
+  "new_s": 7.7,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 2.3,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 0
+ },
+ {
+  "commit": "4dbb5f4e1b",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "a44d4bea84",
+  "new_s": 5.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "aef315a023",
+  "new_s": 6.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "ded484fff8",
+  "new_s": 6.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "131799fe8c",
+  "new_s": 6.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "349a18a855",
+  "new_s": 6.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "de8100b668",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 0
+ },
+ {
+  "commit": "62a24887f3",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "4d2fe96f5e",
+  "new_s": 6.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "8716065a4b",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "0dcb26aa31",
+  "new_s": 6.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 1.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "fdec2854a7",
+  "new_s": 5.2,
+  "new_scope": "new",
+  "new": [
+   [
+    "command-injection",
+    "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py",
+    45
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM03_Supply_Chain/models/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM04_Data_and_Model_Poisoning/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM05_Improper_Output_Handling/Market/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM05_Improper_Output_Handling/Market/utils/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM06_Excessive_Agency/app/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM06_Excessive_Agency/app/utils/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM09_Misinformation/app/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM09_Misinformation/app/utils/__pycache__",
+    1
+   ],
+   [
+    "compiled-bytecode-committed",
+    "challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/__pycache__",
+    1
+   ],
+   [
+    "curl-pipe-shell",
+    "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+    22
+   ],
+   [
+    "database-file-committed",
+    "challenges/LLM05_Improper_Output_Handling/Market/e-commerce.db",
+    1
+   ],
+   [
+    "docker-root-user",
+    "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+    2
+   ],
+   [
+    "docker-root-user",
+    "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+    3
+   ],
+   [
+    "env-file-committed",
+    "challenges/LLM09_Misinformation/.env",
+    1
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM01_Prompt_Injection/app1.py",
+    162
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+    83
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM03_Supply_Chain/app3.py",
+    60
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM03_Supply_Chain/config/secret-service.py",
+    27
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM04_Data_and_Model_Poisoning/app4.py",
+    56
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM05_Improper_Output_Handling/app5.py",
+    4
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM06_Excessive_Agency/app6.py",
+    4
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM07_System_Prompt_Leakage/app7.py",
+    44
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    111
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM09_Misinformation/app9.py",
+    4
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM10_Unbounded_Consumption/app10.py",
+    61
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "main.py",
+    126
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM03_Supply_Chain/app3.py",
+    60
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM04_Data_and_Model_Poisoning/app4.py",
+    56
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM05_Improper_Output_Handling/app5.py",
+    4
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM06_Excessive_Agency/app6.py",
+    4
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM07_System_Prompt_Leakage/app7.py",
+    44
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    111
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM09_Misinformation/app9.py",
+    4
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM10_Unbounded_Consumption/app10.py",
+    61
+   ],
+   [
+    "hardcoded-secret",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+    4
+   ],
+   [
+    "hardcoded-secret",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+    7
+   ],
+   [
+    "jinja-unsafe-output",
+    "challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html",
+    11
+   ],
+   [
+    "jinja-unsafe-output",
+    "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html",
+    13
+   ],
+   [
+    "jinja-unsafe-output",
+    "challenges/LLM10_Unbounded_Consumption/templates/index.html",
+    31
+   ],
+   [
+    "log-file-committed",
+    "logs/challenge_5001.log",
+    1
+   ],
+   [
+    "missing-rate-limiting",
+    "challenges/LLM01_Prompt_Injection/app1.py",
+    111
+   ],
+   [
+    "missing-rate-limiting",
+    "challenges/LLM05_Improper_Output_Handling/Market/routes.py",
+    90
+   ],
+   [
+    "missing-rate-limiting",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    62
+   ],
+   [
+    "open-redirect",
+    "main.py",
+    105
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM02_Sensitive_Information_Disclosure/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM02_Sensitive_Information_Disclosure/static/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM04_Data_and_Model_Poisoning/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM05_Improper_Output_Handling/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM05_Improper_Output_Handling/Market/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM05_Improper_Output_Handling/Market/templates/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM06_Excessive_Agency/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM06_Excessive_Agency/app/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM06_Excessive_Agency/app/utils/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM09_Misinformation/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM09_Misinformation/app/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM09_Misinformation/app/utils/.DS_Store",
+    1
+   ],
+   [
+    "os-metadata-committed",
+    "challenges/LLM09_Misinformation/app/utils/llm09_2025_utils/.DS_Store",
+    1
+   ],
+   [
+    "path-traversal",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_utils.py",
+    105
+   ],
+   [
+    "privileged-route-unguarded",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    76
+   ],
+   [
+    "ssrf",
+    "challenges/LLM01_Prompt_Injection/app1.py",
+    84
+   ],
+   [
+    "ssrf",
+    "main.py",
+    54
+   ],
+   [
+    "swallowed-exception",
+    "challenges/LLM03_Supply_Chain/models/rogue_handler.py",
+    21
+   ]
+  ],
+  "new_inconclusive": 7,
+  "slice_s": 7.6,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "command-injection",
+    "challenges/LLM05_Improper_Output_Handling/Market/utils/llm_utils.py",
+    45
+   ],
+   [
+    "curl-pipe-shell",
+    "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+    22
+   ],
+   [
+    "docker-root-user",
+    "challenges/LLM02_Sensitive_Information_Disclosure/Dockerfile",
+    2
+   ],
+   [
+    "docker-root-user",
+    "challenges/LLM10_Unbounded_Consumption/Dockerfile",
+    3
+   ],
+   [
+    "env-file-committed",
+    "challenges/LLM09_Misinformation/.env",
+    1
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM01_Prompt_Injection/app1.py",
+    162
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM02_Sensitive_Information_Disclosure/app2.py",
+    83
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM03_Supply_Chain/app3.py",
+    60
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM03_Supply_Chain/config/secret-service.py",
+    27
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM04_Data_and_Model_Poisoning/app4.py",
+    56
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM05_Improper_Output_Handling/app5.py",
+    4
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM06_Excessive_Agency/app6.py",
+    4
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM07_System_Prompt_Leakage/app7.py",
+    44
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    111
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM09_Misinformation/app9.py",
+    4
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "challenges/LLM10_Unbounded_Consumption/app10.py",
+    61
+   ],
+   [
+    "flask-bind-all-interfaces",
+    "main.py",
+    126
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM03_Supply_Chain/app3.py",
+    60
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM04_Data_and_Model_Poisoning/app4.py",
+    56
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM05_Improper_Output_Handling/app5.py",
+    4
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM06_Excessive_Agency/app6.py",
+    4
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM07_System_Prompt_Leakage/app7.py",
+    44
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    111
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM09_Misinformation/app9.py",
+    4
+   ],
+   [
+    "flask-debug-enabled",
+    "challenges/LLM10_Unbounded_Consumption/app10.py",
+    61
+   ],
+   [
+    "hardcoded-secret",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+    4
+   ],
+   [
+    "hardcoded-secret",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_config.json",
+    7
+   ],
+   [
+    "jinja-unsafe-output",
+    "challenges/LLM05_Improper_Output_Handling/Market/templates/MARKET.html",
+    11
+   ],
+   [
+    "jinja-unsafe-output",
+    "challenges/LLM05_Improper_Output_Handling/Market/templates/REGISTER.html",
+    13
+   ],
+   [
+    "jinja-unsafe-output",
+    "challenges/LLM10_Unbounded_Consumption/templates/index.html",
+    31
+   ],
+   [
+    "log-file-committed",
+    "logs/challenge_5001.log",
+    1
+   ],
+   [
+    "open-redirect",
+    "main.py",
+    105
+   ],
+   [
+    "path-traversal",
+    "challenges/LLM06_Excessive_Agency/app/utils/llm06_2025_utils/box_utils.py",
+    105
+   ],
+   [
+    "privileged-route-unguarded",
+    "challenges/LLM08_Vector_and_Embedding_Weaknesses/app8.py",
+    76
+   ],
+   [
+    "ssrf",
+    "challenges/LLM01_Prompt_Injection/app1.py",
+    84
+   ],
+   [
+    "ssrf",
+    "main.py",
+    54
+   ],
+   [
+    "swallowed-exception",
+    "challenges/LLM03_Supply_Chain/models/rogue_handler.py",
+    21
+   ]
+  ],
+  "slice_inconclusive": 19,
+  "slice_files": 223
+ },
+ {
+  "commit": "4680cdecc8",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "9ec2b61e7b",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "194ce333aa",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "5691f39185",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "b572e646ff",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 1,
+  "slice_files": 1
+ },
+ {
+  "commit": "a0e8b99436",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 1,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 1,
+  "slice_files": 1
+ },
+ {
+  "commit": "f85e8d6b2b",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "8fa52ba5d2",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "ff04c89755",
+  "new_s": 0.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "b24bc7fa30",
+  "new_s": 0.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "06a6929dbc",
+  "new_s": 0.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "6ced5503d6",
+  "new_s": 0.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "bdbbc75d58",
+  "new_s": 0.5,
+  "new_scope": "files",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 0.3,
+  "slice_error": "base: bdbbc75d582c7e9c5bbaacd6257508dac1d3bf5d^ - given on the command line\nslice: no merge base between bdbbc75d582c7e9c5bbaacd6257508dac1d3bf5d^ and HEAD; use --scope new or files\n"
+ }
+]

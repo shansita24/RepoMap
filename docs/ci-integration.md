@@ -248,6 +248,17 @@ scenarios (new flaw, untouched old flaw, shifted lines, new caller of an
 unchanged sink, removed sanitizer, fix) the two modes agree exactly
 (`tests/test_prslice.py`).
 
+**Replayed on a real history:** every commit of OWASP PromptMe (49 with a
+parent) as a pull request against its parent, `--scope new` vs `--scope
+slice`: 48 identical new/worsened verdicts, 1 differing only by a
+whole-repository rule (`compiled-bytecode-committed`, left to the full scan by
+design), 0 real differences; 392 s vs 124 s in total. The first replay found
+the slice's one real gap, since fixed and tested: changed files with no
+functions (a Dockerfile, a workflow, a `.env`, a JSON config, a log) were left
+out, so their own checks never ran. Every changed file is now in the slice, and
+the slice trees are git repositories, so "is this file committed?" checks see
+them.
+
 Not followed by the slice (so left to the full scan): middleware registered in
 another file that protects routes the change did not touch, values read from
 configuration, and calls RepoMap cannot resolve.

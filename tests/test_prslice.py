@@ -90,6 +90,19 @@ def test_a_config_change_is_reported_as_not_traced(tmp_path):
     assert [(g["kind"], g["where"]) for g in model["ci"]["inconclusive"]] == [("config-change", "settings.yaml")]
 
 
+def test_changed_non_code_files_get_their_own_checks(tmp_path):
+    """Found replaying a real history: a changed Dockerfile, .env or workflow file was outside the slice (it has no functions), so
+    its file-level checks never ran in slice mode while the whole-repository comparison reported them."""
+    repo, base = _repo(tmp_path, {"app.py": "def f():\n    return 1\n", **FILLER})
+    _commit(repo, {"Dockerfile": "FROM python:3.12\nRUN curl -fsSL https://example.com/install.sh | bash\n",
+                   "deploy/.env": "API_TOKEN=ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8\n"})
+    _, full, _ = _ci(tmp_path, repo, base, "--scope", "new")
+    _, sliced, _ = _ci(tmp_path, repo, base, "--scope", "slice")
+    keep = lambda m: {(r, f) for r, f in _tiers(m)["new"] if r not in prslice.WHOLE_REPO_RULES}
+    assert keep(full) and keep(sliced) == keep(full)
+    assert {"Dockerfile", "deploy/.env"} <= set(sliced["ci"]["slice"]["reasons"])
+
+
 def test_whole_repository_rules_are_left_to_the_full_scan(tmp_path):
     routes = "from flask import Flask\napp = Flask(__name__)\n" + "".join(
         f"\n\n@app.get('/r{i}')\ndef r{i}():\n    return 'ok'\n" for i in range(6))
