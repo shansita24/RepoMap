@@ -43,6 +43,10 @@ def _with_baseline(banner: str, notes: list[str]) -> str:
     if gaps:
         shown = "; ".join(gaps[:5]) + (f"; and {len(gaps) - 5} more" if len(gaps) > 5 else "")
         parts.insert(0, f"**Incomplete analysis, so this is not a clean result:** {len(gaps)} place(s) in this change were not fully analysed: {shown}.")
+    removed = [n[len("CONTROL REMOVED: "):] for n in notes if n.startswith("CONTROL REMOVED: ")]
+    if removed:
+        parts.insert(0, f"**Security check removed by this change ({len(removed)}):** " + "; ".join(removed[:5])
+                     + (f"; and {len(removed) - 5} more" if len(removed) > 5 else "") + ".")
     for n in notes:
         if n.startswith("PR BASELINE UNAVAILABLE: "):
             parts.append("**Baseline comparison unavailable:** " + n[len("PR BASELINE UNAVAILABLE: "):] + ".")

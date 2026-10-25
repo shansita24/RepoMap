@@ -183,6 +183,50 @@ source and sink kinds, and the normalised text of the flagged line, falling
 back to the first four for a finding whose own line the PR edited (the same
 defect, reworded: *touched*, not new).
 
+**Removed security controls.** Besides findings, the guards RepoMap recognises
+on each endpoint are compared: a route that had an authentication or
+authorization guard at the merge base (a decorator, middleware, a check) and has
+none of that kind now is reported as *worsened* (`security-control-removed`,
+high), with the guard it had. Removing `@login_required` from one route usually
+makes no rule fire on the head alone; "it was guarded and is not any more" is
+close to certain. A guard rewritten into a form RepoMap does not recognise also
+looks removed, which is why the finding says to check the route.
+
+### `--scope slice`: no whole-repository scan per pull request
+
+For repositories with a scheduled full scan (which owns the backlog), `--scope
+slice` analyses only the code a change can affect, at the head and at the merge
+base (`repomap/prslice.py`):
+
+1. a structural index of the head (symbols and the resolved call graph, no
+   security pass; parse results cached by content);
+2. the **impact slice**: the functions the change touches (all of a file's when
+   module-level code changed), their callers up to the entry points, their
+   callees down to the sinks, and what a changed decorator wraps. The two
+   directions are kept apart (going down from a caller would pull in everything
+   else it does), and the slice is capped by `--slice-max-files` (200) and
+   `--slice-max-depth` (12 calls);
+3. the slice's files as they are now and as they were at the merge base, in two
+   small temporary trees, analysed by the normal engine and classified exactly
+   as `--scope new` does.
+
+Rules about a service or the repository as a whole (route counts, git history,
+every tracked file: `prslice.WHOLE_REPO_RULES`) are left out on both sides and
+left to the full scan. Reported as *inconclusive*, never as clean: a reached
+cap, and a changed configuration or data file (the slice does not trace which
+code reads a key).
+
+Measured on this repository (a 13-file change touching `cli.py`, a hub): the
+slice was 50 of ~320 files and 309 functions; same new/worsened verdict as
+`--scope new`; 24 s against 45 to 49 s warm. On the test suite's pull-request
+scenarios (new flaw, untouched old flaw, shifted lines, new caller of an
+unchanged sink, removed sanitizer, fix) the two modes agree exactly
+(`tests/test_prslice.py`).
+
+Not followed by the slice (so left to the full scan): middleware registered in
+another file that protects routes the change did not touch, values read from
+configuration, and calls RepoMap cannot resolve.
+
 `--scope files` keeps the older behaviour: every finding whose file the PR
 touched. If the baseline cannot be scanned (no merge base, a worktree error),
 `repomap ci` says why and falls back to it rather than failing the job.

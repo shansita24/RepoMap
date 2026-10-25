@@ -510,12 +510,17 @@ class Pipeline:
                            "classification": tier}
             a.state = State.DROPPED.value
         gaps = tiers.get("inconclusive") or []
+        have = {f.id for f in findings}
+        removed = [w for w in tiers["worsened"] if w.get("rule_id") == "security-control-removed" and w["id"] not in have]
+        counts["controls_removed"] = len(removed)
         store.update_meta(pr_baseline={"merge_base": pr_base, **counts, "fixed": len(tiers.get("fixed") or []),
                                        "inconclusive": gaps, "base_seconds": round(tiers.get("base_seconds") or 0, 1)})
         mine: list[str] = []
         mine.append(f"PR BASELINE: compared with the merge base {pr_base[:12]}: {counts['new']} new, {counts['worsened']} worsened; "
                      f"{counts['pre_existing_touched'] + counts['pre_existing']} pre-existing left out before any model call "
                      f"({counts['pre_existing_touched']} in code this change edits); {len(tiers.get('fixed') or [])} fixed by this change")
+        for r in removed[:20]:                  # a fact comparison, not a scanner finding: no model is asked, it is reported as it is
+            mine.append(f"CONTROL REMOVED: {r['file']}:{r['line']}: {r['worsened_reason']}")
         for g in gaps[:20]:
             mine.append(f"INCONCLUSIVE: {g['kind']} at {g['where']}: {g['detail']}")
         if len(gaps) > 20:

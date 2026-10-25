@@ -272,10 +272,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="diff base: a ref such as 'origin/main', or 'auto' (the default): in a GitHub Actions pull-request job the PR's base "
                          "branch, on a push to a feature branch the repository's default branch (so the run reviews what the branch changed), "
                          "and on the default branch, or where no base is fetched, the whole repository")
-    ci.add_argument("--scope", default="new", choices=["new", "files"],
+    ci.add_argument("--slice-max-files", type=int, default=200, metavar="N",
+                    help="--scope slice: at most this many files in the impact slice (beyond it: reported as inconclusive)")
+    ci.add_argument("--slice-max-depth", type=int, default=12, metavar="N",
+                    help="--scope slice: follow callers and callees at most this many calls away from the change")
+    ci.add_argument("--scope", default="new", choices=["new", "files", "slice"],
                     help="'new' (the default): also scan the merge base and report only findings this change introduced, "
                          "wherever they are, plus an FYI list of pre-existing ones in code it edits; annotations, --fail-on and "
                          "--post-comment use the new ones only. 'files': every finding in a changed file (the older behaviour). "
+                         "'slice': like 'new', but only the code the change can affect is analysed, at the head and at the merge base "
+                         "(callers up to entry points, callees down to sinks, what a changed decorator protects); for pull requests "
+                         "on a repository with a scheduled full scan. "
                          "Without a diff base both scan the whole repository.")
     ci.add_argument("--sarif", type=Path, default=None, metavar="PATH",
                     help="also write the in-scope findings (with --scope new: the new ones) as SARIF 2.1.0 (for "
@@ -1055,53 +1062,89 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         max_file_kb=args.max_file_kb,
         include_vendored=args.include_vendored,
     )
-    model = analyze_repo(repo, cache_dir, rebuild=args.rebuild, since=base, progress=progress, **scan_opts)
-
-    security_model = model["security"]
-    changed = set(model["analysis"].get("changed_files") or [])
     whole = base is None
-    reported = [f for f in security_model.get("findings", []) if f.get("status", "reported") == "reported"]
-
-    tiers = None
-    scope_note = "whole repository (no diff base)" if whole else "changed files"
-    if not whole and args.scope == "new":
-        from . import prscope
+    if not whole and args.scope == "slice":
+        from . import prscope, prslice
+        from .ci import render_pr_summary as _render
         mb = prscope.merge_base(repo, base)
-        try:
-            if not mb:
-                raise RuntimeError(f"no merge base between {base} and HEAD")
-            print(f"baseline: scanning the merge base {mb[:12]} to tell new findings from pre-existing ones",
-                  file=sys.stderr)
-            t_base = time.time()
-            base_model = prscope.scan_base(
-                repo, mb, lambda tree, _scratch: analyze_repo(tree, cache_dir, **scan_opts),
-                forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
-            base_seconds = time.time() - t_base
-            tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb))
-            scope_note = f"introduced since the merge base {mb[:12]}"
-        except Exception as e:  # noqa: BLE001 -- a failed baseline must never fail the job; fall back visibly
-            print(f"baseline: {e}; falling back to --scope files (every finding in a changed file)", file=sys.stderr)
-            scope_note = f"changed files (baseline unavailable: {e})"
+        if not mb:
+            print(f"slice: no merge base between {base} and HEAD; use --scope new or files", file=sys.stderr)
+            return 2
+        print(f"slice: analysing only the code this change can affect, at the head and at the merge base {mb[:12]}", file=sys.stderr)
 
-    if tiers is not None:
+        def _an(tree, security):
+            return analyze_repo(tree, cache_dir, rebuild=False, progress=progress, **{**scan_opts, "security": security})
+
+        res = prslice.run(repo, mb, _an, max_files=args.slice_max_files, max_depth=args.slice_max_depth,
+                          forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
+        model = res["head_model"]
+        security_model = model["security"]
+        changed = res["diff"].changed_paths()
+        model.setdefault("analysis", {})["changed_files"] = sorted(changed)
+        tiers = res
+        sl = res["slice"]
+        scope_note = (f"impact slice: {sl['files']} file(s), {sl['functions']} function(s) analysed at head and merge base "
+                      f"{mb[:12]}" + (", capped" if sl["capped"] else ""))
         changed_findings = tiers["new"] + tiers["worsened"]
-        summary_md = render_pr_summary(security_model, tiers, base, sorted(changed))
-        model["ci"] = {"scope": "new", "base": base, "merge_base": mb,
+        summary_md = _render(security_model, tiers, base, sorted(changed))
+        summary_md += (chr(10) + f"_Impact slice: {sl['files']} file(s) and {sl['functions']} function(s) analysed; the rest of the repository "
+                       "was not, and rules about the service or repository as a whole are left to the scheduled full scan._" + chr(10))
+        model["ci"] = {"scope": "slice", "base": base, "merge_base": mb,
                        "new": [f["id"] for f in tiers["new"]],
                        "worsened": [{"id": f["id"], "reason": f["worsened_reason"]} for f in tiers["worsened"]],
                        "inconclusive": tiers["inconclusive"],
                        "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
                        "backlog": len(tiers["backlog"]),
                        "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
-                       "baseline": {"seconds": round(base_seconds, 1), "cache": base_model["analysis"].get("cache", {})}}
+                       "slice": sl}
     else:
-        changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)
-        summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
-                                         sorted(changed))
-        if not whole and args.scope == "new":                  # the baseline was asked for and failed: say so where reviewers read
-            summary_md = (f"> **Baseline comparison unavailable** ({scope_note.split('baseline unavailable: ', 1)[-1].rstrip(')')}): "
-                          "this lists every finding in the changed files, including ones that predate this pull request.\n\n" + summary_md)
-        model["ci"] = {"scope": "files" if not whole else "whole-repository", "base": base, "note": scope_note}
+        model = analyze_repo(repo, cache_dir, rebuild=args.rebuild, since=base, progress=progress, **scan_opts)
+
+        security_model = model["security"]
+        changed = set(model["analysis"].get("changed_files") or [])
+        whole = base is None
+        reported = [f for f in security_model.get("findings", []) if f.get("status", "reported") == "reported"]
+
+        tiers = None
+        scope_note = "whole repository (no diff base)" if whole else "changed files"
+        if not whole and args.scope == "new":
+            from . import prscope
+            mb = prscope.merge_base(repo, base)
+            try:
+                if not mb:
+                    raise RuntimeError(f"no merge base between {base} and HEAD")
+                print(f"baseline: scanning the merge base {mb[:12]} to tell new findings from pre-existing ones",
+                      file=sys.stderr)
+                t_base = time.time()
+                base_model = prscope.scan_base(
+                    repo, mb, lambda tree, _scratch: analyze_repo(tree, cache_dir, **scan_opts),
+                    forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
+                base_seconds = time.time() - t_base
+                tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb))
+                scope_note = f"introduced since the merge base {mb[:12]}"
+            except Exception as e:  # noqa: BLE001 -- a failed baseline must never fail the job; fall back visibly
+                print(f"baseline: {e}; falling back to --scope files (every finding in a changed file)", file=sys.stderr)
+                scope_note = f"changed files (baseline unavailable: {e})"
+
+        if tiers is not None:
+            changed_findings = tiers["new"] + tiers["worsened"]
+            summary_md = render_pr_summary(security_model, tiers, base, sorted(changed))
+            model["ci"] = {"scope": "new", "base": base, "merge_base": mb,
+                           "new": [f["id"] for f in tiers["new"]],
+                           "worsened": [{"id": f["id"], "reason": f["worsened_reason"]} for f in tiers["worsened"]],
+                           "inconclusive": tiers["inconclusive"],
+                           "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
+                           "backlog": len(tiers["backlog"]),
+                           "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
+                           "baseline": {"seconds": round(base_seconds, 1), "cache": base_model["analysis"].get("cache", {})}}
+        else:
+            changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)
+            summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
+                                             sorted(changed))
+            if not whole and args.scope == "new":                  # the baseline was asked for and failed: say so where reviewers read
+                summary_md = (f"> **Baseline comparison unavailable** ({scope_note.split('baseline unavailable: ', 1)[-1].rstrip(')')}): "
+                              "this lists every finding in the changed files, including ones that predate this pull request.\n\n" + summary_md)
+            model["ci"] = {"scope": "files" if not whole else "whole-repository", "base": base, "note": scope_note}
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     write_json(model, cache_dir / "ci.json")

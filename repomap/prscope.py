@@ -298,6 +298,49 @@ def coverage_gaps(head_model: dict, base_model: dict | None, diff: Diff) -> list
     return gaps
 
 
+_CONTROL_CWE = {"authentication": ("CWE-306", "A07:2021-Identification and Authentication Failures"),
+                "authorization": ("CWE-862", "A01:2021-Broken Access Control")}
+
+
+def removed_controls(head_model: dict, base_model: dict) -> list[dict]:
+    """Endpoints that had an authentication/authorization guard at the merge base and have none of that kind now.
+
+    A comparison of security facts, not of findings: removing `@login_required` from a route usually makes no rule
+    fire at all (a single unguarded route in a service is not, by itself, evidence of a missing check), but "this route
+    was guarded and is not any more" is close to certain. Endpoints are matched by method and path."""
+    from dataclasses import asdict
+
+    from .model import Finding
+    hsec, bsec = head_model.get("security") or {}, base_model.get("security") or {}
+    head_eps = {f"{e.get('method')} {e.get('path')}": e for e in hsec.get("endpoints", []) or head_model.get("endpoints", [])}
+    head_guard = {(a.get("endpoint"), a.get("kind")) for a in hsec.get("auth_points", []) if a.get("endpoint")}
+    out, seen = [], set()
+    for a in bsec.get("auth_points", []):
+        ep, kind = a.get("endpoint"), a.get("kind")
+        if not ep or ep not in head_eps or (ep, kind) in head_guard or (ep, kind) in seen:
+            continue
+        seen.add((ep, kind))
+        e = head_eps[ep]
+        cwe, owasp = _CONTROL_CWE.get(kind, ("CWE-284", "A01:2021-Broken Access Control"))
+        f = Finding(rule_id="security-control-removed", title=f"{kind.capitalize() if kind else 'Access'} check removed from {ep}",
+                    severity="high", confidence=0.8, cwe=cwe, owasp=owasp, file=e["file"], line=int(e.get("line") or 1),
+                    language=e.get("language") or "", endpoint=ep,
+                    message=f"{ep} was protected by `{a.get('evidence')}` ({a.get('mechanism')}) at the merge base; no {kind} guard is "
+                            "detected on it now.",
+                    evidence=[f"{a.get('file')}:{a.get('line')} — at the merge base: {a.get('evidence')}",
+                              f"{e['file']}:{e.get('line')} — now: {ep} with no {kind} guard detected"],
+                    reasoning="Compared the guards RepoMap recognises on each endpoint at the merge base and at the head. A guard moved to a "
+                              "form RepoMap does not recognise would also look removed: check the route before treating it as exposed.",
+                    remediation=f"Restore the {kind} check on {ep}, or confirm the route is meant to be public and protected elsewhere.",
+                    impact=f"Callers who could not reach {ep} before this change can now.").finalize()
+        d = asdict(f)
+        d["band"] = f.band
+        d["worsened_reason"] = (f"at the merge base {ep} was protected by `{a.get('evidence')}` ({a.get('mechanism')}); "
+                                f"this pull request leaves it with no {kind} guard")
+        out.append(d)
+    return out
+
+
 def classify(head_model: dict, head_root: Path, base_model: dict, diff: Diff) -> dict[str, Any]:
     """`head_model` / `base_model` are full `analyze_repo` models (the base one from `scan_base`). Returns the tiers
     as lists of head findings, `fixed` (reported base findings with no head counterpart) and `inconclusive`
@@ -324,6 +367,14 @@ def classify(head_model: dict, head_root: Path, base_model: dict, diff: Diff) ->
         else:
             tiers["backlog"].append(f)
     fixed = [b for b in m.fixed if b.get("status", "reported") == "reported"]
+    # a guard present at the merge base and gone now is worse whether or not a rule fires; it joins the head's findings
+    # (so reports and ci.json carry it like any other) unless a rule already reports that endpoint for the same reason
+    removed = removed_controls(head_model, base_model)
+    reported_eps = {(f.get("endpoint"), f.get("cwe")) for f in head}
+    removed = [r for r in removed if (r["endpoint"], r["cwe"]) not in reported_eps]
+    if removed:
+        head_model.setdefault("security", {}).setdefault("findings", []).extend(removed)
+        tiers["worsened"].extend(removed)
     return {**tiers, "fixed": fixed, "inconclusive": coverage_gaps(head_model, base_model, diff)}
 
 
