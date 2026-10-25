@@ -259,6 +259,14 @@ out, so their own checks never ran. Every changed file is now in the slice, and
 the slice trees are git repositories, so "is this file committed?" checks see
 them.
 
+**At scale:** the 30 most recent commits of anything-llm (5,697 tracked
+files) replayed the same way: 30 identical new/worsened verdicts, 0
+differences, including the 3 commits that introduced findings (one an SSRF
+at `server/utils/agents/aibitat/plugins/web-browsing.js:1841`, with a slice of
+130 files). Slices held 1 to 130 files, median 14. 6,216 s vs 627 s in total: about 3.5 minutes against 21 seconds per
+pull request, 9.9x faster. Result:
+`docs/known_answer_runs/replay_anything_llm_new_vs_slice.json`.
+
 Not followed by the slice (so left to the full scan): middleware registered in
 another file that protects routes the change did not touch, values read from
 configuration, and calls RepoMap cannot resolve.

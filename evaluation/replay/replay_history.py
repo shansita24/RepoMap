@@ -17,8 +17,12 @@ limit = int(sys.argv[3]) if len(sys.argv) > 3 else 50
 out.mkdir(parents=True, exist_ok=True)
 commits = subprocess.run(["git", "-C", str(src), "log", "--no-merges", "--format=%H", f"-{limit}"], capture_output=True, text=True).stdout.split()
 caches = {m: Path(tempfile.mkdtemp(prefix=f"replay-{m}-")) for m in ("new", "slice")}
-rows = []
+prev = out / "replay.json"
+rows = json.loads(prev.read_text(encoding="utf-8")) if prev.is_file() else []   # resume: commits already replayed are kept
+done = {r["commit"] for r in rows}
 for sha in commits:
+    if sha[:10] in done:
+        continue
     parent = subprocess.run(["git", "-C", str(src), "rev-parse", f"{sha}^"], capture_output=True, text=True).stdout.strip()
     if not parent:
         continue
