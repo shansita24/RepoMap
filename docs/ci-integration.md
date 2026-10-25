@@ -192,6 +192,21 @@ makes no rule fire on the head alone; "it was guarded and is not any more" is
 close to certain. A guard rewritten into a form RepoMap does not recognise also
 looks removed, which is why the finding says to check the route.
 
+### Scheduled full scan + `REPOMAP_PR_SCOPE`
+
+`.github/workflows/full-scan.yml` (copy: `docs/ci/repomap-full-scan.yml`) scans
+the whole repository on the 1st of every month and on demand: `repomap security
+--history --external semgrep,bandit,checkov`, every reported finding to code
+scanning (category `repomap-full-scan`) and the report as an artifact for 90
+days. Deterministic, no secret, advisory. It owns the backlog.
+
+The pull-request jobs in `security.yml` read the repository variable
+`REPOMAP_PR_SCOPE`: unset or `new` keeps the merge-base comparison of the whole
+repository; `slice` makes both `repomap ci` and `repomap pr-check` analyse only
+the change's impact slice (below). Recommended path: keep `new` while running
+`slice` beside it on a sample of pull requests, compare their verdicts, then set
+`slice`.
+
 ### `--scope slice`: no whole-repository scan per pull request
 
 For repositories with a scheduled full scan (which owns the backlog), `--scope
