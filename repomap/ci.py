@@ -208,6 +208,15 @@ def render_pr_summary(security_model: dict[str, Any], tiers: dict[str, list[dict
             w(f"- **{f['severity']}** `{f['rule_id']}` at `{f['file']}:{f['line']}`: {f['title']} ({f['touch_reason']})")
         w("")
         w("</details>")
+    if tiers.get("superseded"):
+        w("")
+        w(f"<details><summary>{len(tiers['superseded'])} finding(s) present at `{base}` were replaced by a worse one "
+          "(not fixed)</summary>")
+        w("")
+        for f in tiers["superseded"]:
+            w(f"- `{f['rule_id']}` at `{f['file']}:{f['line']}` (line at the base) is now reported as `{f['superseded_by']}`")
+        w("")
+        w("</details>")
     if tiers["fixed"]:
         w("")
         w(f"<details><summary>{len(tiers['fixed'])} finding(s) present at `{base}` are gone after this change"

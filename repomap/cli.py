@@ -1124,6 +1124,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
                        "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
                        "backlog": len(tiers["backlog"]),
                        "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
+                       "superseded": [{k: f.get(k) for k in ("rule_id", "file", "line", "superseded_by")} for f in tiers.get("superseded", [])],
                        "slice": sl}
     else:
         model = analyze_repo(repo, cache_dir, rebuild=args.rebuild, since=base, progress=progress, **scan_opts)
@@ -1164,6 +1165,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
                            "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
                            "backlog": len(tiers["backlog"]),
                            "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
+                       "superseded": [{k: f.get(k) for k in ("rule_id", "file", "line", "superseded_by")} for f in tiers.get("superseded", [])],
                            "baseline": {"seconds": round(base_seconds, 1), "cache": base_model["analysis"].get("cache", {})}}
         else:
             changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)

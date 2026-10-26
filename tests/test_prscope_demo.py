@@ -138,3 +138,6 @@ def test_every_planted_change_gets_its_verdict(tmp_path, scope):
     assert tier[("sqli", "svc/store.py", 13)] == "touched"                         # comment edited inside report()
     assert not any(k[1] == "svc/legacy.py" for k in tier)                          # untouched old issue: backlog
     assert rc == 1 and ci["inconclusive"] == []
+    # the ownership finding on the delete route did not go away because it was fixed: a worse one replaced it
+    assert ci["fixed"] == []
+    assert [(x["rule_id"], x["superseded_by"]) for x in ci["superseded"]] == [("idor-missing-ownership-check", "missing-authorization")]

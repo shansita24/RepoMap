@@ -377,6 +377,20 @@ def classify(head_model: dict, head_root: Path, base_model: dict, diff: Diff) ->
         else:
             tiers["backlog"].append(f)
     fixed = [b for b in m.fixed if b.get("status", "reported") == "reported"]
+    # A base finding that disappears because a worse one took its place is not fixed: removing an auth guard turns
+    # "no ownership check" into "no authorization at all" on the same route (the PR-scope demo reported it as fixed).
+    # Same endpoint, or the same line of code, as a new or worsened finding -> superseded, and said so.
+    worse_now = tiers["new"] + tiers["worsened"]
+    texts: dict = {}
+    superseded = []
+    for b in list(fixed):
+        by = next((h for h in worse_now
+                   if diff.base_path(h["file"]) == b["file"] and (
+                       (h.get("endpoint") and h.get("endpoint") == b.get("endpoint"))
+                       or (b.get("line_text") and _line_text(head_root, h["file"], int(h.get("line") or 0), texts) == b["line_text"]))), None)
+        if by is not None:
+            fixed.remove(b)
+            superseded.append({**b, "superseded_by": by.get("rule_id")})
     # a guard present at the merge base and gone now is worse whether or not a rule fires; it joins the head's findings
     # (so reports and ci.json carry it like any other) unless a rule already reports that endpoint for the same reason
     removed = removed_controls(head_model, base_model)
@@ -385,7 +399,7 @@ def classify(head_model: dict, head_root: Path, base_model: dict, diff: Diff) ->
     if removed:
         head_model.setdefault("security", {}).setdefault("findings", []).extend(removed)
         tiers["worsened"].extend(removed)
-    return {**tiers, "fixed": fixed, "inconclusive": coverage_gaps(head_model, base_model, diff)}
+    return {**tiers, "fixed": fixed, "superseded": superseded, "inconclusive": coverage_gaps(head_model, base_model, diff)}
 
 
 def _mirror_unchanged(repo: Path, mb: str, tree: Path) -> int:
