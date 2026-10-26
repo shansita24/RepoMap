@@ -37,26 +37,6 @@ def _argv(args, out: Path, run_id: str, no_ai: bool) -> list[str]:
     return a
 
 
-def _with_baseline(banner: str, notes: list[str]) -> str:
-    """What the merge-base comparison decided (triage/baseline.py), for the comment: how many findings are this change's, and -- first, because
-    it changes how everything else reads -- where the change was not fully analysed, so an empty findings table is never taken as a clean bill."""
-    parts = [banner] if banner else []
-    gaps = [n[len("INCONCLUSIVE: "):] for n in notes if n.startswith("INCONCLUSIVE: ")]
-    if gaps:
-        shown = "; ".join(gaps[:5]) + (f"; and {len(gaps) - 5} more" if len(gaps) > 5 else "")
-        parts.insert(0, f"**Incomplete analysis, so this is not a clean result:** {len(gaps)} place(s) in this change were not fully analysed: {shown}.")
-    removed = [n[len("CONTROL REMOVED: "):] for n in notes if n.startswith("CONTROL REMOVED: ")]
-    if removed:
-        parts.insert(0, f"**Security check removed by this change ({len(removed)}):** " + "; ".join(removed[:5])
-                     + (f"; and {len(removed) - 5} more" if len(removed) > 5 else "") + ".")
-    for n in notes:
-        if n.startswith("PR BASELINE UNAVAILABLE: "):
-            parts.append("**Baseline comparison unavailable:** " + n[len("PR BASELINE UNAVAILABLE: "):] + ".")
-        elif n.startswith("PR BASELINE: "):
-            parts.append("Only findings this change introduced or made worse were investigated. " + n[len("PR BASELINE: "):] + ".")
-    return " ".join(parts)
-
-
 def _failure_comment(reason: str) -> str:
     from .triage.report import COMMENT_MARKER
     return (f"{COMMENT_MARKER}\n### RepoMap security review\n\nThe review could not be completed: {reason}\n\n"
@@ -163,12 +143,13 @@ def run(args, main) -> int:
         verified, metrics, notes, meta = _read(run_dir)
         down = [n.split(":", 1)[0].replace("scanner ", "").replace(" DID NOT RUN", "") for n in notes if n.startswith("scanner ") and "DID NOT RUN" in n]
         down = [*down, *[g.split(" (")[0] for g in gaps if g.split(" (")[0] not in down]]          # the preflight's findings count as gaps too
-        if down:                                        # a scanner that did not run is a gap in coverage, never a clean result
-            banner = (banner + " " if banner else "") + (f"**Coverage gap:** {', '.join(down)} did not run, so what it would have found is not in this "
-                                                          "review. The absence of findings from it means nothing.")
-        banner = _with_baseline(banner, notes)
+        # a scanner that did not run is a gap in coverage, never a clean result: the comment lists it under incomplete analysis (from the
+        # run's notes, plus the preflight's failures, which are not in them)
+        noted = {n.split(":", 1)[0].replace("scanner ", "").replace(" DID NOT RUN", "") for n in notes if n.startswith("scanner ") and "DID NOT RUN" in n}
+        comment_notes = list(notes) + [f"scanner {d} DID NOT RUN: the preflight found it unusable, so what it would have found is not in this "
+                                       "review" for d in down if d not in noted]
         spent = int((((metrics.get("usage") or {}).get("total")) or {}).get("hosted_tokens", 0) or 0)
-        text = pr_comment(verified, metrics, meta, banner=banner)
+        text = pr_comment(verified, metrics, meta, notes=comment_notes, banner=banner)
         comment_path.write_text(text, encoding="utf-8")
         fields = _result_fields(verified, metrics, notes, run_dir)
         fields["scanners_down"] = sorted({*fields["scanners_down"], *down})
