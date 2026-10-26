@@ -10,7 +10,6 @@ from pathlib import Path
 from test_triage_cost_and_surface import write
 from test_triage_pipeline import FILES, HYPO_ROUND, VERIFY_ROUND, Model, cfg, clients
 
-from repomap import pr_check
 from repomap.triage import pipeline as PL
 from repomap.triage.scanners import ScanReport
 from repomap.triage.schema import Finding
@@ -84,6 +83,15 @@ def test_only_what_the_pull_request_introduced_reaches_the_models(tmp_path, monk
     assert any(n.startswith("PR BASELINE: compared with the merge base") for n in res.notes)
     assert res.analyses[by_rule["B608"].id].prefilter["classification"] in ("pre_existing", "pre_existing_touched")
 
+    # the comment, from this run's own report: counts reconcile and pre-existing findings are said to be unreviewed, not safe
+    from repomap.triage import report as R
+    o = res.metrics["pr_outcomes"]                                     # what the CLI writes to triage-report.json
+    assert o["detections"] == o["unique"] + o["merged_duplicates"] and o["by_attribution"].keys() == {"new"}
+    text = R.pr_comment(res.verified, res.metrics, {"repository": str(root), "run_id": "b1"}, notes=res.notes)
+    assert "not re-investigated by AI in this review and are not necessarily safe or fixed" in text
+    assert f"From {o['detections']} scanner detection(s) attributed to this change" in text
+    assert "**Review status:" in text and "No new issues detected" not in text
+
 
 def test_a_pull_request_that_only_touches_old_code_spends_no_model_call(tmp_path, monkeypatch):
     root = write(tmp_path / "proj", FILES)
@@ -144,13 +152,3 @@ def test_slice_mode_scans_only_the_impact_slice(tmp_path, monkeypatch):
     assert all(not (p / "app" / "config.py").exists() for p in scanned)   # neither tree held it
     assert any(n.startswith("IMPACT SLICE:") for n in report["notes"])
     assert len(luna.calls) == 2
-
-
-def test_the_comment_leads_with_incomplete_analysis_and_never_reads_clean():
-    notes = ["PR BASELINE: compared with the merge base abc123: 0 new, 0 worsened; 3 pre-existing left out before any model call (1 in code "
-             "this change edits); 0 fixed by this change",
-             "INCONCLUSIVE: not-analysed at app/big.py: over the size limit (--max-file-kb), so it was not parsed"]
-    text = pr_check._with_baseline("", notes)
-    assert text.startswith("**Incomplete analysis, so this is not a clean result:** 1 place(s)")
-    assert "app/big.py" in text and "Only findings this change introduced or made worse were investigated." in text
-    assert pr_check._with_baseline("", []) == ""

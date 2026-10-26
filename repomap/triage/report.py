@@ -167,31 +167,17 @@ def _cell(text, cap: int = 170) -> str:
 
 def pr_comment(verified: list[dict], metrics: dict, meta: dict, notes: list[str] | None = None, full_report_line: str = "",
                banner: str = "") -> str:
-    """The pull-request comment: the condensed summary, then the findings themselves (file and line, severity, confidence, CWE and OWASP,
-    the fix), highest first, capped at ten rows so a large change cannot flood the thread. Advisory text only; it decides nothing."""
-    ctx = build_context(verified, metrics, meta, notes)
-    summary = _env().get_template(FORMATS["summary"]).render(**ctx).strip()
-    summary = re.sub(r"^\*\*Full report:\*\*.*$", "", summary, flags=re.M).strip()
-    rows = [*ctx["findings"], *ctx["unverified"]]
-    rows.sort(key=lambda r: (_ORDER.get(r["severity"], 5), -(r["confidence"].get("score") or 0)))
-    head, _, tail = summary.partition("\n")
-    out = [COMMENT_MARKER, head, tail.strip()]
-    if banner:
-        out.append(f"> {banner}")
-    if rows:
-        out += ["", f"#### Findings ({len(rows)})", "", "| Severity | Confidence | Location | Standard | How to fix |", "|---|---|---|---|---|"]
-        for r in rows[:_COMMENT_ROWS]:
-            loc = r["file"] + (f":{r['line_start']}" + (f"-{r['line_end']}" if r.get("line_end") and r["line_end"] != r["line_start"] else "")
-                               if r.get("line_start") else "")
-            conf = r["confidence"]["label"] + (f" ({r['confidence']['score']:.2f})" if r["confidence"].get("score") is not None else "")
-            std = (r["cwe"] or "CWE n/a") + (f" · {r['owasp'].split('-')[0]}" if r.get("owasp") else "")
-            mark = {"CONFIRMED": "", "DIRECT_REPORT": ""}.get(r["status"], f" _({r['status'].replace('_', ' ').lower()})_")
-            out.append(f"| {r['severity'].capitalize()} | {conf} | `{loc}` | {std} | **{_cell(r['title'], 70)}**{mark}<br>{_cell(r['remediation'])} |")
-        if len(rows) > _COMMENT_ROWS:
-            out.append(f"| | | | | _{len(rows) - _COMMENT_ROWS} more in the full report_ |")
+    """The pull-request comment (`pr_summary.py`): review status, counts from one population of findings, highest priority, removed
+    security controls, unresolved and incomplete analysis, AI usage, the findings with their attribution, verification, evidence and fix,
+    pre-existing findings and backlog, fixed findings. Advisory text only; it decides nothing."""
+    from . import pr_summary
+    name = Path(str(meta.get("repository", ""))).name or meta.get("repository", "")
+    header = f"{COMMENT_MARKER}\n### RepoMap security review\n{name} · run `{meta.get('run_id', '')}`"
+    m = pr_summary.build(verified, metrics, notes)
+    text = pr_summary.render(m, header=header, usage=_cost_fields(metrics), banner=banner)
     if full_report_line:
-        out += ["", full_report_line]
-    text = redact_text("\n".join(x for x in out if x is not None))
+        text += "\n" + full_report_line + "\n"
+    text = redact_text(text)
     return text if len(text) <= COMMENT_LIMIT else text[:COMMENT_LIMIT].rsplit("\n", 1)[0] + "\n\n_(truncated)_"
 
 

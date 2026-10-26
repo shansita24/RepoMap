@@ -4,7 +4,7 @@ import pytest
 
 from test_prscope import _by_id, _ci, _commit, _repo
 
-from repomap import pr_check, prscope
+from repomap import prscope
 
 GUARDED = """
 from flask import Flask
@@ -50,10 +50,3 @@ def test_a_removed_route_is_not_a_removed_guard():
                          "endpoints": [{"method": "POST", "path": "/x", "file": "a.py", "line": 3}]}}
     head = {"security": {"auth_points": [], "endpoints": []}}
     assert prscope.removed_controls(head, base) == []
-
-
-def test_the_pr_comment_leads_with_a_removed_check():
-    notes = ["CONTROL REMOVED: app.py:7: at the merge base POST /users/<id>/delete was protected by `@login_required` (decorator); "
-             "this pull request leaves it with no authentication guard"]
-    text = pr_check._with_baseline("", notes)
-    assert text.startswith("**Security check removed by this change (1):** app.py:7")

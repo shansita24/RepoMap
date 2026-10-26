@@ -515,8 +515,34 @@ class Pipeline:
         have = {f.id for f in findings}
         removed = [w for w in tiers["worsened"] if w.get("rule_id") == "security-control-removed" and w["id"] not in have]
         counts["controls_removed"] = len(removed)
-        store.update_meta(pr_baseline={"merge_base": pr_base, **counts, "fixed": len(tiers.get("fixed") or []),
-                                       "inconclusive": gaps, "base_seconds": round(tiers.get("base_seconds") or 0, 1)})
+        # The counts above are scanner DETECTIONS (one issue found by three scanners counts three times). The report needs unique issues, so
+        # pre-existing ones are also counted per logical issue (same rule family, file and line), and the lists the comment shows are kept.
+        def issue_key(d: dict) -> tuple:
+            return (str(d.get("rule_id")), d.get("file"), int(d.get("line") or 0))
+
+        def unique(items: list[dict]) -> list[dict]:
+            seen, out = set(), []
+            for d in items:
+                if issue_key(d) not in seen:
+                    seen.add(issue_key(d))
+                    out.append(d)
+            return out
+
+        touched_u, backlog_u = unique(tiers.get("touched") or []), unique(tiers.get("backlog") or [])
+        store.update_meta(pr_baseline={
+            "merge_base": pr_base, **counts, "fixed": len(tiers.get("fixed") or []),
+            "inconclusive": gaps, "base_seconds": round(tiers.get("base_seconds") or 0, 1),
+            "unique": {"pre_existing_touched": len(touched_u), "pre_existing": len(backlog_u)},
+            "touched_list": [{"title": d.get("title"), "rule": str(d.get("rule_id")).split("|")[0], "file": d.get("file"), "line": d.get("line"),
+                              "severity": d.get("severity"), "reason": d.get("touch_reason")} for d in touched_u[:50]],
+            "fixed_list": [{"title": d.get("title"), "rule": str(d.get("rule_id")).split("|")[0], "file": d.get("file"), "line": d.get("line")}
+                           for d in unique(tiers.get("fixed") or [])[:50]],
+            "superseded_list": [{"title": d.get("title"), "rule": str(d.get("rule_id")).split("|")[0], "file": d.get("file"), "line": d.get("line"),
+                                 "by": str(d.get("superseded_by")).split("|")[0]} for d in (tiers.get("superseded") or [])[:50]],
+            "removed_controls": [{"endpoint": r.get("endpoint"), "file": r.get("file"), "line": r.get("line"), "title": r.get("title"),
+                                  "severity": r.get("severity"), "cwe": r.get("cwe"), "owasp": r.get("owasp"), "evidence": r.get("evidence") or [],
+                                  "reason": r.get("worsened_reason"), "impact": r.get("impact"), "remediation": r.get("remediation")}
+                                 for r in removed]})
         mine: list[str] = []
         mine.append(f"PR BASELINE: compared with the merge base {pr_base[:12]}: {counts['new']} new, {counts['worsened']} worsened; "
                      f"{counts['pre_existing_touched'] + counts['pre_existing']} pre-existing left out before any model call "
@@ -1175,11 +1201,34 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                      "reasoning": a.reasoning, "verification_status": a.verification_status, "verifier_reasoning": a.verifier_reasoning,
                      "missing_information": a.missing_information if hasattr(a, "missing_information") else [],
                      "remediation": a.remediation or remediation_for(f.category, f"{f.rule_id} {f.title}"), "rounds": a.rounds, "failure": a.failure,
+                     # pull-request runs (baseline.py): why this finding belongs to the change ("new" / "worsened"), or None outside one
+                     "pr_attribution": f.metadata.get("pr_tier"), "pr_reason": f.metadata.get("pr_reason"),
                      "routing": {"prefilter_model": a.routing.prefilter_model, "confidence_model": a.routing.confidence_model,
                                  "hypothesis_model": a.routing.hypothesis_model, "verification_model": a.routing.verification_model,
                                  "fallback_used": a.routing.fallback_used, "hypothesis_route": a.routing.hypothesis_route,
                                  "escalated": a.routing.escalated}})
     return rows
+
+
+def pr_outcomes(findings: list[Finding]) -> dict | None:
+    """For a pull-request run: what happened to each finding attributed to the change, from the final records.
+
+    `detections` counts every scanner hit attributed to the change; a detection merged into another finding of the same issue
+    (DROPPED as DUPLICATE) is counted there and nowhere else, so every other number counts unique findings once. `by_state` is per
+    attribution ("new" / "worsened") and final state; the states sum to that attribution's unique findings."""
+    rows = [f for f in findings if (f.metadata or {}).get("pr_tier")]
+    if not rows:
+        return None
+    out: dict = {"detections": len(rows), "merged_duplicates": 0, "unique": 0, "by_attribution": {}}
+    for f in rows:
+        if f.state == State.DROPPED.value and f.drop_reason == "DUPLICATE":
+            out["merged_duplicates"] += 1
+            continue
+        tier = f.metadata["pr_tier"]
+        slot = out["by_attribution"].setdefault(tier, {})
+        slot[f.state] = slot.get(f.state, 0) + 1
+        out["unique"] += 1
+    return out
 
 
 def collect_metrics(meta: dict, findings: list[Finding], analyses: dict, clients: Clients) -> dict:
@@ -1195,6 +1244,8 @@ def collect_metrics(meta: dict, findings: list[Finding], analyses: dict, clients
             tokens[name] = {"calls": c.stats.calls, "tokens_in": c.stats.tokens_in, "tokens_out": c.stats.tokens_out,
                             "models": dict(c.stats.models_seen), "unavailable_calls": c.stats.unavailable}
     return {
+        "pr_baseline": meta.get("pr_baseline"),
+        "pr_outcomes": pr_outcomes(findings),
         "scanner": {"raw": sum((sc.get("raw_counts") or {}).values()), "unique": sum((sc.get("unique") or {}).values()),
                     "duplicates_removed": sc.get("duplicates_removed", 0), "per_scanner": sc.get("raw_counts", {}),
                     "errors": sc.get("errors", {}),
