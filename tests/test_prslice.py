@@ -103,6 +103,31 @@ def test_changed_non_code_files_get_their_own_checks(tmp_path):
     assert {"Dockerfile", "deploy/.env"} <= set(sliced["ci"]["slice"]["reasons"])
 
 
+def test_repomaps_own_output_inside_the_checkout_is_not_part_of_the_change(tmp_path):
+    """Found on a real pull request: pr-check's cache, restored into the checkout by actions/cache, was untracked, so it
+    counted as an added file and `repomap-pr/slice-cache/repomap.db` was reported as "database file committed"."""
+    repo, base = _repo(tmp_path, {"app.py": "def f():\n    return 1\n"})
+    _commit(repo, {"app.py": "def f():\n    return 2\n"})
+    cache = repo / "repomap-pr" / "slice-cache"
+    (repo / "repomap-pr" / "old-run").mkdir(parents=True)
+    (repo / "repomap-pr" / "old-run" / "repomap.db").write_bytes(b"not a real database")
+    plain = prscope.read_diff(repo, base)
+    assert "repomap-pr/old-run/repomap.db" in plain.added                          # untracked: counted by default
+    d = prscope.read_diff(repo, base, ignore=prscope.own_dirs(repo, repo / "repomap-pr", tmp_path / "elsewhere"))
+    assert d.added == set() and set(d.hunks) == {"app.py"}
+    assert prscope.own_dirs(repo, repo / "repomap-pr", tmp_path / "elsewhere") == ("repomap-pr",)
+
+    # the CLI passes its own cache directory: run `repomap ci` with the cache inside the checkout, as on a CI runner
+    import json
+
+    from repomap.cli import main
+    main(["ci", str(repo), "--base", base, "--scope", "slice", "--cache-dir", str(cache), "-q"])
+    model = json.loads((cache / "ci.json").read_text(encoding="utf-8"))
+    own = "repomap-pr/slice-cache/"                     # repomap ci's own cache; old-run/ is just an untracked file to it
+    assert not any(f["file"].startswith(own) for f in model["security"]["findings"])
+    assert not any(k.startswith(own) for k in model["ci"]["slice"]["reasons"])
+
+
 def test_whole_repository_rules_are_left_to_the_full_scan(tmp_path):
     routes = "from flask import Flask\napp = Flask(__name__)\n" + "".join(
         f"\n\n@app.get('/r{i}')\ndef r{i}():\n    return 'ok'\n" for i in range(6))

@@ -84,7 +84,27 @@ class Diff:
         return set(self.hunks) | self.added | set(self.renamed_from)
 
 
-def read_diff(repo: Path, mb: str) -> Diff:
+def own_dirs(repo: Path, *dirs) -> tuple[str, ...]:
+    """Repository-relative prefixes of RepoMap's own output/cache directories that sit inside the checkout (to pass as
+    `read_diff(ignore=...)`). Directories outside the repository are not returned."""
+    out = []
+    root = Path(repo).resolve()
+    for d in dirs:
+        if d is None:
+            continue
+        try:
+            rel = Path(d).resolve().relative_to(root).as_posix()
+        except ValueError:
+            continue
+        if rel and rel != ".":
+            out.append(rel.rstrip("/"))
+    return tuple(out)
+
+
+def read_diff(repo: Path, mb: str, ignore: tuple[str, ...] = ()) -> Diff:
+    """`ignore`: repository-relative directories whose untracked files are not part of the change -- RepoMap's own
+    output and cache directories when they sit inside the checkout (found on a real pull request: the review's own
+    cache database, `repomap-pr/slice-cache/repomap.db`, was reported as "database file committed")."""
     d = Diff()
     status = _git(repo, "diff", "--name-status", "-M", mb) or ""
     for line in status.splitlines():
@@ -94,8 +114,9 @@ def read_diff(repo: Path, mb: str) -> Diff:
         elif parts[0] == "A" and len(parts) == 2:
             d.added.add(parts[1])
     for path in (_git(repo, "ls-files", "--others", "--exclude-standard") or "").splitlines():
-        if path.strip():
-            d.added.add(path.strip())
+        path = path.strip()
+        if path and not any(path == p or path.startswith(p + "/") for p in ignore):
+            d.added.add(path)
     current = None
     for line in (_git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", mb) or "").splitlines():
         if line.startswith("+++ "):
