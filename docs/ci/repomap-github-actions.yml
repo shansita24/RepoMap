@@ -38,10 +38,22 @@ jobs:
       - name: install repomap from source (this repository is the tool itself)
         run: pip install -e .
 
+      - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
+        uses: actions/cache@v4
+        with:
+          path: .repomap
+          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.base_ref || github.event.repository.default_branch }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-
+
       - name: repomap ci
-        # REPOMAP_PR_SCOPE (repository variable): 'new' (default, merge-base comparison of the whole repository) or 'slice' (only the
+        # REPOMAP_PR_SCOPE (repository variable): 'slice' (default: only the code the change can affect is scanned, at the head and the
+        # merge base) or 'new' (a merge-base comparison of the whole repository, scanned twice per pull request). Was:
+        # 'new' (default, merge-base comparison of the whole repository) or 'slice' (only the
         # code the change can affect; the scheduled full scan in full-scan.yml owns the backlog)
-        run: repomap ci . --base auto --scope ${{ vars.REPOMAP_PR_SCOPE || 'new' }} --sarif repomap.sarif
+        run: repomap ci . --base auto --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }} --sarif repomap.sarif
         # advisory by default (exit 0)
 
       - name: upload findings to code scanning
@@ -121,8 +133,18 @@ jobs:
       - name: "scanner preflight (does each scanner really run; pr-check also runs it and reports gaps in the comment)"
         continue-on-error: true
         run: repomap preflight | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
+        uses: actions/cache@v4
+        with:
+          path: repomap-pr/slice-cache
+          key: repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.base_ref || github.event.repository.default_branch }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-
+
       - name: repomap pr-check (changed files only, hard budget, always exit 0)
-        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'new' }}
+        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
       - name: show the comment in the job summary
         if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
         run: cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"

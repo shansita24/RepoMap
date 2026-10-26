@@ -200,12 +200,20 @@ the whole repository on the 1st of every month and on demand: `repomap security
 scanning (category `repomap-full-scan`) and the report as an artifact for 90
 days. Deterministic, no secret, advisory. It owns the backlog.
 
-The pull-request jobs in `security.yml` read the repository variable
-`REPOMAP_PR_SCOPE`: unset or `new` keeps the merge-base comparison of the whole
-repository; `slice` makes both `repomap ci` and `repomap pr-check` analyse only
-the change's impact slice (below). Recommended path: keep `new` while running
-`slice` beside it on a sample of pull requests, compare their verdicts, then set
-`slice`.
+The pull-request jobs in `security.yml` analyse only the change's impact slice
+(below) by default: no whole-repository security scan per pull request. The
+repository variable `REPOMAP_PR_SCOPE=new` switches back to the merge-base
+comparison of the whole repository (two whole-repository scans per pull
+request). The slice default was set after the replays below (79 real pull
+requests, no verdict difference).
+
+What a slice run still does over the whole repository is the structural index
+(parse + call graph, no security analysis), needed to find what the change can
+reach. Parse results are cached by file content in `.repomap/`, which the jobs
+keep between runs with `actions/cache` (keyed by RepoMap's version and branch,
+falling back to the base branch's and then to the monthly full scan's). With a
+warm cache only the files a pull request changed are parsed again; a cold
+runner parses everything once, still without any security analysis.
 
 ### `--scope slice`: no whole-repository scan per pull request
 

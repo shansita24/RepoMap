@@ -36,6 +36,14 @@ jobs:
       - name: install repomap and the scanners (versions pinned)
         run: pip install -e ".[external]" "semgrep==1.177.0" "bandit==1.9.4" "checkov==3.3.19"
 
+      - name: keep RepoMap's cache for pull requests (they restore it by this prefix and parse only the files they change)
+        uses: actions/cache@v4
+        with:
+          path: .repomap
+          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.ref_name }}-
+
       - name: repomap security, whole repository, with history and the external scanners
         run: repomap security . --history --external semgrep,bandit,checkov -o repomap-full
 
