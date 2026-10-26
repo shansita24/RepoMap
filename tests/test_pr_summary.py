@@ -156,6 +156,17 @@ def test_one_issue_reported_by_two_tools_is_one_issue():
     assert pr_issue_key(native) != pr_issue_key(other_line) and pr_issue_key(native) != pr_issue_key(no_cwe)
 
 
+def test_a_scanner_finding_without_its_own_cwe_keys_by_the_derived_one():
+    """The real records: Semgrep's formatted-sql-query has an empty cwe; RepoMap's sqli has CWE-89. Same issue, one key."""
+    from repomap.triage.baseline import adapt
+    from repomap.triage.pipeline import pr_issue_key
+    sem = Finding("semgrep", "python.lang.security.audit.formatted-sql-query.formatted-sql-query", "formatted sql query", "sql-injection",
+                  "medium", "medium", "app/store.py", 15, 15, "m")
+    nat = Finding("repomap", "sqli", "SQL injection", "sql-injection", "high", "high", "app/store.py", 15, 15, "m", cwe="CWE-89")
+    assert sem.cwe == ""
+    assert pr_issue_key(adapt(sem)) == pr_issue_key(adapt(nat))
+
+
 def test_no_fixed_finding_says_so():
     assert "None: no finding present at the merge base is gone after this change." in comment([], metrics())
 

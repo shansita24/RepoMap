@@ -22,7 +22,12 @@ def _key(scanner: str, rule_id: str, category: str, cwe: str) -> str:
 
 def adapt(f: Finding) -> dict:
     md = f.metadata or {}
-    return {"id": f.id, "rule_id": _key(f.scanner, f.rule_id, f.category, f.cwe), "file": f.file, "line": f.line_start,
+    # Semgrep and Bandit findings often carry no CWE of their own; the report derives one from the category (standards.py). The key
+    # uses the same derivation, so one issue reported by two tools at one line is one issue in the pre-existing and fixed lists (on a
+    # real pull request, Semgrep's formatted-sql-query and RepoMap's sqli at store.py:15 were listed as fixed twice).
+    from .standards import standards as _std
+    cwe = f.cwe or _std(f).get("cwe") or ""
+    return {"id": f.id, "rule_id": _key(f.scanner, f.rule_id, f.category, cwe), "file": f.file, "line": f.line_start,
             "source": md.get("source") or "", "sink": md.get("sink") or "", "evidence": list(f.evidence or []),
             "severity": f.severity, "status": "reported", "confidence": f.confidence_score or 0.0, "title": f.title}
 
