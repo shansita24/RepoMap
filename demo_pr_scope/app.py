@@ -29,3 +29,9 @@ def ping():
     host = request.args.get("host")
     subprocess.run("ping -c 1 " + shlex.quote(host), shell=True)
     return "ok"
+
+
+@app.get("/orders/<int:order_id>")
+@login_required
+def get_order(order_id):
+    return {"order": store.order(order_id)}
