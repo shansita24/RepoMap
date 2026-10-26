@@ -224,6 +224,14 @@ def test_passthrough_helpers_and_local_sources_are_not_gaps():
     assert [g["where"] for g in prscope.coverage_gaps(model, None, d)] == ["a.py:6"]
 
 
+def test_a_regex_allow_list_check_is_not_an_unresolved_dependency():
+    d = prscope.Diff(hunks={"a.py": [(1, 50)]})
+    model = {"files": [], "security": {"taint_stats": {}, "unresolved_tainted_calls": [
+        {"file": "a.py", "line": 11, "callee": "_JOB.match", "source": "http-parameter", "sanitized": False, "status": "unresolved"},
+        {"file": "a.py", "line": 12, "callee": "client.dispatch", "source": "http-parameter", "sanitized": False, "status": "unresolved"}]}}
+    assert [g["where"] for g in prscope.coverage_gaps(model, None, d)] == ["a.py:12"]
+
+
 def test_taint_budget_exhaustion_is_inconclusive():
     d = prscope.Diff()
     head = {"files": [], "security": {"taint_stats": {"truncated": ["root-visits"], "skipped_large_functions": 2}}}

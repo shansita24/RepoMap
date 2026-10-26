@@ -280,7 +280,10 @@ _BROAD_SOURCE_RULES = {"src.http.fastapi", "src.file-upload"}
 #: container / string helpers: data passed to them stays in the function, nothing new is reached
 _PASSTHROUGH = {"append", "extend", "insert", "add", "update", "setdefault", "get", "pop", "remove", "discard",
                 "join", "split", "rsplit", "strip", "lstrip", "rstrip", "replace", "format", "startswith", "endswith",
-                "lower", "upper", "encode", "decode", "items", "keys", "values", "copy", "count", "index", "sort"}
+                "lower", "upper", "encode", "decode", "items", "keys", "values", "copy", "count", "index", "sort",
+                # a regular expression only tests or transforms text: `ALLOWED.match(user_input)` is validation, not a call that
+                # reaches a sink (a real allow-list fix was reported as incomplete analysis on the PR-scope fix demo)
+                "match", "fullmatch", "search", "findall", "finditer", "sub", "subn"}
 
 
 def coverage_gaps(head_model: dict, base_model: dict | None, diff: Diff) -> list[dict]:
