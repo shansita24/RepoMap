@@ -253,10 +253,13 @@ def test_blind_scan_receives_nothing_from_the_ground_truth(tmp_path):
     build(repo, IDOR)
     truth = [dict(TRUTH, benchmark="donkai", files=["app/routers/orders.py"], title="Zebra-unique-title-9000",
                   description="quokka-unique-description-7000 about orders.py")]
-    model = Scripted(investigator=[PLAN, act("list_endpoints"), FINISH] * 80)
+    no = {"match": False, "reason": "x"}
+    model = Scripted(investigator=[PLAN, act("list_endpoints"), FINISH] * 80, fast=[no] * 20)
     runs = B.run_repo("donkai", repo, truth, router_for(model), blind=True, budget=Budget(require_answers=False, max_steps=5), parallel=1,
                       cache_dir=tmp_path / "c", progress=lambda m: None)
-    sent = json.dumps(model.calls)
+    # the scoring judge runs after the scan and must see the reviewer's finding to compare with; the scan must not
+    scan_calls = [c for c in model.calls if "REVIEWER FINDING" not in c[-1]["content"]]
+    sent = json.dumps(scan_calls)
     assert "Zebra-unique-title-9000" not in sent and "quokka-unique-description-7000" not in sent
     assert "SR-0" not in sent and "benchmark" not in sent.lower().replace("benchmarks", "")
     assert "[native candidate:" not in sent          # blind: the work queue holds surfaces, never a rule-engine lead

@@ -221,6 +221,10 @@ def touch_reason(f: dict, diff: Diff, symbols_by_file: dict[str, list[dict]], la
     for path, ln in _evidence_locations(f):
         if diff.touches(path, ln):
             return f"this pull request edits its source-to-sink path ({path}:{ln})"
+    for path, ln in _evidence_locations(f):                 # a function the path runs through, edited elsewhere in its body
+        ev_fn = _enclosing_function(symbols_by_file, path, ln)
+        if ev_fn and diff.touches_range(path, ev_fn["line"], ev_fn.get("end_line") or ev_fn["line"]):
+            return f"this pull request edits `{ev_fn['qualified_name']}`, which its source-to-sink path runs through ({path}:{ln})"
     fn = _enclosing_function(symbols_by_file, f["file"], line)
     if fn and diff.touches_range(f["file"], fn["line"], fn.get("end_line") or fn["line"]):
         return f"this pull request edits the enclosing function `{fn['qualified_name']}`"
@@ -236,6 +240,12 @@ def worsened_reason(head: dict, base: dict) -> str | None:
     hs, bs = head.get("severity"), base.get("severity")
     if hs in SEV_ORDER and bs in SEV_ORDER and SEV_ORDER.index(hs) > SEV_ORDER.index(bs):
         return f"severity rose from {bs} at the merge base to {hs}"
+    # reachability: at the merge base the sink was flagged but no remote input reached it; now one does. The same
+    # unsafe line, made exploitable by this change (a new route into an old helper) -- found by the PR-scope demo.
+    if head.get("source") in REMOTE_SOURCES and base.get("source") not in REMOTE_SOURCES:
+        entry = next((e for e in head.get("evidence") or [] if "source:" in str(e) or "param:" in str(e)), "")
+        return (f"at the merge base no remote input reached this sink; now {head.get('source')} does"
+                + (f" ({str(entry).split(' — ')[0].split(' � ')[0]})" if entry else "") + ": this change makes it reachable")
     return None
 
 

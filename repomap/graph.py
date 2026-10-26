@@ -194,6 +194,18 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
         # files this caller can plausibly reach: itself, plus whatever it imports.
         reachable = {imp.resolved_file for imp in fa.imports if imp.resolved_file}
         reachable.add(fa.path)
+        # names this file binds to a repository module: `from pkg import mod` (names) / `import pkg.mod as m` (raw)
+        module_alias: dict[str, str] = {}
+        for imp in fa.imports:
+            if not imp.resolved_file or imp.kind != "internal":
+                continue
+            stem = imp.resolved_file.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+            for n in imp.names or ():
+                bound = str(n).split(" as ")[-1].strip()
+                if str(n).split(" as ")[0].strip() == stem:          # the name imported IS the module file
+                    module_alias[bound] = imp.resolved_file
+            if " as " in (imp.raw or "") and not imp.names:
+                module_alias[imp.raw.rsplit(" as ", 1)[1].strip()] = imp.resolved_file
 
         for c in fa.calls:
             name = c.callee_name
@@ -206,6 +218,16 @@ def _resolve_calls(files: list[FileAnalysis]) -> None:
                 target = f"{c.caller.rsplit('.', 1)[0]}.{expr[5:]}"
                 if any(f == fa.path for f, _ in q_by_qual.get(target, ())):
                     _mark(c, target, fa.path)
+                    continue
+            # 0b) `mod.f(...)` where this file imported `mod` as a module of the repository (`from pkg import mod`,
+            #     `import pkg.mod as mod`): the import already says which file `mod` is, so `f` is that file's
+            #     top-level `f`. Without this, every call through such a module stayed unresolved and the taint
+            #     engine stopped at it (found by the PR-scope demo: request input into store.export_rows(...)).
+            if qualified and expr.count(".") == 1:
+                mod, fn = expr.split(".")
+                tgt = module_alias.get(mod)
+                if tgt and any(f == tgt for f, _ in q_by_qual.get(fn, ())):
+                    _mark(c, fn, tgt)
                     continue
             # 1) exact qualified match (same language)
             if expr in q_by_qual:
