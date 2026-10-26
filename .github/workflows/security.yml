@@ -6,7 +6,7 @@ name: RepoMap security review
 # "required status checks" list: that is the only thing that could make them block.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'demo/**']   # demo/** : the PR-scope test (demo/pr-scope-test into demo/pr-scope-base)
   push:
     branches-ignore: [main]
   workflow_dispatch:
