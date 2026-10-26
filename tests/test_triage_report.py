@@ -173,7 +173,8 @@ def test_the_pr_comment_lists_findings_with_location_severity_confidence_standar
     std = dict(cwe="CWE-89", cwe_all=["CWE-89"], owasp="A03:2021-Injection", confidence={"label": "High", "score": 0.91, "basis": "verifier"})
     c = R.pr_comment([row(**std)], METRICS, META)
     assert c.startswith("<!-- repomap-review -->")
-    for needle in ("| Severity | Confidence | Location | Standard | How to fix |", "`app/repo.py:6`", "High (0.91)", "CWE-89 · A03:2021", "use a parameterised query"):
+    for needle in ("| # | Severity | Verification | PR | Finding | Location | CWE · OWASP |", "`app/repo.py:6`", "CWE-89 · A03:2021",
+                   "use a parameterised query"):
         assert needle in c, needle
     assert "**Full report:**" not in c
 
@@ -182,7 +183,9 @@ def test_the_pr_comment_is_capped_at_ten_rows_and_under_githubs_limit():
     many = [row(id=f"f{i}", file=f"a{i}.py", line_start=i + 1, line_end=i + 1, location=f"a{i}.py:{i + 1}-{i + 1}", title="t" * 400, remediation="x" * 5000)
             for i in range(40)]
     c = R.pr_comment(many, METRICS, META)
-    assert sum(1 for l in c.splitlines() if l.startswith("| High")) == 10 and "more in the full report" in c and len(c) < R.COMMENT_LIMIT + 100
+    from repomap.triage.pr_summary import LIST_CAP
+    assert sum(1 for l in c.splitlines() if l.startswith("| ") and "| High |" in l) == LIST_CAP == 15
+    assert "more in the full report" in c and len(c) < R.COMMENT_LIMIT + 100
 
 
 def test_the_pr_comment_escapes_table_breaking_text_and_redacts_secrets():

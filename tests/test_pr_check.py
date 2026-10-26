@@ -97,7 +97,8 @@ def test_a_scanner_that_did_not_run_is_called_out_as_a_coverage_gap(tmp_path):
 
     assert pr_check.run(ns(tmp_path), fake_main) == 0
     text = (tmp_path / "out" / "pr-comment.md").read_text(encoding="utf-8")
-    assert "Coverage gap" in text and "semgrep did not run" in text
+    assert "**Review status: Review incomplete**" in text
+    assert "**Scanner did not run:** scanner semgrep DID NOT RUN: semgrep produced no JSON (exit 1)" in text
 
 
 def test_no_workflow_step_puts_attacker_controlled_pull_request_text_into_a_shell_script():
