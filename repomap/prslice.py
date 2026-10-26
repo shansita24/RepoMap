@@ -238,13 +238,13 @@ def _drop_whole_repo_rules(model: dict) -> int:
 
 
 def run(repo: Path, merge_base: str, analyze: Callable[..., dict], *, max_files: int = 200, max_depth: int = 12,
-        forget: Callable[[Path], None] | None = None) -> dict[str, Any]:
+        forget: Callable[[Path], None] | None = None, ignore: tuple[str, ...] = ()) -> dict[str, Any]:
     """`analyze(tree, security)` runs `analyze_repo` on a tree with the caller's options. Returns prscope's tiers plus
     `slice`, `head_model` (the slice's analysis at the head) and timing."""
     import time
     t0 = time.time()
     index = analyze(repo, False)                           # structural only: symbols + resolved calls
-    diff = prscope.read_diff(repo, merge_base)
+    diff = prscope.read_diff(repo, merge_base, ignore=ignore)
     sl = compute_slice(index, diff, max_files=max_files, max_depth=max_depth)
     t1 = time.time()
     tmp = Path(tempfile.mkdtemp(prefix="repomap-slice-"))

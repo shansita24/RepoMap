@@ -605,13 +605,16 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
     out = (args.output or (repo / ".repomap")).resolve()
     out = out.parent if out.suffix else out
     run_repo, base_tree, pr_diff = repo, None, None
+    if pr_base:
+        from . import prscope as _ps
+        pr_diff = _ps.read_diff(repo, pr_base, ignore=_ps.own_dirs(repo, out))
     if pr_base and getattr(args, "pr_scope", "new") == "slice":
         # impact slice: the pipeline scans and investigates only the code the change can affect, written to a small tree;
         # the merge base's version of the same files is the baseline (prslice.py). No whole-repository scan.
         from . import prscope, prslice
         from .core import analyze_repo as _ar
         index = _ar(repo, out / "slice-cache", security=False)
-        pr_diff = prscope.read_diff(repo, pr_base)
+        pr_diff = prscope.read_diff(repo, pr_base, ignore=prscope.own_dirs(repo, out))
         sl = prslice.compute_slice(index, pr_diff)
         slice_root = out / "slice" / (args.run_id or "run")
         import shutil as _sh
@@ -1104,6 +1107,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
             return analyze_repo(tree, cache_dir, rebuild=False, progress=progress, **{**scan_opts, "security": security})
 
         res = prslice.run(repo, mb, _an, max_files=args.slice_max_files, max_depth=args.slice_max_depth,
+                          ignore=prscope.own_dirs(repo, cache_dir),
                           forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
         model = res["head_model"]
         security_model = model["security"]
@@ -1149,7 +1153,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
                     repo, mb, lambda tree, _scratch: analyze_repo(tree, cache_dir, **scan_opts),
                     forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
                 base_seconds = time.time() - t_base
-                tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb))
+                tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb, ignore=prscope.own_dirs(repo, cache_dir)))
                 scope_note = f"introduced since the merge base {mb[:12]}"
             except Exception as e:  # noqa: BLE001 -- a failed baseline must never fail the job; fall back visibly
                 print(f"baseline: {e}; falling back to --scope files (every finding in a changed file)", file=sys.stderr)
