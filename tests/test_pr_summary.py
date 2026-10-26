@@ -146,6 +146,16 @@ def test_fixed_and_superseded_are_reported_separately():
     assert "- Not fixed, replaced by a worse finding: `app/routes.py:15` No ownership check is now `missing-authorization`" in text
 
 
+def test_one_issue_reported_by_two_tools_is_one_issue():
+    from repomap.triage.pipeline import pr_issue_key
+    semgrep = {"rule_id": "formatted-sql-query|CWE-89", "file": "app/store.py", "line": 15}
+    native = {"rule_id": "sqli|CWE-89", "file": "app/store.py", "line": 15}
+    other_line = {"rule_id": "sqli|CWE-89", "file": "app/store.py", "line": 19}
+    no_cwe = {"rule_id": "debug-enabled|", "file": "app/store.py", "line": 15}
+    assert pr_issue_key(semgrep) == pr_issue_key(native)
+    assert pr_issue_key(native) != pr_issue_key(other_line) and pr_issue_key(native) != pr_issue_key(no_cwe)
+
+
 def test_no_fixed_finding_says_so():
     assert "None: no finding present at the merge base is gone after this change." in comment([], metrics())
 

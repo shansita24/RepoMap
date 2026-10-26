@@ -517,8 +517,7 @@ class Pipeline:
         counts["controls_removed"] = len(removed)
         # The counts above are scanner DETECTIONS (one issue found by three scanners counts three times). The report needs unique issues, so
         # pre-existing ones are also counted per logical issue (same rule family, file and line), and the lists the comment shows are kept.
-        def issue_key(d: dict) -> tuple:
-            return (str(d.get("rule_id")), d.get("file"), int(d.get("line") or 0))
+        issue_key = pr_issue_key
 
         def unique(items: list[dict]) -> list[dict]:
             seen, out = set(), []
@@ -1208,6 +1207,14 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                                  "fallback_used": a.routing.fallback_used, "hypothesis_route": a.routing.hypothesis_route,
                                  "escalated": a.routing.escalated}})
     return rows
+
+
+def pr_issue_key(d: dict) -> tuple:
+    """One logical issue among baseline.adapt()-shaped records (`rule_id` is "family|CWE"): the same file and line with the same CWE is one
+    issue whichever tool reported it (Semgrep's formatted-sql-query and RepoMap's sqli at one line were listed twice as fixed on a real
+    pull request); without a CWE, the rule family decides."""
+    family, _, cwe = str(d.get("rule_id") or "").partition("|")
+    return (d.get("file"), int(d.get("line") or 0), cwe or family)
 
 
 def pr_outcomes(findings: list[Finding]) -> dict | None:
