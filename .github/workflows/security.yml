@@ -6,7 +6,7 @@ name: RepoMap security review
 # "required status checks" list: that is the only thing that could make them block.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'demo/**']   # demo/** : the PR-scope test (demo/pr-scope-test into demo/pr-scope-base)
   push:
     branches-ignore: [main]
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
       - name: repomap ci
         # REPOMAP_PR_SCOPE (repository variable): 'new' (default, merge-base comparison of the whole repository) or 'slice' (only the
         # code the change can affect; the scheduled full scan in full-scan.yml owns the backlog)
-        run: repomap ci . --base auto --scope ${{ vars.REPOMAP_PR_SCOPE || 'new' }} --sarif repomap.sarif
+        run: repomap ci . --base auto --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }} --sarif repomap.sarif
         # advisory by default (exit 0)
 
       - name: upload findings to code scanning
@@ -122,7 +122,7 @@ jobs:
         continue-on-error: true
         run: repomap preflight | tee -a "$GITHUB_STEP_SUMMARY"
       - name: repomap pr-check (changed files only, hard budget, always exit 0)
-        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'new' }}
+        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
       - name: show the comment in the job summary
         if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
         run: cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
