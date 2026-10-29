@@ -1,6 +1,6 @@
 """RepoMap — a language-neutral repository intelligence & security platform."""
 
-__version__ = "0.33.0"
+__version__ = "1.0.0"
 
 # Bumped when the parse pipeline / IR shape changes in a way that should force a
 # full re-index. Individual analyzers also carry their own ``version``.
@@ -10,11 +10,14 @@ PIPELINE_VERSION = 5
 
 # Security layer versions — a bump forces `repomap security` to recompute
 # (the parse cache in `files` is untouched).
-TAINT_VERSION = 3   # v2: fns/call resolution keyed by (file, qualified_name) instead of
+TAINT_VERSION = 4   # v2: fns/call resolution keyed by (file, qualified_name) instead of
                     #     qualified_name alone — two files defining a same-named function
                     #     no longer collide and silently corrupt/drop each other's findings
                     # v3: per-root visit budget + `truncated` in taint stats; the old global
                     #     8000-visit cap silently starved later files once calls resolved better
+                    # v4: source patterns case-sensitive, framework-tagged ones only where the
+                    #     framework is imported, none inside plain string literals; `src.file-upload`
+                    #     no longer matches any `.file` attribute
 RULES_VERSION = 24# v2: llm-excessive-agency; v3: llm-prompt-injection-surface;
                     # v4: sqli-credential-exposure + impact/nist/mitre fields on every rule;
                     # v5: AuthPoint(kind="ownership-check") — was declared in the schema,

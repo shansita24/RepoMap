@@ -97,7 +97,8 @@ def test_a_scanner_that_did_not_run_is_called_out_as_a_coverage_gap(tmp_path):
 
     assert pr_check.run(ns(tmp_path), fake_main) == 0
     text = (tmp_path / "out" / "pr-comment.md").read_text(encoding="utf-8")
-    assert "Coverage gap" in text and "semgrep did not run" in text
+    assert "**Review status: Review incomplete**" in text
+    assert "**Scanner did not run:** scanner semgrep DID NOT RUN: semgrep produced no JSON (exit 1)" in text
 
 
 def test_no_workflow_step_puts_attacker_controlled_pull_request_text_into_a_shell_script():
@@ -111,8 +112,12 @@ def test_no_workflow_step_puts_attacker_controlled_pull_request_text_into_a_shel
 
 def test_the_workflow_pins_every_scanner_installs_gitleaks_with_a_checksum_and_runs_the_preflight():
     yml = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
-    for pin in ('"semgrep==', '"bandit==', '"checkov=='):
-        assert pin in yml, pin
+    # every install goes through constraints.txt, which pins each scanner and the parser
+    assert all("-c constraints.txt" in line for line in yml.splitlines() if "pip install" in line)
+    pins = (ROOT / "constraints.txt").read_text(encoding="utf-8")
+    for pin in ("semgrep==", "bandit==", "checkov==", "tree-sitter==", "tree-sitter-language-pack=="):
+        assert f"\n{pin}" in pins, pin
+    assert "--grammars" in yml
     assert "gitleaks_${GITLEAKS_VERSION}_linux_x64" in yml and "sha256sum -c" in yml and "GITLEAKS_SHA256" in yml
     assert "repomap preflight" in yml
     assert "semgrep bandit checkov\n" not in yml                    # no unpinned install line left
@@ -123,4 +128,5 @@ def test_the_sarif_upload_has_the_permissions_a_private_repo_needs_and_can_never
     d = yaml.safe_load((ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8"))
     assert d["permissions"]["actions"] == "read" and d["permissions"]["security-events"] == "write"
     step = next(s for s in d["jobs"]["repomap-ci"]["steps"] if "upload-sarif" in s.get("uses", ""))
-    assert step["continue-on-error"] is True and step["uses"].endswith("@v4")
+    import re
+    assert step["continue-on-error"] is True and re.fullmatch(r"github/codeql-action/upload-sarif@[0-9a-f]{40}", step["uses"])

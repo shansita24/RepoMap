@@ -19,10 +19,11 @@ from the IR.
 """
 from __future__ import annotations
 
+import builtins as _builtins
 import re
 from dataclasses import asdict
 
-from .catalog import Catalog, MARKUP_SINKS
+from .catalog import Catalog, MARKUP_SINKS, source_scopes
 from .model import DataFlowPath, DataFlowStep, FileAnalysis
 
 _IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
@@ -38,8 +39,22 @@ _ROOT_VISITS = 400        # inter-procedural visits allowed below one root funct
 _MAX_FN_ASSIGNS = 400     # skip taint for pathologically large functions
 
 
+#: names a bare Python call can resolve to without being repository code (len, str, print, ...): not a gap
+_PY_BUILTINS = frozenset(dir(_builtins))
+
+
 def _idents(text: str) -> set[str]:
     return set(_IDENT.findall(text or ""))
+
+
+def _pick(names, tainted: dict[str, tuple]) -> str:
+    """Which of several tainted identifiers an expression's taint is taken from.
+
+    Was `next(iter(set))`: Python randomises str hashes per process, so the choice -- and with it the reported
+    path and even the `sanitized` flag (`clean + raw` came out sanitised or not depending on the run) -- changed
+    between runs of the same code on the same tree. Unsanitised first, because one raw input reaching a sink is
+    enough; then by name, so the result is reproducible."""
+    return min(names, key=lambda n: (bool(tainted[n][2]), n))
 
 
 class _Fn:
@@ -58,6 +73,7 @@ class _Fn:
 def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
         *, max_hops: int = 3) -> dict:
     cat = catalog or Catalog()
+    scopes = source_scopes(files)
 
     # -- index functions by (file, qualified name) ----------------------
     # Python's own __qualname__ convention (which the analyzers mirror) does
@@ -107,6 +123,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
     root_visits = [0]
     truncated: set[str] = set()
     skipped_large = [0]
+    dead_ends: dict[tuple, dict] = {}
 
     # work item: (fn_qual, {tainted_ident: (source_cat, [steps], sanitized)}, hops)
     def analyse(fn: _Fn, seed: dict[str, tuple], hops: int, visiting: frozenset):
@@ -132,13 +149,13 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
         for _ in range(len(fn.assigns) + 1):
             changed = False
             for a in fn.assigns:
-                src_pat = cat.match_source(a.rhs, fn.language)
+                src_pat = cat.match_source(a.rhs, fn.language, scopes.get(fn.file))
                 rhs_ids = set(a.rhs_names) | _idents(a.rhs)
                 hit = rhs_ids & tainted.keys()
                 if not src_pat and not hit:
                     continue
                 if hit:
-                    base_cat, steps, san = tainted[next(iter(hit))]
+                    base_cat, steps, san = tainted[_pick(hit, tainted)]
                 else:
                     base_cat, steps, san = src_pat.subcategory, [], False
                 san_pat = (_real_sanitizer(cat.match_sanitizer(a.rhs_call or "", fn.language), a.rhs)
@@ -175,7 +192,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             # also: a source used directly as an argument
             direct_src = None
             for arg in c.args:
-                p = cat.match_source(arg, fn.language)
+                p = cat.match_source(arg, fn.language, scopes.get(fn.file))
                 if p:
                     direct_src = p
                     break
@@ -189,7 +206,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                     arg_sanitizer = sp
                     break
             if hit_vars:
-                base_cat, steps, san = tainted[hit_vars[0]]
+                base_cat, steps, san = tainted[_pick(hit_vars, tainted)]
             else:
                 base_cat, steps, san = direct_src.subcategory, [
                     DataFlowStep("source", c.args[0][:120], fn.file, c.line,
@@ -213,6 +230,32 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                 seen_ids.add(dfp.id)
                 paths.append(dfp)
 
+        # where tainted data leaves what the engine can follow: an argument to a call it could not resolve to repository
+        # code or a known library. Not a finding -- the path may well end safely -- but a gap: a sink behind that call
+        # would be invisible, so a pull-request review must not read "no finding" there as "safe".
+        for c in fn.calls:
+            if c.status not in ("unresolved", "ambiguous") or cat.match_sink(c.callee_expr, fn.language):
+                continue
+            expr = (c.callee_expr or c.callee_name or "").split("(")[0]
+            if fn.language == "python" and "." not in expr and expr in _PY_BUILTINS:
+                continue
+            if "." not in expr and any(a.target == expr for a in fn.assigns):
+                continue                     # a local alias (`w = lines.append`), not code the engine failed to find
+            arg_ids: set[str] = set()
+            for arg in c.args:
+                arg_ids |= _idents(arg)
+            hit = arg_ids & tainted.keys()
+            if hit:
+                key = (fn.file, c.line, expr)
+                if key not in dead_ends:
+                    base_cat, steps, san = tainted[_pick(hit, tainted)]
+                    origin = steps[0].note if steps and steps[0].kind in ("source", "param") else None
+                    dead_ends[key] = {"file": fn.file, "line": c.line, "callee": expr[:120], "status": c.status,
+                                      "function": fn.qual, "source": base_cat, "source_rule": origin,
+                                      "sanitized": bool(san), "hops": hops}
+                elif hops < dead_ends[key]["hops"]:
+                    dead_ends[key]["hops"] = hops                    # the shortest route from a source is what counts
+
         # inter-procedural: pass tainted args into resolved callees
         if hops < max_hops:
             for c in fn.calls:
@@ -227,7 +270,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                     ids = _idents(arg_text)
                     hit = ids & tainted.keys()
                     if hit:
-                        base_cat, steps, san = tainted[next(iter(hit))]
+                        base_cat, steps, san = tainted[_pick(hit, tainted)]
                         new_seed[pname] = (
                             base_cat,
                             list(steps) + [DataFlowStep(
@@ -236,7 +279,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
                                 f"-> param {pname}")],
                             san)
                     else:
-                        sp = cat.match_source(arg_text, fn.language)
+                        sp = cat.match_source(arg_text, fn.language, scopes.get(fn.file))
                         if sp:
                             new_seed[pname] = (sp.subcategory, [DataFlowStep(
                                 "source", arg_text[:120], fn.file, c.line, fn.qual,
@@ -260,6 +303,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
 
     return {
         "data_flow_paths": [_p2d(p) for p in paths],
+        "unresolved_tainted_calls": sorted(dead_ends.values(), key=lambda d: (d["file"], d["line"], d["callee"])),
         "stats": {
             "visits": visits[0],
             "truncated": sorted(truncated),
@@ -268,6 +312,7 @@ def run(files: list[FileAnalysis], endpoints, catalog: Catalog | None = None,
             "by_sink": _count(p.sink_category for p in paths),
             "sanitized": sum(1 for p in paths if p.sanitized),
             "inter_procedural": sum(1 for p in paths if p.hops > 0),
+            "unresolved_tainted_calls": len(dead_ends),
         },
     }
 

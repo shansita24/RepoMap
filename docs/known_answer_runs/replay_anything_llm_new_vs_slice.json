@@ -1,0 +1,398 @@
+[
+ {
+  "commit": "a355703427",
+  "new_s": 288.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 39.5,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 7
+ },
+ {
+  "commit": "0bfa067e40",
+  "new_s": 296.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 44.2,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 61
+ },
+ {
+  "commit": "a67e4d69bf",
+  "new_s": 310.3,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 22.4,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 3
+ },
+ {
+  "commit": "def386078d",
+  "new_s": 290.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 21.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 3
+ },
+ {
+  "commit": "ed3fd6bda2",
+  "new_s": 294.6,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 46.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 76
+ },
+ {
+  "commit": "acc3c6a518",
+  "new_s": 293.6,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 29.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 24
+ },
+ {
+  "commit": "4aa98318e2",
+  "new_s": 254.5,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 12.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 8
+ },
+ {
+  "commit": "9e460a6c67",
+  "new_s": 263.8,
+  "new_scope": "new",
+  "new": [
+   [
+    "gha-unpinned-action",
+    ".github/workflows/lint.yaml",
+    31
+   ]
+  ],
+  "new_inconclusive": 0,
+  "slice_s": 19.0,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "gha-unpinned-action",
+    ".github/workflows/lint.yaml",
+    31
+   ]
+  ],
+  "slice_inconclusive": 1,
+  "slice_files": 1
+ },
+ {
+  "commit": "593dfedc7a",
+  "new_s": 267.4,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 21.3,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 3
+ },
+ {
+  "commit": "c09759673f",
+  "new_s": 273.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 39.3,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 52
+ },
+ {
+  "commit": "a8b5f30abf",
+  "new_s": 212.6,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 11.3,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 14
+ },
+ {
+  "commit": "33b5b23773",
+  "new_s": 158.0,
+  "new_scope": "new",
+  "new": [
+   [
+    "ssrf",
+    "server/utils/helpers/customModels.js",
+    1635
+   ]
+  ],
+  "new_inconclusive": 0,
+  "slice_s": 21.5,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "ssrf",
+    "server/utils/helpers/customModels.js",
+    1635
+   ]
+  ],
+  "slice_inconclusive": 0,
+  "slice_files": 63
+ },
+ {
+  "commit": "8676b0e2fb",
+  "new_s": 229.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 20.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 8
+ },
+ {
+  "commit": "1717374833",
+  "new_s": 219.8,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 18.1,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 1
+ },
+ {
+  "commit": "128a01575a",
+  "new_s": 213.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 18.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 2
+ },
+ {
+  "commit": "83519e23f3",
+  "new_s": 218.1,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 33.5,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 51
+ },
+ {
+  "commit": "d7cf2459cd",
+  "new_s": 217.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 21.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 5
+ },
+ {
+  "commit": "5fd2eab7e5",
+  "new_s": 160.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 21.5,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 65
+ },
+ {
+  "commit": "c3e7ce3e85",
+  "new_s": 188.8,
+  "new_scope": "new",
+  "new": [
+   [
+    "ssrf",
+    "server/utils/agents/aibitat/plugins/web-browsing.js",
+    1841
+   ]
+  ],
+  "new_inconclusive": 0,
+  "slice_s": 52.2,
+  "slice_scope": "slice",
+  "slice": [
+   [
+    "ssrf",
+    "server/utils/agents/aibitat/plugins/web-browsing.js",
+    1841
+   ]
+  ],
+  "slice_inconclusive": 0,
+  "slice_files": 130
+ },
+ {
+  "commit": "a536b731d9",
+  "new_s": 201.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 11.4,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 11
+ },
+ {
+  "commit": "1f20188bd3",
+  "new_s": 148.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 21.6,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 114
+ },
+ {
+  "commit": "415e554ea7",
+  "new_s": 127.3,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 8.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 21
+ },
+ {
+  "commit": "6c3085f8d4",
+  "new_s": 128.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 9.3,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 23
+ },
+ {
+  "commit": "5bccde222a",
+  "new_s": 138.2,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 6.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 5
+ },
+ {
+  "commit": "c2c165f484",
+  "new_s": 142.7,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 9.0,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 21
+ },
+ {
+  "commit": "8a33991da6",
+  "new_s": 146.7,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 12.9,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 44
+ },
+ {
+  "commit": "8f1bedf58b",
+  "new_s": 137.0,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 7.5,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 5
+ },
+ {
+  "commit": "6bc238b8d5",
+  "new_s": 139.9,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 9.7,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 26
+ },
+ {
+  "commit": "b52b4c28fc",
+  "new_s": 132.4,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 7.8,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 9
+ },
+ {
+  "commit": "5db1455da7",
+  "new_s": 124.6,
+  "new_scope": "new",
+  "new": [],
+  "new_inconclusive": 0,
+  "slice_s": 6.4,
+  "slice_scope": "slice",
+  "slice": [],
+  "slice_inconclusive": 0,
+  "slice_files": 3
+ }
+]

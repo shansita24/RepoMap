@@ -134,6 +134,7 @@ DROP_REASONS = {
     "NOT_SELECTED": "the finding is not among those this run was asked to investigate (--only)",
     "GROUPED": "the same repeatable defect as another finding; it is investigated once, at the representative, and listed with its locations",
     "OUT_OF_SCOPE": "the finding is in a file this run was not asked to review (a branch or pull-request run reviews the files it changed)",
+    "PRE_EXISTING": "the finding is already present at the merge base and this pull request does not make it worse: it is not this change's to fix",
     "FRAMEWORK_MISMATCH": "the rule is written for a framework the repository does not use (for example a Django rule on a Flask project)",
     "GUARD_PRESENT": "the control the rule says is missing is present next to the flagged code",
 }

@@ -69,3 +69,44 @@ def test_unique_qualname_still_resolves_without_needing_reachability():
 
     assert a.calls[0].status == "resolved"
     assert a.calls[0].callee_file == "b.py"
+
+
+def test_suffix_match_is_on_whole_segments_only():
+    # step 2 of resolution: `obj.Cart.total` must reach `shop.Cart.total`; `obj.art.total` must not, although
+    # "art.total" is a raw suffix of it (the tail index replaced a scan of every name with
+    # `q.endswith("." + suffix)`; same contract)
+    lib = _fa("lib.py", symbols=[_fn("lib.py", "shop.Cart.total")])
+    app = _fa("app.py", calls=[_call("app.py", "obj.Cart.total", caller="main"),
+                               _call("app.py", "obj.art.total", caller="main", line=6)])
+    build([lib, app])
+    whole, partial = app.calls
+    assert (whole.status, whole.callee_symbol) == ("resolved", "shop.Cart.total")
+    assert partial.status != "resolved"
+
+
+def test_suffix_match_with_two_candidates_is_not_resolved():
+    lib = _fa("lib.py", symbols=[_fn("lib.py", "a.Cart.total"), _fn("lib.py", "b.Cart.total", line=9)])
+    app = _fa("app.py", calls=[_call("app.py", "x.Cart.total", caller="main")])
+    build([lib, app])
+    assert app.calls[0].status != "resolved"
+
+
+def test_a_call_through_an_imported_module_resolves_to_that_module():
+    # `from pkg import store` then `store.report(...)`: the import says which file `store` is
+    app = _fa("pkg/app.py", calls=[_call("pkg/app.py", "store.report", caller="handler")],
+              imports=[Import(file="pkg/app.py", language="python", raw="from pkg import store", module="pkg", names=["store"],
+                              kind="internal", resolved_file="pkg/store.py").finalize()])
+    store = _fa("pkg/store.py", symbols=[_fn("pkg/store.py", "report")])
+    other = _fa("pkg/other.py", symbols=[_fn("pkg/other.py", "report")])
+    build([app, store, other])
+    assert (app.calls[0].status, app.calls[0].callee_file) == ("resolved", "pkg/store.py")
+
+
+def test_a_function_imported_by_name_is_not_taken_for_a_module():
+    # `from pkg.store import report` binds a function, not the module: `report.x(...)` must not resolve into store.py
+    app = _fa("pkg/app.py", calls=[_call("pkg/app.py", "report.x", caller="handler")],
+              imports=[Import(file="pkg/app.py", language="python", raw="from pkg.store import report", module="pkg.store",
+                              names=["report"], kind="internal", resolved_file="pkg/store.py").finalize()])
+    store = _fa("pkg/store.py", symbols=[_fn("pkg/store.py", "x")])
+    build([app, store])
+    assert app.calls[0].callee_file != "pkg/store.py"

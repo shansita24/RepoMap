@@ -57,6 +57,26 @@ class LangSpec:
     _q: dict = field(default_factory=dict, repr=False)
 
 
+def check_grammars(specs: list[LangSpec] | None = None) -> dict[str, str]:
+    """Load (downloading if needed) every tree-sitter grammar RepoMap uses: {language: "ok" | error}. A grammar that cannot
+    load makes its files `unsupported`, which a scan would otherwise only report as coverage, so CI runs this up front
+    (`repomap preflight --grammars`)."""
+    if not _TS_OK:
+        return {"tree-sitter": "tree_sitter_language_pack is not importable"}
+    if specs is None:
+        from .specs import build_specs
+        specs = build_specs()
+    out: dict[str, str] = {}
+    for spec in specs:
+        try:
+            get_language(spec.ts_name)
+            get_parser(spec.ts_name)
+            out[spec.name] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            out[spec.name] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
 class TreeSitterAnalyzer(LanguageAnalyzer):
     name = "tree-sitter"
     version = 10  # v10: Next.js route files are endpoints; v9: a one-argument `x.get('/p')` is not a route; v8: HTTP-client receivers (axios.create) are not routes; v7: Spring method-level @RequestMapping + ASP.NET [controller]; v4: Call.args + Assign facts; v5: routes must start with "/" or "*",

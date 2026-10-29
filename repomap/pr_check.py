@@ -28,6 +28,8 @@ def _argv(args, out: Path, run_id: str, no_ai: bool) -> list[str]:
          "--time-limit", str(args.max_seconds), "-o", str(out), "--run-id", run_id]
     if args.triage_config:
         a += ["--triage-config", str(args.triage_config)]
+    if getattr(args, "pr_scope", "new") == "slice":
+        a += ["--pr-scope", "slice"]
     if args.scanners:
         a += ["--scanners", args.scanners]
     if no_ai:
@@ -141,11 +143,13 @@ def run(args, main) -> int:
         verified, metrics, notes, meta = _read(run_dir)
         down = [n.split(":", 1)[0].replace("scanner ", "").replace(" DID NOT RUN", "") for n in notes if n.startswith("scanner ") and "DID NOT RUN" in n]
         down = [*down, *[g.split(" (")[0] for g in gaps if g.split(" (")[0] not in down]]          # the preflight's findings count as gaps too
-        if down:                                        # a scanner that did not run is a gap in coverage, never a clean result
-            banner = (banner + " " if banner else "") + (f"**Coverage gap:** {', '.join(down)} did not run, so what it would have found is not in this "
-                                                          "review. The absence of findings from it means nothing.")
+        # a scanner that did not run is a gap in coverage, never a clean result: the comment lists it under incomplete analysis (from the
+        # run's notes, plus the preflight's failures, which are not in them)
+        noted = {n.split(":", 1)[0].replace("scanner ", "").replace(" DID NOT RUN", "") for n in notes if n.startswith("scanner ") and "DID NOT RUN" in n}
+        comment_notes = list(notes) + [f"scanner {d} DID NOT RUN: the preflight found it unusable, so what it would have found is not in this "
+                                       "review" for d in down if d not in noted]
         spent = int((((metrics.get("usage") or {}).get("total")) or {}).get("hosted_tokens", 0) or 0)
-        text = pr_comment(verified, metrics, meta, banner=banner)
+        text = pr_comment(verified, metrics, meta, notes=comment_notes, banner=banner)
         comment_path.write_text(text, encoding="utf-8")
         fields = _result_fields(verified, metrics, notes, run_dir)
         fields["scanners_down"] = sorted({*fields["scanners_down"], *down})

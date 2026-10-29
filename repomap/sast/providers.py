@@ -46,12 +46,13 @@ class ProviderError(RuntimeError):
     """One call failed (network, auth, quota, malformed response)."""
 
     def __init__(self, message: str, *, retryable: bool = False, fatal: bool = False, retry_after: float | None = None,
-                 quota_exhausted: bool = False):
+                 quota_exhausted: bool = False, too_large: bool = False):
         super().__init__(message)
         self.retryable = retryable          # worth retrying the same provider
         self.fatal = fatal                  # this provider cannot work (bad key, unknown model)
         self.retry_after = retry_after      # seconds the provider asked us to wait (Retry-After header, or "retry in 12s" in the body)
         self.quota_exhausted = quota_exhausted   # a per-day (not per-minute) quota is spent: waiting a minute will not help
+        self.too_large = too_large          # this one request exceeds a per-minute token limit: waiting cannot help, a smaller one can
 
 
 @dataclass
@@ -132,8 +133,11 @@ def _post(url: str, body: dict, headers: dict, timeout: int, secrets: tuple[str,
         detail = scrub(raw[:400], secrets)
         auth = e.code in (401, 403)
         wait, daily = _rate_limit_hints(e, raw)
-        raise ProviderError(f"HTTP {e.code}: {detail}", retryable=e.code in (408, 409, 425, 429, 500, 502, 503, 504) and not (e.code == 429 and daily),
-                            fatal=auth or e.code == 404, retry_after=wait, quota_exhausted=bool(e.code == 429 and daily))
+        # Groq: "Request too large for model ... on tokens per minute": the request alone is over the limit, so no wait helps
+        too_large = e.code in (413, 429) and "request too large" in raw.lower()
+        raise ProviderError(f"HTTP {e.code}: {detail}",
+                            retryable=e.code in (408, 409, 425, 429, 500, 502, 503, 504) and not (e.code == 429 and daily) and not too_large,
+                            fatal=auth or e.code == 404, retry_after=wait, quota_exhausted=bool(e.code == 429 and daily), too_large=too_large)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ProviderError(f"network error: {scrub(str(e), secrets)}", retryable=True)
     except ValueError as e:
@@ -303,23 +307,33 @@ class ProviderChain:
             if p.name in self.dead:
                 errors.append(f"{p.name}: {self.dead[p.name]}")
                 continue
+            limit = max_tokens
             for attempt in range(self.retries + 1):
                 try:
-                    r = p.chat(messages, max_tokens=max_tokens, temperature=temperature, timeout=timeout)
+                    r = p.chat(messages, max_tokens=limit, temperature=temperature, timeout=timeout)
                     with self._lock:
                         self.usage.add(r.usage)
                         self.by_model.setdefault(r.model, Usage()).add(r.usage)
                         self.served[p.name] = self.served.get(p.name, 0) + 1
                     return r
                 except ProviderError as e:
-                    if e.fatal:
+                    if e.fatal or getattr(e, "quota_exhausted", False):
+                        # a daily quota will not come back within this run: skip the provider for the rest of it instead of asking again
+                        # for every finding
                         self.dead[p.name] = str(e)[:160]
                         errors.append(f"{p.name}: {self.dead[p.name]}")
                         break
+                    if getattr(e, "too_large", False) and limit > 512 and attempt < self.retries:
+                        # ask again at once for less output; below 512 tokens the answer would be cut, so the next provider is tried
+                        limit = max(512, limit // 2)
+                        with self._lock:
+                            self.retry_count += 1
+                        continue
                     if e.retryable and attempt < self.retries:
                         with self._lock:
                             self.retry_count += 1
-                        self._sleep(min(60.0, 2.0 * 3 ** attempt))      # 2, 6, 18, 54 s: rides out a short outage
+                        # 2, 6, 18, 54 s rides out a short outage; a rate limit's own wait (Retry-After) is honoured when longer
+                        self._sleep(min(60.0, max(2.0 * 3 ** attempt, float(e.retry_after or 0))))
                         continue
                     errors.append(f"{p.name}: {str(e)[:160]}")
                     break                       # a rejected request is not a dead provider: only auth/404 are fatal

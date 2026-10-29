@@ -15,6 +15,29 @@ agent consumes them only through a stable tool API (`repomap/query.py`) and alwa
 has a deterministic fallback — the LLM reasons and orchestrates, it is never the
 source of truth.
 
+**Complete production reference, with architecture diagrams: [docs/REFERENCE.md](docs/REFERENCE.md).**
+
+## Use it in CI (any GitHub repository)
+
+Copy [`docs/ci/consumer/repomap.yml`](docs/ci/consumer/repomap.yml) to `.github/workflows/repomap.yml`. It runs three jobs:
+
+- **gate** (`mode: ci`): deterministic. It sends the findings a pull request **introduced or made worse** to code scanning,
+  and blocks the merge only if you set `REPOMAP_FAIL_ON`.
+- **review** (`mode: review`): the agentic review. It posts one comment per PR, updated in place on every push, and runs
+  under a hard token and time budget. Pre-existing issues are left out before any model call, so they cost no tokens.
+- **full-scan** (monthly): the whole repository and its git history. It owns the backlog.
+
+```yaml
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }
+- uses: shansita24/RepoMap@v1.0.0      # installs RepoMap from this tag, all versions pinned
+  with: { mode: review, scope: slice }
+```
+
+PRs are scanned by **impact slice** by default. Only the code a change can affect is analysed, at the head and at the
+merge base, so a PR never costs a whole-repository scan. What the slice cannot follow is reported as *inconclusive*,
+never as clean. Do not `pip install repomap`: that name on PyPI is not this project.
+
 ## What it does
 
 | Command | Deterministic? | Output |
@@ -61,6 +84,7 @@ cd repomap
 pip install -e .                 # core (Tier A + B + SCIP reader)
 pip install -e ".[memory]"       # + semantic memory (sqlite-vec, fastembed)
 pip install -e ".[external]"     # + Semgrep, Bandit for `security --external`
+pip install -c constraints.txt -e ".[triage,external]"   # CI: the pinned, tested versions
 ```
 
 Python ≥ 3.10. Core deps: `tree-sitter` + `tree-sitter-language-pack` (grammars
@@ -193,7 +217,7 @@ invalidation; memory rows are hash-gated per item; multi-repo, multi-run.
 
 ## Docs
 
-`docs/architecture-current.md` · `architecture-future.md` · `roadmap.md` ·
+**[`docs/REFERENCE.md`](docs/REFERENCE.md)** (start here) · `docs/architecture-current.md` · `architecture-future.md` · `roadmap.md` ·
 `ir.md` · `security-engine.md` · `taint-analysis.md` · `security-rules.md` ·
 `external-scanners.md` · `agent-architecture.md` · `agent-tools.md` ·
 `dependency-analysis` (in `security-engine.md`) · `evaluation.md` ·
@@ -226,6 +250,6 @@ repomap/
   report_json.py report_md.py report_security.py
   agent/            llm · tools · planner · hypotheses · validator · investigator
   cli.py
-tests/              122 tests (5 skip w/o an optional binary/model/local LLM) · fixtures/poly
+tests/              1547 tests (a few skip without an optional binary; the CLI smoke test is opt-in) · fixtures/poly
                    (mixed-language) · fixtures/security/<lang>/{vulnerable,safe}
 ```

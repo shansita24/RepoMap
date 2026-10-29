@@ -1,0 +1,11 @@
+# Pinned versions for CI installs: `pip install -c constraints.txt -e ".[triage]"`. A scanner or parser upgrade can change what a
+# scan finds, so CI moves to a new version only when this file changes (and the cache keys, which hash it, start fresh).
+tree-sitter==0.26.0
+tree-sitter-language-pack==1.16.2
+PyYAML==6.0.3
+Jinja2==3.1.6
+semgrep==1.177.0
+bandit==1.9.4
+checkov==3.3.19
+# semgrep exits silently with newer opentelemetry-api releases
+opentelemetry-api==1.37.0

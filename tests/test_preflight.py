@@ -97,7 +97,8 @@ def test_pr_check_states_a_preflight_failure_in_the_comment_and_the_dashboard_an
     a.dashboard_dir, a.dashboard_url, a.pr_number, a.pr_title = str(tmp_path / "dash"), None, 5, "t"
     assert pr_check.run(a, fake_main) == 0
     text = (tmp_path / "out" / "pr-comment.md").read_text(encoding="utf-8")
-    assert "Coverage gap" in text and "semgrep did not run" in text
+    assert "review incomplete" in text.lower()
+    assert "**Scanner did not run:** scanner semgrep DID NOT RUN: the preflight found it unusable" in text
     from repomap import dashboard as D
     rec = D.Registry(tmp_path / "dash").list()[0]
     assert "semgrep" in D.Registry(tmp_path / "dash").get(rec["key"])["scanners_down"]

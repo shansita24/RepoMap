@@ -88,7 +88,7 @@ def analyze_repo(
         store.put_stubs(repo_id, stub_fas)
 
     # -- 2. resolve each planned file against the cache -----------------
-    n_parsed = n_cached = 0
+    n_parsed = n_cached = n_shared = 0
     to_parse: list[tuple[PlannedFile, bytes, str]] = []
 
     for pf in plan.analyze:
@@ -138,6 +138,18 @@ def analyze_repo(
             progress("cache", pf.path)
             continue
 
+        # (d) same path + content already parsed in another checkout in this store (another root, e.g. the
+        #     merge-base worktree `repomap ci` scans): parsing is pure, so the facts are identical
+        cached = (store.get_cached_by_content(pf.path, digest, an.name, an.version)
+                  if use_cache else None)
+        if cached is not None:
+            results.append(cached)
+            store.put_file(repo_id, cached, mtime_ns=pf.mtime_ns)
+            n_cached += 1
+            n_shared += 1
+            progress("cache", pf.path)
+            continue
+
         to_parse.append((pf, source, digest))
 
     # -- 3. parse the remainder (optionally across processes) ----------
@@ -170,7 +182,7 @@ def analyze_repo(
         "duration_sec": round(finished - started, 3),
         "commit": _git(repo, "rev-parse", "--short", "HEAD"),
         "files_total": len(all_paths), "files_parsed": n_parsed,
-        "files_cached": n_cached, "files_pruned": pruned,
+        "files_cached": n_cached, "files_cached_by_content": n_shared, "files_pruned": pruned,
         "pipeline_version": PIPELINE_VERSION,
     }
 

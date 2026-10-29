@@ -1,6 +1,6 @@
 # Metadata lives in setup.cfg so this installs on old setuptools (57.x) too.
 [build-system]
-requires = ["setuptools>=45", "wheel"]
+requires = ["setuptools>=46.4", "wheel"]  # 46.4: `version = attr:` in setup.cfg
 build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]

@@ -151,7 +151,7 @@ def test_ci_post_comment_skips_advisory_without_credentials(tmp_path, monkeypatc
 def test_ci_post_comment_posts_when_credentials_resolve(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "tok_abc")
     calls = []
-    monkeypatch.setattr("repomap.github.post_pr_comment",
+    monkeypatch.setattr("repomap.github.upsert_pr_comment",
                         lambda *a, **kw: (calls.append((a, kw)), (True, "posted (HTTP 201)"))[1])
 
     repo = tmp_path / "repo"

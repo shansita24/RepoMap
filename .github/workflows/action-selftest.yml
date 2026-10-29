@@ -1,0 +1,48 @@
+name: RepoMap action self-test
+
+# Runs the published composite action (action.yml) from this checkout, the way another repository runs it from a tag,
+# in the two modes that need no secrets. Release gate: a tag is cut only when this passes.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ci, full-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+      - id: repomap
+        uses: ./
+        with:
+          mode: ${{ matrix.mode }}
+      - name: the action produced its reports
+        env:
+          SARIF: ${{ steps.repomap.outputs.sarif }}
+          REPORT_DIR: ${{ steps.repomap.outputs.report-dir }}
+        run: |
+          test -s "$SARIF" && test -d "$REPORT_DIR"
+          python -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['version']=='2.1.0'; print(len(d['runs'][0]['results']), 'results')" "$SARIF"
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - name: install as a wheel would (not editable), so a data file missing from the package fails here
+        run: pip install -c constraints.txt ".[triage,external]"
+      - name: every CLI command on a fixture repository, against the installed package
+        run: python evaluation/smoke_cli.py --installed

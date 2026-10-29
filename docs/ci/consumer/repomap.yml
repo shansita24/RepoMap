@@ -1,0 +1,109 @@
+# RepoMap for ANY repository: copy this file to .github/workflows/repomap.yml. Pin the action to a release tag (or a commit SHA);
+# RepoMap is installed from that tag, never from a package index.
+#
+# Optional repository secrets (enable AI verification of findings; without them the review lists scanner findings as unverified):
+#   ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / GROQ_API_KEY
+# Optional repository variables: REPOMAP_PR_SCOPE (slice|new), REPOMAP_TOKEN_BUDGET, REPOMAP_TIME_LIMIT, REPOMAP_FAIL_ON.
+name: RepoMap security
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 3 1 * *"          # monthly whole-repository scan: owns the backlog that slice-scoped pull requests leave out
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repomap-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # deterministic, no secrets: findings this pull request introduced go to code scanning; a gate only if REPOMAP_FAIL_ON is set
+  gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0               # the merge base must be present
+      - id: repomap
+        uses: shansita24/RepoMap@v1.0.0
+        with:
+          mode: ci
+          scope: ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
+          fail-on: ${{ vars.REPOMAP_FAIL_ON || '' }}
+      - if: always() && steps.repomap.outputs.sarif != ''
+        continue-on-error: true      # code scanning needs GitHub Advanced Security on a private repository
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
+        with:
+          sarif_file: ${{ steps.repomap.outputs.sarif }}
+          category: repomap
+
+  # the agentic review: one comment per pull request, updated on every push; advisory, never blocks a merge
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+      - id: repomap
+        uses: shansita24/RepoMap@v1.0.0
+        with:
+          mode: review
+          scope: ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
+          token-budget: ${{ vars.REPOMAP_TOKEN_BUDGET || '150000' }}
+          max-seconds: ${{ vars.REPOMAP_TIME_LIMIT || '900' }}
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: repomap-review-${{ github.run_id }}
+          path: repomap-pr/
+          retention-days: 30
+
+  full-scan:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0               # --history reads every commit for credentials committed and later deleted
+      - id: repomap
+        uses: shansita24/RepoMap@v1.0.0
+        with:
+          mode: full-scan
+      - if: always() && steps.repomap.outputs.sarif != ''
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
+        with:
+          sarif_file: ${{ steps.repomap.outputs.sarif }}
+          category: repomap-full-scan
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: repomap-full-scan-${{ github.run_id }}
+          path: repomap-full/
+          retention-days: 90

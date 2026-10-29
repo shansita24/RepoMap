@@ -159,8 +159,21 @@ def _post_json(url: str, body: dict, headers: dict, timeout: int) -> dict:
         headers={"Content-Type": "application/json", "User-Agent": f"repomap/{__version__}",
                 **headers},
         method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    import time
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # a rate limit or a passing server error is retried twice, waiting what Retry-After asks (at most 30 s); anything else is raised
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise
+            try:
+                wait = float(e.headers.get("Retry-After") or 0)
+            except (TypeError, ValueError):
+                wait = 0.0
+            time.sleep(min(30.0, max(2.0 * 3 ** attempt, wait)))
+    raise RuntimeError("unreachable")
 
 
 def _chat_completions(base_url: str, headers: dict, model: str, system: str, user: str,

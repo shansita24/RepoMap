@@ -27,32 +27,48 @@ jobs:
     continue-on-error: true
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0     # the diff base (origin/main) must be present; a shallow clone makes repomap scan the whole repository
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
 
-      - name: install repomap from source (this repository is the tool itself)
-        run: pip install -e .
+      - name: install repomap from source (this repository is the tool itself; versions pinned by constraints.txt)
+        run: pip install -c constraints.txt -e .
+      - name: load every parser grammar now (a grammar that cannot download fails here, instead of leaving a language unscanned)
+        run: repomap preflight --scanners "" --grammars
+
+      - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: .repomap
+          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.base_ref || github.event.repository.default_branch }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
 
       - name: repomap ci
-        run: repomap ci . --base auto --sarif repomap.sarif
+        # REPOMAP_PR_SCOPE (repository variable): 'slice' (default: only the code the change can affect is scanned, at the head and the
+        # merge base) or 'new' (a merge-base comparison of the whole repository, scanned twice per pull request). Was:
+        # 'new' (default, merge-base comparison of the whole repository) or 'slice' (only the
+        # code the change can affect; the scheduled full scan in full-scan.yml owns the backlog)
+        run: repomap ci . --base auto --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }} --sarif repomap.sarif
         # advisory by default (exit 0)
 
       - name: upload findings to code scanning
         if: always() && hashFiles('repomap.sarif') != ''
         continue-on-error: true      # code scanning needs GitHub Advanced Security on a private repository; a refused upload must never make this advisory check fail
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
         with:
           sarif_file: repomap.sarif
           category: repomap
 
       - name: upload the full report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: repomap-ci-report
           path: .repomap/ci.json
@@ -100,14 +116,14 @@ jobs:
             '{event:"start", key:$key, repo:$repo, stage:"PR raised, review queued", pr:{number:$n, title:$title, author:$author, url:$url, head:$head, base:$base}}')
           curl -fsS -m 10 -X POST "$REPOMAP_DASHBOARD_URL/api/events" -H "Authorization: Bearer $REPOMAP_DASHBOARD_TOKEN" \
             -H "Content-Type: application/json" -d "$body"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
       - name: "install repomap and the scanners (versions pinned, because an unpinned scanner upgrade can change results or break a scan)"
-        run: pip install -e ".[triage]" "semgrep==1.177.0" "bandit==1.9.4" "checkov==3.3.19"
+        run: pip install -c constraints.txt -e ".[triage,external]"
       - name: "install gitleaks (pinned release, checksum verified)"
         env:
           GITLEAKS_VERSION: "8.30.1"
@@ -118,16 +134,26 @@ jobs:
           tar -xzf gitleaks.tgz gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks gitleaks.tgz
       - name: "scanner preflight (does each scanner really run; pr-check also runs it and reports gaps in the comment)"
         continue-on-error: true
-        run: repomap preflight | tee -a "$GITHUB_STEP_SUMMARY"
+        run: repomap preflight --grammars | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: repomap-pr/slice-cache
+          key: repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.base_ref || github.event.repository.default_branch }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
+
       - name: repomap pr-check (changed files only, hard budget, always exit 0)
-        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr
+        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
       - name: show the comment in the job summary
         if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
         run: cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
       - name: attach the full report to the run
         id: upload
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: repomap-review-${{ github.run_id }}
           path: |
@@ -139,7 +165,7 @@ jobs:
       - name: post the findings on the pull request
         if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
         continue-on-error: true            # a pull request from a fork gets a read-only token: the job summary and the artifact still carry the review
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         with:
@@ -152,7 +178,7 @@ jobs:
             const text = fs.readFileSync('repomap-pr/pr-comment.md', 'utf8').trim();
             const lines = text.split('\n');                   // line 0 is the marker, line 1 the title
             const body = `${lines.slice(0, 3).join('\n')}\n\n${facts}${lines.slice(3).join('\n')}\n\n**Full report:** ${where} (HTML and JSON, kept 30 days). Advisory only: this check never blocks a merge.`;
-            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number, per_page: 100 });
+            const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: context.issue.number, per_page: 100 });
             const mine = comments.find(c => c.body.startsWith('<!-- repomap-review -->'));
             if (mine) {
               await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });

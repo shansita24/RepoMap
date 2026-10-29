@@ -1,8 +1,14 @@
 """Structured catalog of taint **sources**, **sinks** and **sanitizers**.
 
-Each entry is a regex matched (case-insensitively) against an *expression string*
-— a ``Call.callee_expr``, an assignment RHS, or an argument text. Entries carry a
-``confidence`` used by the rule engine, and an optional ``framework`` tag.
+Each entry is a regex matched against an *expression string* — a
+``Call.callee_expr``, an assignment RHS, or an argument text. Sink and sanitizer
+regexes are case-insensitive, source regexes case-sensitive (they name identifiers:
+FastAPI's ``Path(`` is not pathlib's ``path(``); ``Pattern.ignore_case`` overrides
+either. Entries carry a ``confidence`` used by the rule engine, and an optional
+``framework`` tag: given a :class:`SourceScope` (see :func:`source_scopes`), a
+framework-tagged source does not match where the code demonstrably uses something
+else (see ``Pattern.framework_scope``). Sources never
+match inside a plain string literal (an f-string / template literal still counts).
 
 Extend by appending to the module-level lists or passing ``extra`` to
 :class:`Catalog`. ``security.py`` is a thin backward-compatible wrapper over this.
@@ -22,6 +28,103 @@ class Pattern:
     confidence: float = 0.6
     languages: tuple[str, ...] = ()          # () == all languages
     framework: str | None = None
+    #: "repo": applies unless the repository imports another framework of the same family and not this one (a Flask
+    #: `request` is often passed into a helper module that imports nothing, and a serverless handler imports no
+    #: framework at all, so no detected framework proves nothing); "file": the file imports it, and the name the regex
+    #: captures in group 1 is one it imports from the framework and from nowhere else (FastAPI's `Path` vs pathlib's)
+    framework_scope: str = "repo"
+    ignore_case: bool | None = None          # None == the category default (sources: case-sensitive)
+
+
+#: import roots that put a framework in use, for framework-tagged patterns. `express` stands for any Node server whose
+#: handlers take `req`, so Koa/Fastify/Next/plain `http` count too.
+FRAMEWORK_IMPORTS: dict[str, tuple[str, ...]] = {
+    "flask": ("flask", "quart", "werkzeug"),
+    "django": ("django", "rest_framework"),
+    "fastapi": ("fastapi",),
+    "express": ("express", "koa", "fastify", "next", "@hapi/hapi", "hapi", "restify", "polka", "connect", "h3", "hono",
+                "@nestjs/common", "@nestjs/core", "multer", "body-parser", "http", "https", "node:http", "node:https"),
+    "spring": ("org.springframework",),
+}
+
+
+#: frameworks whose source patterns compete for the same code: using one of them rules the others' "repo" patterns out
+FRAMEWORK_FAMILIES: tuple[frozenset[str], ...] = (frozenset({"flask", "django", "fastapi"}),)
+
+
+@dataclass(frozen=True, eq=False)
+class SourceScope:
+    """The frameworks in use around one file, which decide whether a framework-tagged source pattern applies there."""
+    repo: frozenset[str]                       # frameworks imported anywhere in the repository
+    file: dict[str, frozenset[str]]            # framework -> names this file imports from it ("" = the module itself)
+    other_names: frozenset[str]                # names this file imports from any other module
+
+
+def _framework_of(module: str) -> str | None:
+    for fw, roots in FRAMEWORK_IMPORTS.items():
+        if any(module == r or module.startswith((r + ".", r + "/")) for r in roots):
+            return fw
+    return None
+
+
+def source_scopes(files) -> dict[str, SourceScope]:
+    """path -> :class:`SourceScope`, from the imports of a list of ``FileAnalysis``."""
+    per_file: dict[str, tuple[dict[str, set[str]], set[str]]] = {}
+    repo: set[str] = set()
+    for fa in files:
+        fws: dict[str, set[str]] = {}
+        other: set[str] = set()
+        for imp in fa.imports:
+            fw = _framework_of(imp.module or "")
+            if fw is None:
+                other.update(imp.names)
+                continue
+            repo.add(fw)
+            fws.setdefault(fw, set()).update(imp.names or [""])
+        per_file[fa.path] = (fws, other)
+    frozen_repo = frozenset(repo)
+    return {p: SourceScope(frozen_repo, {fw: frozenset(n) for fw, n in fws.items()}, frozenset(other))
+            for p, (fws, other) in per_file.items()}
+
+
+#: languages whose string literals can splice in code: Python f-strings, JS/TS template literals, PHP double quotes,
+#: C# `$"..."`
+def _interpolates(language: str, quote: str, prefix: str) -> bool:
+    if language == "python":
+        return "f" in prefix.lower()
+    if language in ("javascript", "typescript"):
+        return quote == "`"
+    if language == "php":
+        return quote == '"'
+    if language == "csharp":
+        return "$" in prefix
+    return False
+
+
+def blank_string_literals(expr: str, language: str) -> str:
+    """`expr` with the contents of every non-interpolating string literal removed (the quotes stay), so a test
+    fixture that holds the text `request.args.get(...)` is not itself a source. An unterminated literal (a truncated
+    expression) runs to the end."""
+    out: list[str] = []
+    i, n = 0, len(expr)
+    while i < n:
+        ch = expr[i]
+        if ch not in "'\"`":
+            out.append(ch)
+            i += 1
+            continue
+        j = i
+        while j > 0 and i - j < 2 and (expr[j - 1].isalpha() or expr[j - 1] in "$@"):
+            j -= 1
+        prefix = expr[j:i]
+        quote = expr[i:i + 3] if expr[i:i + 3] in ('"""', "'''") else ch
+        k = i + len(quote)
+        while k < n and not expr.startswith(quote, k):
+            k += 2 if expr[k] == "\\" else 1
+        end = min(k + len(quote), n)
+        out.append(expr[i:end] if _interpolates(language, ch, prefix) else quote + (quote if k < n else ""))
+        i = end
+    return "".join(out)
 
 
 #: Sink pattern ids that only count when an argument contains literal HTML markup (a tag), not any tainted value.
@@ -53,7 +156,7 @@ SOURCES: list[Pattern] = [
             r"request\.(get_host|path|path_info|build_absolute_uri)\b",
             0.8, ("python",), "django"),
     Pattern("src.http.fastapi", "source", "http-parameter",
-            r"\b(Query|Path|Body|Form|Header|Cookie)\(", 0.75, ("python",), "fastapi"),
+            r"\b(Query|Path|Body|Form|Header|Cookie)\(", 0.75, ("python",), "fastapi", "file"),
     Pattern("src.http.express", "source", "http-parameter",
             r"req(uest)?\.(query|params|body|cookies|headers|get)\b",
             0.9, ("javascript", "typescript"), "express"),
@@ -80,7 +183,9 @@ SOURCES: list[Pattern] = [
             r"sys\.argv|process\.argv|os\.Args\b|\bargparse\b"
             r"|flag\.(String|Int|Bool)\(", 0.5),
     Pattern("src.file-upload", "source", "file-upload",
-            r"request\.files|MultipartFile|FormFile|\.file\b", 0.6),
+            # `.file` alone matched any attribute of that name (`fn.file`); an upload is the request's: multer's
+            # `req.file`/`req.files`, Flask/Tornado `request.files`
+            r"\b(req|request)\.files?\b|\bMultipartFile\b|\bFormFile\b", 0.6),
     Pattern("src.deserialized", "source", "deserialized-input",
             r"json\.loads?\(|JSON\.parse\(|yaml\.safe_load\(", 0.35),
 ]
@@ -232,20 +337,25 @@ class Catalog:
             for p in self._pats.get(category, []):
                 if p.languages and language not in p.languages:
                     continue
-                out.append((p, re.compile(p.regex, re.I)))
+                ignore_case = p.ignore_case if p.ignore_case is not None else category != "source"
+                out.append((p, re.compile(p.regex, re.I if ignore_case else 0)))
             self._compiled[key] = out
         return self._compiled[key]
 
-    def _match(self, category: str, expr: str, language: str) -> Pattern | None:
+    def _match(self, category: str, expr: str, language: str,
+               scope: SourceScope | None = None) -> Pattern | None:
         if not expr:
             return None
         for pat, rx in self._for(category, language):
-            if rx.search(expr):
+            m = rx.search(expr)
+            if m and (scope is None or pat.framework is None or _in_use(pat, m, scope)):
                 return pat
         return None
 
-    def match_source(self, expr: str, language: str) -> Pattern | None:
-        return self._match("source", expr, language)
+    def match_source(self, expr: str, language: str, scope: SourceScope | None = None) -> Pattern | None:
+        """`scope` (from :func:`source_scopes`) restricts framework-tagged patterns to where the framework is in use;
+        without it every pattern applies."""
+        return self._match("source", blank_string_literals(expr or "", language), language, scope)
 
     def match_sink(self, expr: str, language: str) -> Pattern | None:
         return self._match("sink", expr, language)
@@ -255,3 +365,18 @@ class Catalog:
 
     def all(self, category: str) -> list[Pattern]:
         return list(self._pats.get(category, []))
+
+
+def _in_use(pat: Pattern, m: re.Match, scope: SourceScope) -> bool:
+    if pat.framework_scope != "file":
+        family = next((f for f in FRAMEWORK_FAMILIES if pat.framework in f), frozenset({pat.framework}))
+        return pat.framework in scope.repo or not (scope.repo & family)
+    names = scope.file.get(pat.framework)
+    if names is None:
+        return False
+    name = m.group(1) if m.re.groups else ""
+    if name in names and name not in scope.other_names:
+        return True
+    # `import fastapi` then `fastapi.Query(...)`
+    roots = {r.rsplit(".", 1)[-1] for r in FRAMEWORK_IMPORTS.get(pat.framework, ())}
+    return "" in names and bool(m.re.groups) and any(m.string[:m.start(1)].endswith(r + ".") for r in roots)

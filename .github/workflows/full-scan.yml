@@ -1,0 +1,78 @@
+name: RepoMap full scan (scheduled)
+
+# The whole repository, once a month and on demand. It owns the backlog: every finding, old or new, goes to code scanning
+# and to the report artifact. Pull requests are reviewed separately (security.yml); with the repository variable
+# REPOMAP_PR_SCOPE=slice they analyse only the code a change can affect and leave everything else to this scan.
+# Deterministic, no model and no secret. Advisory: nothing here can fail a build or block a merge.
+on:
+  schedule:
+    - cron: "0 3 1 * *"      # 03:00 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read              # a private repository's SARIF upload reads the workflow run
+  security-events: write     # findings to GitHub code scanning
+
+concurrency:
+  group: repomap-full-scan
+  cancel-in-progress: false
+
+jobs:
+  full-scan:
+    name: repomap security (whole repository)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0     # --history reads every commit for credentials committed and later deleted
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+
+      - name: install repomap and the scanners (versions pinned)
+        run: pip install -c constraints.txt -e ".[external]"
+      - name: load every parser grammar now (a grammar that cannot download fails here, instead of leaving a language unscanned)
+        run: repomap preflight --scanners "" --grammars
+
+      - name: keep RepoMap's cache for pull requests (they restore it by this prefix and parse only the files they change)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: .repomap
+          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.ref_name }}-
+
+      - name: repomap security, whole repository, with history and the external scanners
+        run: repomap security . --history --external semgrep,bandit,checkov -o repomap-full
+
+      - name: findings as SARIF (every reported finding)
+        if: always() && hashFiles('repomap-full/security.json') != ''
+        run: >
+          python -c "import json; from repomap.ci import to_sarif;
+          m = json.load(open('repomap-full/security.json', encoding='utf-8'));
+          fs = [f for f in m['security']['findings'] if f.get('status', 'reported') == 'reported'];
+          open('repomap-full/security.sarif', 'w', encoding='utf-8').write(to_sarif(fs))"
+
+      - name: upload findings to code scanning
+        if: always() && hashFiles('repomap-full/security.sarif') != ''
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
+        with:
+          sarif_file: repomap-full/security.sarif
+          category: repomap-full-scan
+
+      - name: attach the full report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: repomap-full-scan-${{ github.run_id }}
+          path: repomap-full/
+          retention-days: 90
+
+      - name: summary
+        if: always() && hashFiles('repomap-full/security.md') != ''
+        run: head -c 60000 repomap-full/security.md >> "$GITHUB_STEP_SUMMARY"

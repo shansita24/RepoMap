@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from . import __version__
@@ -116,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
     ag.add_argument("--max-investigations", type=int, default=None, metavar="N",
                     help="cost guard: investigate at most N findings (highest severity first); the rest are reported as "
                          "inconclusive with the reason, never dropped")
+    ag.add_argument("--pr-scope", default="new", choices=["new", "slice"],
+                    help="with --changed-since: 'new' (default) compares with a whole-repository scan of the merge base; 'slice' scans and "
+                         "investigates only the code the change can affect (its impact slice), at the head and the merge base: no "
+                         "whole-repository scan, for repositories whose backlog a scheduled full scan owns")
     ag.add_argument("--changed-since", default=None, metavar="REF|auto",
                     help="CI mode: review only findings in files changed since REF (a ref, or 'auto': the PR base, or the default branch for a "
                          "feature branch; the whole repository on the default branch). Cuts model cost to the size of the change")
@@ -271,10 +276,24 @@ def main(argv: list[str] | None = None) -> int:
                     help="diff base: a ref such as 'origin/main', or 'auto' (the default): in a GitHub Actions pull-request job the PR's base "
                          "branch, on a push to a feature branch the repository's default branch (so the run reviews what the branch changed), "
                          "and on the default branch, or where no base is fetched, the whole repository")
+    ci.add_argument("--slice-max-files", type=int, default=200, metavar="N",
+                    help="--scope slice: at most this many files in the impact slice (beyond it: reported as inconclusive)")
+    ci.add_argument("--slice-max-depth", type=int, default=12, metavar="N",
+                    help="--scope slice: follow callers and callees at most this many calls away from the change")
+    ci.add_argument("--scope", default="new", choices=["new", "files", "slice"],
+                    help="'new' (the default): also scan the merge base and report only findings this change introduced, "
+                         "wherever they are, plus an FYI list of pre-existing ones in code it edits; annotations, --fail-on and "
+                         "--post-comment use the new ones only. 'files': every finding in a changed file (the older behaviour). "
+                         "'slice': like 'new', but only the code the change can affect is analysed, at the head and at the merge base "
+                         "(callers up to entry points, callees down to sinks, what a changed decorator protects); for pull requests "
+                         "on a repository with a scheduled full scan. "
+                         "Without a diff base both scan the whole repository.")
     ci.add_argument("--sarif", type=Path, default=None, metavar="PATH",
-                    help="also write the in-scope findings as SARIF 2.1.0 (for github/codeql-action/upload-sarif)")
+                    help="also write the in-scope findings (with --scope new: the new ones) as SARIF 2.1.0 (for "
+                         "github/codeql-action/upload-sarif). A run on the default branch has no diff base and writes every "
+                         "finding, which is how code scanning keeps tracking the pre-existing ones")
     ci.add_argument("--fail-on", default=None, choices=["low", "medium", "high", "critical"],
-                    help="exit non-zero if a changed-file finding meets/exceeds this "
+                    help="exit non-zero if an in-scope finding (with --scope new: a new one) meets/exceeds this "
                          "severity. Omit to stay advisory (exit 0) regardless of findings — "
                          "the recommended default until the tool has proven itself on this repo.")
     ci.add_argument("--step-summary", type=Path, default=None,
@@ -283,7 +302,8 @@ def main(argv: list[str] | None = None) -> int:
     ci.add_argument("--external-timeout", type=int, default=120, metavar="SEC")
     ci.add_argument("--semgrep-config", default=None, metavar="PATH")
     ci.add_argument("--post-comment", action="store_true",
-                    help="also post the step summary as a PR comment via the GitHub API. "
+                    help="also post the step summary as a PR comment via the GitHub API, updating the comment an earlier run left "
+                         "instead of adding another. "
                          "Off by default -- without this flag repomap ci makes no network "
                          "call. Needs GITHUB_TOKEN in the environment (never stored, never "
                          "logged, never required otherwise) and a resolvable PR number "
@@ -306,6 +326,9 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("-o", "--output", default=".repomap-pr", metavar="DIR", help="where the reports and pr-comment.md are written")
     pc.add_argument("--comment-file", default=None, metavar="FILE", help="also write the comment text here (default <output>/pr-comment.md)")
     pc.add_argument("--run-id", default="pr-check")
+    pc.add_argument("--scope", default="new", choices=["new", "slice"], dest="pr_scope",
+                    help="'new': compare with a whole-repository scan of the merge base; 'slice': scan only the change's impact slice "
+                         "(callers up to entry points, callees down to sinks), at the head and the merge base")
     pc.add_argument("--triage-config", type=Path, default=None, metavar="FILE")
     pc.add_argument("--scanners", default=None, metavar="LIST")
     pc.add_argument("--dashboard-dir", default=None, metavar="DIR",
@@ -320,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     pf.add_argument("--scanners", default=",".join(("semgrep", "bandit", "gitleaks", "checkov")), help="comma list to check")
     pf.add_argument("--json", action="store_true", help="print the result as JSON")
     pf.add_argument("--timeout", type=int, default=90, help="seconds allowed per scanner")
+    pf.add_argument("--grammars", action="store_true", help="also load every tree-sitter grammar (downloading any missing one); exit 1 "
+                    "if one cannot load. Run in CI setup so a scan never silently skips a language")
 
     db = sub.add_parser("dashboard", help="admin dashboard: every pull-request review from PR raised to result (docs/dashboard.md)")
     db.add_argument("--dir", default=".repomap-dashboard", metavar="DIR", help="registry directory the reviews are recorded in")
@@ -439,8 +464,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "preflight":
         from . import preflight as _pf
         res = _pf.run_preflight(tuple(x.strip() for x in args.scanners.split(",") if x.strip()), timeout=args.timeout)
-        print(_pf.to_json(res) if args.json else _pf.format_report(res))
-        return 1 if _pf.failing(res) else 0
+        bad_grammars: dict = {}
+        if args.grammars:
+            from .analyzers.treesitter import check_grammars
+            gram = check_grammars()
+            bad_grammars = {k: v for k, v in gram.items() if v != "ok"}
+        if args.json:
+            import json as _json
+            body = _json.loads(_pf.to_json(res))
+            print(_json.dumps({"scanners": body, "grammars": gram} if args.grammars else body, indent=2))
+        else:
+            if res:
+                print(_pf.format_report(res))
+            if args.grammars:
+                print(f"grammars: {len(gram) - len(bad_grammars)}/{len(gram)} load"
+                      + "".join(f"\n  FAIL {k}: {v}" for k, v in sorted(bad_grammars.items())))
+        return 1 if _pf.failing(res) or bad_grammars else 0
     if args.cmd == "dashboard":
         from .dashboard import serve as _serve_dashboard
         return _serve_dashboard(args.dir, host=args.host, port=args.port,
@@ -567,17 +606,47 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
               + "\n  - ".join(bad), file=sys.stderr)
         return 2
     scope = None
+    pr_base = None
     if getattr(args, "changed_since", None):
         from .ci import resolve_base
         from .core import changed_since
         base, why = resolve_base(repo, args.changed_since)
         say(f"base: {base or 'none (whole repository)'} - {why}")
         scope = changed_since(repo, base) if base else None
+        if base:
+            from . import prscope
+            pr_base = prscope.merge_base(repo, base)
+            if not pr_base:
+                say(f"no merge base between {base} and HEAD: reviewing every finding in the changed files")
     out = (args.output or (repo / ".repomap")).resolve()
     out = out.parent if out.suffix else out
+    run_repo, base_tree, pr_diff = repo, None, None
+    if pr_base:
+        from . import prscope as _ps
+        pr_diff = _ps.read_diff(repo, pr_base, ignore=_ps.own_dirs(repo, out))
+    if pr_base and getattr(args, "pr_scope", "new") == "slice":
+        # impact slice: the pipeline scans and investigates only the code the change can affect, written to a small tree;
+        # the merge base's version of the same files is the baseline (prslice.py). No whole-repository scan.
+        from . import prscope, prslice
+        from .core import analyze_repo as _ar
+        index = _ar(repo, out / "slice-cache", security=False)
+        pr_diff = prscope.read_diff(repo, pr_base, ignore=prscope.own_dirs(repo, out))
+        sl = prslice.compute_slice(index, pr_diff)
+        slice_root = out / "slice" / (args.run_id or "run")
+        import shutil as _sh
+        _sh.rmtree(slice_root, ignore_errors=True)
+        run_repo, base_tree, _ = prslice.materialise(repo, sl.files, pr_diff, pr_base, slice_root)
+        scope = set(sl.files)
+        say(f"impact slice: {len(sl.files)} file(s), {sl.functions} function(s) reached from the change"
+            + (" (capped)" if sl.capped else ""))
+        notes.append(f"IMPACT SLICE: only {len(sl.files)} file(s) the change can affect were scanned and reviewed, at the head and at the "
+                     f"merge base {pr_base[:12]}; the rest of the repository is left to the scheduled full scan")
+        for g in sl.gaps:
+            notes.append(f"INCONCLUSIVE: {g['kind']} at {g['where']}: {g['detail']}")
     pipe = Pipeline(cfg, clients, out / "triage", parallel=max(cfg.parallel, getattr(args, "parallel", 1) or 1), progress=say, use_models=not no_ai)
     try:
-        res = pipe.run(repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope,
+        res = pipe.run(run_repo, run_id=args.run_id, resume=not args.no_resume, retry_failed=args.retry_failed, scope_files=scope, pr_base=pr_base,
+                       pr_base_tree=base_tree, pr_diff=pr_diff,
                        rerun=[x.strip() for x in args.rerun.split(",") if x.strip()] if getattr(args, "rerun", None) else None,
                        only=[x.strip() for x in args.only.split(",") if x.strip()] if getattr(args, "only", None) else None)
     except RuntimeError as e:
@@ -1027,13 +1096,10 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         if not args.quiet:
             print(f"  {'cache' if kind == 'cache' else 'parse'}  {path}", file=sys.stderr)
 
-    from .ci import resolve_base, to_sarif
+    from .ci import render_pr_summary, resolve_base, to_sarif
     base, base_note = resolve_base(repo, args.base)
     print(f"base: {base or 'none (whole repository)'} - {base_note}", file=sys.stderr)
-    model = analyze_repo(
-        repo, cache_dir,
-        rebuild=args.rebuild,
-        since=base,
+    scan_opts = dict(
         extra_ignores=tuple(args.ignore),
         security=True,
         external=args.external,
@@ -1042,19 +1108,97 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         jobs=args.jobs,
         max_file_kb=args.max_file_kb,
         include_vendored=args.include_vendored,
-        progress=progress,
     )
-
-    security_model = model["security"]
-    changed = set(model["analysis"].get("changed_files") or [])
     whole = base is None
-    changed_findings = list(security_model.get("findings", [])) if whole else filter_findings_to_changed(security_model, changed)
+    if not whole and args.scope == "slice":
+        from . import prscope, prslice
+        from .ci import render_pr_summary as _render
+        mb = prscope.merge_base(repo, base)
+        if not mb:
+            print(f"slice: no merge base between {base} and HEAD; use --scope new or files", file=sys.stderr)
+            return 2
+        print(f"slice: analysing only the code this change can affect, at the head and at the merge base {mb[:12]}", file=sys.stderr)
+
+        def _an(tree, security):
+            return analyze_repo(tree, cache_dir, rebuild=False, progress=progress, **{**scan_opts, "security": security})
+
+        res = prslice.run(repo, mb, _an, max_files=args.slice_max_files, max_depth=args.slice_max_depth,
+                          ignore=prscope.own_dirs(repo, cache_dir),
+                          forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
+        model = res["head_model"]
+        security_model = model["security"]
+        changed = res["diff"].changed_paths()
+        model.setdefault("analysis", {})["changed_files"] = sorted(changed)
+        tiers = res
+        sl = res["slice"]
+        scope_note = (f"impact slice: {sl['files']} file(s), {sl['functions']} function(s) analysed at head and merge base "
+                      f"{mb[:12]}" + (", capped" if sl["capped"] else ""))
+        changed_findings = tiers["new"] + tiers["worsened"]
+        summary_md = _render(security_model, tiers, base, sorted(changed))
+        summary_md += (chr(10) + f"_Impact slice: {sl['files']} file(s) and {sl['functions']} function(s) analysed; the rest of the repository "
+                       "was not, and rules about the service or repository as a whole are left to the scheduled full scan._" + chr(10))
+        model["ci"] = {"scope": "slice", "base": base, "merge_base": mb,
+                       "new": [f["id"] for f in tiers["new"]],
+                       "worsened": [{"id": f["id"], "reason": f["worsened_reason"]} for f in tiers["worsened"]],
+                       "inconclusive": tiers["inconclusive"],
+                       "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
+                       "backlog": len(tiers["backlog"]),
+                       "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
+                       "superseded": [{k: f.get(k) for k in ("rule_id", "file", "line", "superseded_by")} for f in tiers.get("superseded", [])],
+                       "slice": sl}
+    else:
+        model = analyze_repo(repo, cache_dir, rebuild=args.rebuild, since=base, progress=progress, **scan_opts)
+
+        security_model = model["security"]
+        changed = set(model["analysis"].get("changed_files") or [])
+        whole = base is None
+        reported = [f for f in security_model.get("findings", []) if f.get("status", "reported") == "reported"]
+
+        tiers = None
+        scope_note = "whole repository (no diff base)" if whole else "changed files"
+        if not whole and args.scope == "new":
+            from . import prscope
+            mb = prscope.merge_base(repo, base)
+            try:
+                if not mb:
+                    raise RuntimeError(f"no merge base between {base} and HEAD")
+                print(f"baseline: scanning the merge base {mb[:12]} to tell new findings from pre-existing ones",
+                      file=sys.stderr)
+                t_base = time.time()
+                base_model = prscope.scan_base(
+                    repo, mb, lambda tree, _scratch: analyze_repo(tree, cache_dir, **scan_opts),
+                    forget=lambda tree: Store(cache_dir / "repomap.db").forget_repo(str(tree.resolve())))
+                base_seconds = time.time() - t_base
+                tiers = prscope.classify(model, repo, base_model, prscope.read_diff(repo, mb, ignore=prscope.own_dirs(repo, cache_dir)))
+                scope_note = f"introduced since the merge base {mb[:12]}"
+            except Exception as e:  # noqa: BLE001 -- a failed baseline must never fail the job; fall back visibly
+                print(f"baseline: {e}; falling back to --scope files (every finding in a changed file)", file=sys.stderr)
+                scope_note = f"changed files (baseline unavailable: {e})"
+
+        if tiers is not None:
+            changed_findings = tiers["new"] + tiers["worsened"]
+            summary_md = render_pr_summary(security_model, tiers, base, sorted(changed))
+            model["ci"] = {"scope": "new", "base": base, "merge_base": mb,
+                           "new": [f["id"] for f in tiers["new"]],
+                           "worsened": [{"id": f["id"], "reason": f["worsened_reason"]} for f in tiers["worsened"]],
+                           "inconclusive": tiers["inconclusive"],
+                           "touched": [{"id": f["id"], "reason": f["touch_reason"]} for f in tiers["touched"]],
+                           "backlog": len(tiers["backlog"]),
+                           "fixed": [{k: f.get(k) for k in ("rule_id", "file", "line", "title")} for f in tiers["fixed"]],
+                       "superseded": [{k: f.get(k) for k in ("rule_id", "file", "line", "superseded_by")} for f in tiers.get("superseded", [])],
+                           "baseline": {"seconds": round(base_seconds, 1), "cache": base_model["analysis"].get("cache", {})}}
+        else:
+            changed_findings = reported if whole else filter_findings_to_changed(security_model, changed)
+            summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
+                                             sorted(changed))
+            if not whole and args.scope == "new":                  # the baseline was asked for and failed: say so where reviewers read
+                summary_md = (f"> **Baseline comparison unavailable** ({scope_note.split('baseline unavailable: ', 1)[-1].rstrip(')')}): "
+                              "this lists every finding in the changed files, including ones that predate this pull request.\n\n" + summary_md)
+            model["ci"] = {"scope": "files" if not whole else "whole-repository", "base": base, "note": scope_note}
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     write_json(model, cache_dir / "ci.json")
 
-    summary_md = render_step_summary(security_model, changed_findings, base or "(whole repository)",
-                                     sorted(changed))
     if args.sarif:
         args.sarif.parent.mkdir(parents=True, exist_ok=True)
         args.sarif.write_text(to_sarif(changed_findings), encoding="utf-8")
@@ -1072,7 +1216,8 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         or "none"
     print(f"\n{repo.name}: {('whole repository' if whole else str(len(changed)) + ' file(s) changed since ' + str(base))} | "
           f"{security_model['summary']['findings_reported']} finding(s) total ({sv}) | "
-          f"{len(changed_findings)} in changed files")
+          f"{len(changed_findings)} {'new or worsened' if tiers is not None else 'in scope'} ({scope_note})"
+          + (f" | {len(tiers['inconclusive'])} inconclusive" if tiers is not None and tiers["inconclusive"] else ""))
     print(f"wrote {cache_dir / 'ci.json'}")
 
     if args.post_comment:
@@ -1083,7 +1228,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
         if any(f["severity"] in _FAIL_SEV_ORDER
                and _FAIL_SEV_ORDER.index(f["severity"]) >= threshold
                for f in changed_findings):
-            print(f"failing: a changed-file finding meets --fail-on {args.fail_on}",
+            print(f"failing: {'a new or worsened' if tiers is not None else 'an in-scope'} finding meets --fail-on {args.fail_on}",
                   file=sys.stderr)
             return 1
     return 0
@@ -1094,7 +1239,7 @@ def _post_ci_comment(args, summary_md: str) -> None:
     report the outcome -- never raises, never changes `ci`'s own exit code.
     A comment-posting failure is visible (stderr) but stays advisory, same
     as everything else `repomap ci` does by default."""
-    from .github import post_pr_comment, pr_number_from_ref
+    from .github import pr_number_from_ref, upsert_pr_comment
 
     token = os.environ.get("GITHUB_TOKEN")
     repo_slug = args.repo_slug or os.environ.get("GITHUB_REPOSITORY")
@@ -1108,8 +1253,8 @@ def _post_ci_comment(args, summary_md: str) -> None:
              "(advisory -- the rest of this run's output is unaffected)", file=sys.stderr)
         return
 
-    ok, msg = post_pr_comment(repo_slug, pr_number, summary_md, token)
-    print(f"--post-comment: {'posted' if ok else 'failed'} — {msg}",
+    ok, msg = upsert_pr_comment(repo_slug, pr_number, summary_md, token)
+    print(f"--post-comment: {msg if ok else 'failed — ' + msg}",
          file=sys.stderr if not ok else sys.stdout)
 
 
