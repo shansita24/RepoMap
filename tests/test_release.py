@@ -70,3 +70,13 @@ def test_the_consumer_workflow_pins_the_action_to_a_tag():
     text = (ROOT / "docs" / "ci" / "consumer" / "repomap.yml").read_text(encoding="utf-8")
     uses = re.findall(r"uses: shansita24/RepoMap@(\S+)", text)
     assert uses and all(re.fullmatch(r"v\d+\.\d+\.\d+|[0-9a-f]{40}", u) for u in uses), uses
+
+
+def test_workflows_read_only_outputs_the_action_declares():
+    # a misspelt output (report_dir for report-dir) reads as empty and fails silently later
+    import re
+    import yaml
+    declared = set(yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))["outputs"])
+    for f in (ROOT / ".github" / "workflows" / "action-selftest.yml", ROOT / "docs" / "ci" / "consumer" / "repomap.yml"):
+        used = set(re.findall(r"steps\.repomap\.outputs\.([\w-]+)", f.read_text(encoding="utf-8")))
+        assert used and used <= declared, (f.name, used - declared)
