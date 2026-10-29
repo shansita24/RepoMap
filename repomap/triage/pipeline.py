@@ -520,12 +520,15 @@ class Pipeline:
         issue_key = pr_issue_key
 
         def unique(items: list[dict]) -> list[dict]:
-            seen, out = set(), []
+            # one row per issue, in first-seen order; of two tools' copies the native finding (its title names the defect) is shown,
+            # else the more descriptive title
+            best: dict = {}
             for d in items:
-                if issue_key(d) not in seen:
-                    seen.add(issue_key(d))
-                    out.append(d)
-            return out
+                k = issue_key(d)
+                rank = ("repomap" in str(d.get("id", "")).lower() or str(d.get("id", "")).startswith("native:"), len(str(d.get("title") or "")))
+                if k not in best or rank > best[k][0]:
+                    best[k] = (rank, d)
+            return [d for _, d in best.values()]
 
         touched_u, backlog_u = unique(tiers.get("touched") or []), unique(tiers.get("backlog") or [])
         store.update_meta(pr_baseline={

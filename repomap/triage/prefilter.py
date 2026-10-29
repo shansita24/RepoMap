@@ -380,6 +380,11 @@ def run_prefilter(findings: list[Finding], repo: Path, client: StageClient | Non
     m.update(kept=len(out.kept), dropped=len(out.dropped), served_models=sorted(models_used),
              model_calls=(client.stats.calls if client else 0), schema_failures=(client.stats.schema_failures if client else 0))
     out.metrics = m
-    say(f"prefilter: {m['input']} in, {m['kept']} kept, {m['dropped']} dropped "
-        f"({m['signal_dropped']} by signal, {m['model_dropped']} by model, {m['duplicates_removed']} duplicates)")
+    # the breakdown is counted from the drops themselves, so its parts always add up to the dropped total
+    by_code: dict[str, int] = {}
+    for d in out.dropped:
+        by_code[d.code or "OTHER"] = by_code.get(d.code or "OTHER", 0) + 1
+    m["dropped_by_code"] = dict(sorted(by_code.items(), key=lambda kv: (-kv[1], kv[0])))
+    say(f"prefilter: {m['input']} in, {m['kept']} kept, {m['dropped']} dropped"
+        + (" (" + ", ".join(f"{n} {c.lower().replace('_', ' ')}" for c, n in m["dropped_by_code"].items()) + ")" if by_code else ""))
     return out
