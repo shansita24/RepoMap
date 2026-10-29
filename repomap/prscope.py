@@ -272,11 +272,6 @@ def worsened_reason(head: dict, base: dict) -> str | None:
 
 #: taint sources a remote attacker controls; command-line arguments and the environment belong to whoever runs the code
 REMOTE_SOURCES = {"http-parameter", "http-request", "file-upload", "deserialized-input"}
-#: source patterns too broad to count as remote input on their own: the catalog compiles every pattern
-#: case-insensitively and does not enforce `Pattern.framework`, so `src.http.fastapi` matches any `Path(`/`path(`
-#: call (pathlib) and `src.file-upload` any `.file` attribute. A real FastAPI route's parameters are seeded from the
-#: detected endpoint instead (`framework:fastapi`), so nothing remote is lost by not trusting these two here.
-_BROAD_SOURCE_RULES = {"src.http.fastapi", "src.file-upload"}
 #: container / string helpers: data passed to them stays in the function, nothing new is reached
 _PASSTHROUGH = {"append", "extend", "insert", "add", "update", "setdefault", "get", "pop", "remove", "discard",
                 "join", "split", "rsplit", "strip", "lstrip", "rstrip", "replace", "format", "startswith", "endswith",
@@ -323,7 +318,7 @@ def coverage_gaps(head_model: dict, base_model: dict | None, diff: Diff) -> list
                                                                   "one this change added or grew is not analysed"})
     for d in head_model.get("security", {}).get("unresolved_tainted_calls", []):
         callee = d.get("callee") or ""
-        if (d.get("source") in REMOTE_SOURCES and d.get("source_rule") not in _BROAD_SOURCE_RULES and not is_non_prod(d["file"])
+        if (d.get("source") in REMOTE_SOURCES and not is_non_prod(d["file"])
                 and not d.get("sanitized") and diff.touches(d["file"], d["line"])
                 and callee.rsplit(".", 1)[-1] not in _PASSTHROUGH):
             gaps.append({"kind": "unresolved-call", "where": f"{d['file']}:{d['line']}",

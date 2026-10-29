@@ -32,7 +32,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .catalog import Catalog
+from .catalog import Catalog, SourceScope, source_scopes
 from .model import Finding
 
 _SAFE_VAR = re.compile(
@@ -46,6 +46,7 @@ def scan(files, calls, cat: Catalog, repo: Path) -> list[Finding]:
     render_calls = [c for c in calls
                     if (c.callee_expr or "").split(".")[-1] in _RENDER_CALL_NAMES]
     assigns_by_func_by_file = _index_assigns_by_file(files)
+    scopes = source_scopes(files)
     out: list[Finding] = []
     for fa in files:
         if fa.language != "html":
@@ -58,7 +59,7 @@ def scan(files, calls, cat: Catalog, repo: Path) -> list[Finding]:
         for i, line in enumerate(text.splitlines(), 1):
             for m in _SAFE_VAR.finditer(line):
                 out.append(_evaluate(fa.path, i, m.group(1), matches, cat,
-                                     repo, assigns_by_func_by_file))
+                                     repo, assigns_by_func_by_file, scopes))
     return out
 
 
@@ -120,7 +121,7 @@ def _app_root(tpl_path: Path) -> Path:
 
 
 def _evaluate(tpl_file: str, line: int, var: str, render_matches, cat: Catalog,
-              repo: Path, assigns_by_file: dict) -> Finding:
+              repo: Path, assigns_by_file: dict, scopes: dict | None = None) -> Finding:
     traced_source: str | None = None
     render_evidence = None
     for c in render_matches:
@@ -130,7 +131,8 @@ def _evaluate(tpl_file: str, line: int, var: str, render_matches, cat: Catalog,
             continue
         render_evidence = f"{c.file}:{c.line} — render_template(..., {var}={kwargs[var]})"
         traced_source = _traces_to_source(
-            kwargs[var], assigns_cache, c.caller or "", cat, "python", _MAX_HOPS)
+            kwargs[var], assigns_cache, c.caller or "", cat, "python", _MAX_HOPS,
+            (scopes or {}).get(c.file))
         if traced_source:
             break
 
@@ -175,18 +177,19 @@ def _evaluate(tpl_file: str, line: int, var: str, render_matches, cat: Catalog,
 
 
 def _traces_to_source(value_text: str, assigns_by_func: dict, caller: str,
-                      cat: Catalog, lang: str, hops: int) -> str | None:
+                      cat: Catalog, lang: str, hops: int,
+                      scope: SourceScope | None = None) -> str | None:
     """Bounded backward walk through the same function's own assignments:
     does `value_text`, or something it was itself assigned from (up to
     `hops` levels back), match a known taint-source pattern?"""
-    if cat.match_source(value_text, lang):
+    if cat.match_source(value_text, lang, scope):
         return value_text
     if hops <= 0:
         return None
     ids = set(re.findall(r"[A-Za-z_]\w*", value_text))
     for a in assigns_by_func.get(caller, []):
         if a.target in ids:
-            found = _traces_to_source(a.rhs, assigns_by_func, caller, cat, lang, hops - 1)
+            found = _traces_to_source(a.rhs, assigns_by_func, caller, cat, lang, hops - 1, scope)
             if found:
                 return found
     return None
