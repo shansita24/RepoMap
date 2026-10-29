@@ -83,7 +83,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install repomap   # or: pip install -e . if vendoring RepoMap
+      # Install from a pinned tag of this repository, never `pip install repomap`: RepoMap is not published on PyPI, so that name
+      # would install someone else's package. Simplest: the composite action (`uses: shansita24/RepoMap@v1.0.0`,
+      # docs/ci/consumer/repomap.yml), which does this for you.
+      - run: >
+          pip install -c https://raw.githubusercontent.com/shansita24/RepoMap/v1.0.0/constraints.txt
+          "repomap[external] @ git+https://github.com/shansita24/RepoMap@v1.0.0"
 
       - name: repomap ci
         run: >

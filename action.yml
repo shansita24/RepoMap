@@ -1,0 +1,151 @@
+name: RepoMap agentic SAST
+description: >
+  Security review of a pull request (only what the change introduced, AI-verified when model keys are set), a deterministic CI gate,
+  or a scheduled whole-repository scan. Installs RepoMap from this action's own pinned tag, never from a package index.
+author: shansita24
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  mode:
+    description: "'review' (pull-request review with AI verification, posts one comment), 'ci' (deterministic, no model, SARIF + optional --fail-on gate) or 'full-scan' (whole repository + history, SARIF)"
+    default: review
+  scope:
+    description: "pull requests: 'slice' (scan only the code the change can affect, at the head and the merge base) or 'new' (compare whole-repository scans of both)"
+    default: slice
+  base:
+    description: "diff base ref; 'auto' = the pull request's base branch, or the default branch on a push"
+    default: auto
+  token-budget:
+    description: "review: hard cap on hosted-model tokens for the whole review"
+    default: "150000"
+  max-seconds:
+    description: "review: no new investigation starts after this many seconds"
+    default: "900"
+  fail-on:
+    description: "ci: exit 1 when a NEW finding at or above this severity (critical|high|medium|low) is found; empty = advisory"
+    default: ""
+  post-comment:
+    description: "review: post (or update in place) one pull-request comment; needs pull-requests: write"
+    default: "true"
+  python-version:
+    default: "3.12"
+    description: Python used to run RepoMap
+  github-token:
+    description: token used to post the comment
+    default: ${{ github.token }}
+
+outputs:
+  report-dir:
+    description: directory holding the reports (pr-comment.md, triage reports, ci.json, SARIF)
+    value: ${{ steps.run.outputs.report_dir }}
+  sarif:
+    description: SARIF file, when the mode produces one
+    value: ${{ steps.run.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: install RepoMap (from this action's tag; every scanner and parser version pinned by constraints.txt)
+      id: install
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        case "$MODE" in review|ci|full-scan) ;; *) echo "::error::mode must be review, ci or full-scan (got '$MODE')"; exit 1 ;; esac
+        extras="external"; [ "$MODE" = review ] && extras="triage,external"
+        python -m pip install --disable-pip-version-check -q -c "$GITHUB_ACTION_PATH/constraints.txt" "$GITHUB_ACTION_PATH[$extras]"
+        repomap --version
+        # the cache is keyed by RepoMap's version and pins (hashFiles cannot read the action's files, which live outside the workspace)
+        echo "key=$(repomap --version | tr ' ' '-')-$(sha256sum "$GITHUB_ACTION_PATH/constraints.txt" | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+    - name: install gitleaks (pinned release, checksum verified)
+      if: inputs.mode != 'ci'
+      shell: bash
+      env:
+        GITLEAKS_VERSION: "8.30.1"
+        GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      run: |
+        set -euo pipefail
+        [ "$RUNNER_OS" = Linux ] && [ "$RUNNER_ARCH" = X64 ] || { echo "::warning::gitleaks is installed on Linux x64 runners only; secret scanning is reported as not run"; exit 0; }
+        tmp=$(mktemp -d)
+        curl -fsSL -o "$tmp/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tgz" | sha256sum -c -
+        tar -xzf "$tmp/gitleaks.tgz" -C "$tmp" gitleaks && sudo install -m 0755 "$tmp/gitleaks" /usr/local/bin/gitleaks && rm -rf "$tmp"
+
+    - name: preflight (every parser grammar loads; in review mode, every scanner runs on a probe with a known finding)
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        set -o pipefail
+        if [ "$MODE" = review ]; then
+          repomap preflight --grammars | tee -a "$GITHUB_STEP_SUMMARY" || echo "::warning::a scanner failed its preflight; the review reports it as a gap"
+        else
+          repomap preflight --scanners "" --grammars
+        fi
+
+    - name: restore RepoMap's cache (keyed by file content, so only changed files are parsed again)
+      uses: actions/cache@v4
+      with:
+        path: |
+          .repomap
+          repomap-pr/slice-cache
+        key: repomap-${{ inputs.mode }}-${{ runner.os }}-${{ steps.install.outputs.key }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+        restore-keys: |
+          repomap-${{ inputs.mode }}-${{ runner.os }}-${{ steps.install.outputs.key }}-${{ github.head_ref || github.ref_name }}-
+          repomap-${{ inputs.mode }}-${{ runner.os }}-${{ steps.install.outputs.key }}-${{ github.base_ref || github.event.repository.default_branch }}-
+          repomap-full-scan-${{ runner.os }}-${{ steps.install.outputs.key }}-
+
+    - name: run RepoMap
+      id: run
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        SCOPE: ${{ inputs.scope }}
+        BASE: ${{ inputs.base }}
+        TOKEN_BUDGET: ${{ inputs.token-budget }}
+        MAX_SECONDS: ${{ inputs.max-seconds }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -uo pipefail
+        case "$SCOPE" in slice|new) ;; *) echo "::error::scope must be slice or new (got '$SCOPE')"; exit 1 ;; esac
+        case "$MODE" in
+          review)
+            echo "report_dir=repomap-pr" >> "$GITHUB_OUTPUT"
+            repomap pr-check . --base "$BASE" --scope "$SCOPE" --token-budget "$TOKEN_BUDGET" --max-seconds "$MAX_SECONDS" -o repomap-pr
+            [ -f repomap-pr/pr-comment.md ] && cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
+            exit 0 ;;
+          ci)
+            echo "report_dir=.repomap" >> "$GITHUB_OUTPUT"; echo "sarif=repomap.sarif" >> "$GITHUB_OUTPUT"
+            args=(ci . --base "$BASE" --scope "$SCOPE" --sarif repomap.sarif)
+            [ -n "$FAIL_ON" ] && args+=(--fail-on "$FAIL_ON")
+            repomap "${args[@]}" ;;
+          full-scan)
+            echo "report_dir=repomap-full" >> "$GITHUB_OUTPUT"; echo "sarif=repomap-full/security.sarif" >> "$GITHUB_OUTPUT"
+            repomap security . --history --external semgrep,bandit,checkov,gitleaks -o repomap-full || exit $?
+            python -c "import json; from repomap.ci import to_sarif; m = json.load(open('repomap-full/security.json', encoding='utf-8')); fs = [f for f in m['security']['findings'] if f.get('status', 'reported') == 'reported']; open('repomap-full/security.sarif', 'w', encoding='utf-8').write(to_sarif(fs))"
+            head -c 60000 repomap-full/security.md >> "$GITHUB_STEP_SUMMARY" ;;
+        esac
+
+    - name: post the review on the pull request (one comment, updated in place)
+      if: always() && inputs.mode == 'review' && inputs.post-comment == 'true' && github.event_name == 'pull_request'
+      continue-on-error: true            # a fork's pull request gets a read-only token: the job summary still carries the review
+      uses: actions/github-script@v7
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          if (!fs.existsSync('repomap-pr/pr-comment.md')) { core.warning('no pr-comment.md was written'); return; }
+          const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+          const body = `${fs.readFileSync('repomap-pr/pr-comment.md', 'utf8').trim()}\n\n[Workflow run](${run}). Advisory only: this check never blocks a merge.`;
+          const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: context.issue.number, per_page: 100 });
+          const mine = comments.find(c => c.body.startsWith('<!-- repomap-review -->'));
+          if (mine) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });
+          else await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
