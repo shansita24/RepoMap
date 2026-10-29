@@ -80,3 +80,14 @@ def test_workflows_read_only_outputs_the_action_declares():
     for f in (ROOT / ".github" / "workflows" / "action-selftest.yml", ROOT / "docs" / "ci" / "consumer" / "repomap.yml"):
         used = set(re.findall(r"steps\.repomap\.outputs\.([\w-]+)", f.read_text(encoding="utf-8")))
         assert used and used <= declared, (f.name, used - declared)
+
+
+def test_every_third_party_action_is_pinned_to_a_commit():
+    # a tag such as @v4 can be moved by its owner to other code; a full commit SHA cannot
+    import re
+    files = list((ROOT / ".github" / "workflows").glob("*.yml")) + list((ROOT / "docs" / "ci").rglob("*.yml")) + [ROOT / "action.yml"]
+    for f in files:
+        for ref in re.findall(r"uses:\s*([^\s#]+)", f.read_text(encoding="utf-8")):
+            if ref.startswith("./") or ref.startswith("shansita24/RepoMap@"):
+                continue
+            assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref), (f.name, ref)

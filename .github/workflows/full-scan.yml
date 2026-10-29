@@ -25,11 +25,11 @@ jobs:
     continue-on-error: true
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0     # --history reads every commit for credentials committed and later deleted
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
 
@@ -39,7 +39,7 @@ jobs:
         run: repomap preflight --scanners "" --grammars
 
       - name: keep RepoMap's cache for pull requests (they restore it by this prefix and parse only the files they change)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: .repomap
           key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.ref_name }}-${{ github.sha }}
@@ -60,14 +60,14 @@ jobs:
       - name: upload findings to code scanning
         if: always() && hashFiles('repomap-full/security.sarif') != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
         with:
           sarif_file: repomap-full/security.sarif
           category: repomap-full-scan
 
       - name: attach the full report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: repomap-full-scan-${{ github.run_id }}
           path: repomap-full/

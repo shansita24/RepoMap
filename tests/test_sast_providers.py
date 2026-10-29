@@ -188,6 +188,50 @@ def test_a_spent_daily_quota_skips_the_provider_for_the_rest_of_the_run():
     assert spent.calls == 1 and "cloud" in chain.dead
 
 
+class _TooLarge(Fake):
+    """Rejects any request asking for more than `fits` output tokens, like Groq's per-minute limit."""
+
+    def __init__(self, name, fits):
+        super().__init__(name, ["answer"])
+        self.fits, self.asked = fits, []
+
+    def chat(self, messages, *, max_tokens=1, temperature=0.0, timeout=1):
+        self.asked.append(max_tokens)
+        if max_tokens > self.fits:
+            self.calls += 1
+            raise ProviderError("HTTP 429: Request too large for model", too_large=True)
+        return super().chat(messages, max_tokens=max_tokens)
+
+
+def test_a_request_too_large_is_asked_again_at_once_for_less_output():
+    waits = []
+    p = _TooLarge("groq", fits=1000)
+    chain = ProviderChain([p], retries=4, sleep=waits.append)
+    assert chain.chat([{"role": "user", "content": "x"}], max_tokens=3200).text == "answer"
+    assert p.asked == [3200, 1600, 800] and waits == []
+
+
+def test_a_request_that_never_fits_moves_to_the_next_provider_without_waiting():
+    waits = []
+    small, live = _TooLarge("groq", fits=100), Fake("local", ["answer"])
+    chain = ProviderChain([small, live], retries=4, sleep=waits.append)
+    assert chain.chat([{"role": "user", "content": "x"}], max_tokens=2048).text == "answer"
+    assert small.asked == [2048, 1024, 512] and waits == [] and "groq" not in chain.dead   # only this request was too large
+
+
+def test_http_too_large_429_is_not_retried_as_is(monkeypatch):
+    import io
+    import urllib.error
+    body = b'{"error":{"message":"Request too large for model qwen in organization org on tokens per minute (TPM)"}}'
+
+    def boom(*a, **k):
+        raise urllib.error.HTTPError("u", 429, "Too Many Requests", {}, io.BytesIO(body))
+    monkeypatch.setattr(P.urllib.request, "urlopen", boom)
+    with pytest.raises(ProviderError) as e:
+        P._post("https://x.invalid", {}, {}, 5)
+    assert e.value.too_large and not e.value.retryable
+
+
 def test_chain_requires_a_provider():
     with pytest.raises(ProviderUnavailable):
         ProviderChain([])

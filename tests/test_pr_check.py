@@ -128,4 +128,5 @@ def test_the_sarif_upload_has_the_permissions_a_private_repo_needs_and_can_never
     d = yaml.safe_load((ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8"))
     assert d["permissions"]["actions"] == "read" and d["permissions"]["security-events"] == "write"
     step = next(s for s in d["jobs"]["repomap-ci"]["steps"] if "upload-sarif" in s.get("uses", ""))
-    assert step["continue-on-error"] is True and step["uses"].endswith("@v4")
+    import re
+    assert step["continue-on-error"] is True and re.fullmatch(r"github/codeql-action/upload-sarif@[0-9a-f]{40}", step["uses"])

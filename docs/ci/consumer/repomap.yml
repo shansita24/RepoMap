@@ -30,7 +30,7 @@ jobs:
       actions: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0               # the merge base must be present
       - id: repomap
@@ -41,7 +41,7 @@ jobs:
           fail-on: ${{ vars.REPOMAP_FAIL_ON || '' }}
       - if: always() && steps.repomap.outputs.sarif != ''
         continue-on-error: true      # code scanning needs GitHub Advanced Security on a private repository
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
         with:
           sarif_file: ${{ steps.repomap.outputs.sarif }}
           category: repomap
@@ -61,7 +61,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0
       - id: repomap
@@ -72,7 +72,7 @@ jobs:
           token-budget: ${{ vars.REPOMAP_TOKEN_BUDGET || '150000' }}
           max-seconds: ${{ vars.REPOMAP_TIME_LIMIT || '900' }}
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: repomap-review-${{ github.run_id }}
           path: repomap-pr/
@@ -88,7 +88,7 @@ jobs:
       actions: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0               # --history reads every commit for credentials committed and later deleted
       - id: repomap
@@ -97,12 +97,12 @@ jobs:
           mode: full-scan
       - if: always() && steps.repomap.outputs.sarif != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
         with:
           sarif_file: ${{ steps.repomap.outputs.sarif }}
           category: repomap-full-scan
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: repomap-full-scan-${{ github.run_id }}
           path: repomap-full/
