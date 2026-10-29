@@ -1,0 +1,7 @@
+# Data files the package reads at run time. With include_package_data, setuptools installs only what is listed here:
+# without this file a non-editable install had no report templates, Semgrep rules or dashboard page (tests/test_release.py).
+include README.md constraints.txt
+recursive-include repomap/triage/templates *.j2
+recursive-include repomap/external/rules *.yml
+recursive-include repomap/web *.html *.css *.js
+global-exclude *.pyc __pycache__

@@ -343,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     pf.add_argument("--scanners", default=",".join(("semgrep", "bandit", "gitleaks", "checkov")), help="comma list to check")
     pf.add_argument("--json", action="store_true", help="print the result as JSON")
     pf.add_argument("--timeout", type=int, default=90, help="seconds allowed per scanner")
+    pf.add_argument("--grammars", action="store_true", help="also load every tree-sitter grammar (downloading any missing one); exit 1 "
+                    "if one cannot load. Run in CI setup so a scan never silently skips a language")
 
     db = sub.add_parser("dashboard", help="admin dashboard: every pull-request review from PR raised to result (docs/dashboard.md)")
     db.add_argument("--dir", default=".repomap-dashboard", metavar="DIR", help="registry directory the reviews are recorded in")
@@ -462,8 +464,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "preflight":
         from . import preflight as _pf
         res = _pf.run_preflight(tuple(x.strip() for x in args.scanners.split(",") if x.strip()), timeout=args.timeout)
-        print(_pf.to_json(res) if args.json else _pf.format_report(res))
-        return 1 if _pf.failing(res) else 0
+        bad_grammars: dict = {}
+        if args.grammars:
+            from .analyzers.treesitter import check_grammars
+            gram = check_grammars()
+            bad_grammars = {k: v for k, v in gram.items() if v != "ok"}
+        if args.json:
+            import json as _json
+            body = _json.loads(_pf.to_json(res))
+            print(_json.dumps({"scanners": body, "grammars": gram} if args.grammars else body, indent=2))
+        else:
+            if res:
+                print(_pf.format_report(res))
+            if args.grammars:
+                print(f"grammars: {len(gram) - len(bad_grammars)}/{len(gram)} load"
+                      + "".join(f"\n  FAIL {k}: {v}" for k, v in sorted(bad_grammars.items())))
+        return 1 if _pf.failing(res) or bad_grammars else 0
     if args.cmd == "dashboard":
         from .dashboard import serve as _serve_dashboard
         return _serve_dashboard(args.dir, host=args.host, port=args.port,

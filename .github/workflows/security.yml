@@ -35,18 +35,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: install repomap from source (this repository is the tool itself)
-        run: pip install -e .
+      - name: install repomap from source (this repository is the tool itself; versions pinned by constraints.txt)
+        run: pip install -c constraints.txt -e .
+      - name: load every parser grammar now (a grammar that cannot download fails here, instead of leaving a language unscanned)
+        run: repomap preflight --scanners "" --grammars
 
       - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
         uses: actions/cache@v4
         with:
           path: .repomap
-          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.base_ref || github.event.repository.default_branch }}-
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.base_ref || github.event.repository.default_branch }}-
+            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
 
       - name: repomap ci
         # REPOMAP_PR_SCOPE (repository variable): 'slice' (default: only the code the change can affect is scanned, at the head and the
@@ -121,7 +123,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: "install repomap and the scanners (versions pinned, because an unpinned scanner upgrade can change results or break a scan)"
-        run: pip install -e ".[triage]" "semgrep==1.177.0" "bandit==1.9.4" "checkov==3.3.19"
+        run: pip install -c constraints.txt -e ".[triage,external]"
       - name: "install gitleaks (pinned release, checksum verified)"
         env:
           GITLEAKS_VERSION: "8.30.1"
@@ -132,16 +134,16 @@ jobs:
           tar -xzf gitleaks.tgz gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks gitleaks.tgz
       - name: "scanner preflight (does each scanner really run; pr-check also runs it and reports gaps in the comment)"
         continue-on-error: true
-        run: repomap preflight | tee -a "$GITHUB_STEP_SUMMARY"
+        run: repomap preflight --grammars | tee -a "$GITHUB_STEP_SUMMARY"
       - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
         uses: actions/cache@v4
         with:
           path: repomap-pr/slice-cache
-          key: repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          key: repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.head_ref || github.ref_name }}-
-            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-${{ github.base_ref || github.event.repository.default_branch }}-
-            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py') }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.base_ref || github.event.repository.default_branch }}-
+            repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
 
       - name: repomap pr-check (changed files only, hard budget, always exit 0)
         run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
@@ -176,7 +178,7 @@ jobs:
             const text = fs.readFileSync('repomap-pr/pr-comment.md', 'utf8').trim();
             const lines = text.split('\n');                   // line 0 is the marker, line 1 the title
             const body = `${lines.slice(0, 3).join('\n')}\n\n${facts}${lines.slice(3).join('\n')}\n\n**Full report:** ${where} (HTML and JSON, kept 30 days). Advisory only: this check never blocks a merge.`;
-            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number, per_page: 100 });
+            const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: context.issue.number, per_page: 100 });
             const mine = comments.find(c => c.body.startsWith('<!-- repomap-review -->'));
             if (mine) {
               await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });

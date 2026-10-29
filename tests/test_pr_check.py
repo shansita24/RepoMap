@@ -112,8 +112,12 @@ def test_no_workflow_step_puts_attacker_controlled_pull_request_text_into_a_shel
 
 def test_the_workflow_pins_every_scanner_installs_gitleaks_with_a_checksum_and_runs_the_preflight():
     yml = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
-    for pin in ('"semgrep==', '"bandit==', '"checkov=='):
-        assert pin in yml, pin
+    # every install goes through constraints.txt, which pins each scanner and the parser
+    assert all("-c constraints.txt" in line for line in yml.splitlines() if "pip install" in line)
+    pins = (ROOT / "constraints.txt").read_text(encoding="utf-8")
+    for pin in ("semgrep==", "bandit==", "checkov==", "tree-sitter==", "tree-sitter-language-pack=="):
+        assert f"\n{pin}" in pins, pin
+    assert "--grammars" in yml
     assert "gitleaks_${GITLEAKS_VERSION}_linux_x64" in yml and "sha256sum -c" in yml and "GITLEAKS_SHA256" in yml
     assert "repomap preflight" in yml
     assert "semgrep bandit checkov\n" not in yml                    # no unpinned install line left
