@@ -354,7 +354,8 @@ class Store:
             "SELECT m.name FROM sqlite_master m WHERE m.type='table' AND EXISTS "
             "(SELECT 1 FROM pragma_table_info(m.name) p WHERE p.name='repo_id')")]
         for t in tables:
-            self.conn.execute(f"DELETE FROM {t} WHERE repo_id=?", (row["id"],))
+            # table names come from sqlite_master, not from input; quoted as identifiers anyway
+            self.conn.execute('DELETE FROM "{}" WHERE repo_id=?'.format(t.replace('"', '""')), (row["id"],))
         self.conn.execute("DELETE FROM repositories WHERE id=?", (row["id"],))
         self.conn.commit()
 
