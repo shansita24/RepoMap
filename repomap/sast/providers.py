@@ -312,14 +312,17 @@ class ProviderChain:
                         self.served[p.name] = self.served.get(p.name, 0) + 1
                     return r
                 except ProviderError as e:
-                    if e.fatal:
+                    if e.fatal or getattr(e, "quota_exhausted", False):
+                        # a daily quota will not come back within this run: skip the provider for the rest of it instead of asking again
+                        # for every finding
                         self.dead[p.name] = str(e)[:160]
                         errors.append(f"{p.name}: {self.dead[p.name]}")
                         break
                     if e.retryable and attempt < self.retries:
                         with self._lock:
                             self.retry_count += 1
-                        self._sleep(min(60.0, 2.0 * 3 ** attempt))      # 2, 6, 18, 54 s: rides out a short outage
+                        # 2, 6, 18, 54 s rides out a short outage; a rate limit's own wait (Retry-After) is honoured when longer
+                        self._sleep(min(60.0, max(2.0 * 3 ** attempt, float(e.retry_after or 0))))
                         continue
                     errors.append(f"{p.name}: {str(e)[:160]}")
                     break                       # a rejected request is not a dead provider: only auth/404 are fatal

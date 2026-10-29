@@ -165,6 +165,29 @@ def test_chain_retries_a_transient_error_once_then_gives_up_with_every_reason():
     assert flaky.calls == 2 and "a: timeout" in str(e.value) and "b: HTTP 500" in str(e.value)
 
 
+def test_chain_waits_as_long_as_a_rate_limit_asks_capped_at_a_minute():
+    waits = []
+    limited = Fake("a", fail=ProviderError("HTTP 429", retryable=True, retry_after=17.0))
+    chain = ProviderChain([limited], retries=2, sleep=waits.append)
+    with pytest.raises(ProviderUnavailable):
+        chain.chat([{"role": "user", "content": "x"}])
+    assert waits == [17.0, 17.0]
+    waits.clear()
+    chain = ProviderChain([Fake("b", fail=ProviderError("HTTP 429", retryable=True, retry_after=600.0))], retries=1, sleep=waits.append)
+    with pytest.raises(ProviderUnavailable):
+        chain.chat([{"role": "user", "content": "x"}])
+    assert waits == [60.0]
+
+
+def test_a_spent_daily_quota_skips_the_provider_for_the_rest_of_the_run():
+    spent = Fake("cloud", fail=ProviderError("HTTP 429: per-day quota", quota_exhausted=True))
+    live = Fake("local", ["answer"])
+    chain = ProviderChain([spent, live], sleep=lambda s: None)
+    chain.chat([{"role": "user", "content": "x"}])
+    chain.chat([{"role": "user", "content": "x"}])
+    assert spent.calls == 1 and "cloud" in chain.dead
+
+
 def test_chain_requires_a_provider():
     with pytest.raises(ProviderUnavailable):
         ProviderChain([])
