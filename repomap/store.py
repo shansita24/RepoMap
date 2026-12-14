@@ -22,6 +22,19 @@ from typing import Any
 
 from .model import FileAnalysis
 
+
+def _text_safe(rows: list[tuple]) -> list[tuple]:
+    """SQLite text must be valid UTF-8. Source such as Python's '\\ud83d\\udea8' parses into lone surrogates:
+    rejoin valid pairs into the real character and replace any surrogate left over."""
+    def fix(v):
+        if isinstance(v, str):
+            try:
+                v.encode("utf-8")
+            except UnicodeEncodeError:
+                return v.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+        return v
+    return [tuple(fix(v) for v in r) for r in rows]
+
 SCHEMA_VERSION = 8
 
 SCHEMA = """
@@ -442,17 +455,17 @@ class Store:
                     (a.id, repo_id, a.file, a.language, a.func, a.target, a.rhs,
                      a.line, json.dumps(a.rhs_names), a.rhs_call))
         self.conn.executemany(
-            "INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", syms)
+            "INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _text_safe(syms))
         self.conn.executemany(
-            "INSERT INTO imports VALUES(?,?,?,?,?,?,?,?,?,?)", imps)
+            "INSERT INTO imports VALUES(?,?,?,?,?,?,?,?,?,?)", _text_safe(imps))
         self.conn.executemany(
-            "INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,?,?,?)", cls)
+            "INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,?,?,?)", _text_safe(cls))
         self.conn.executemany(
-            "INSERT INTO endpoints VALUES(?,?,?,?,?,?,?,?,?)", eps)
+            "INSERT INTO endpoints VALUES(?,?,?,?,?,?,?,?,?)", _text_safe(eps))
         self.conn.executemany(
-            "INSERT INTO security_locations VALUES(?,?,?,?,?,?,?,?,?)", secs)
+            "INSERT INTO security_locations VALUES(?,?,?,?,?,?,?,?,?)", _text_safe(secs))
         self.conn.executemany(
-            "INSERT INTO assigns VALUES(?,?,?,?,?,?,?,?,?,?)", asg)
+            "INSERT INTO assigns VALUES(?,?,?,?,?,?,?,?,?,?)", _text_safe(asg))
 
     # -- security layer (written by `repomap security`) ----------
     def write_security(self, repo_id: int, sec: dict[str, Any]) -> None:
