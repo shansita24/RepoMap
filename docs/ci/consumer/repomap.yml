@@ -2,7 +2,8 @@
 # RepoMap is installed from that tag, never from a package index.
 #
 # Optional repository secrets (enable AI verification of findings; without them the review lists scanner findings as unverified):
-#   ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / GROQ_API_KEY
+#   CLAUDE_CODE_OAUTH_TOKEN  a Claude subscription (`claude setup-token`): the Claude Code app runs the AI steps, no API key needed
+#   ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / GROQ_API_KEY  pay-per-use API keys instead
 # Optional repository variables: REPOMAP_PR_SCOPE (slice|new), REPOMAP_TOKEN_BUDGET, REPOMAP_TIME_LIMIT, REPOMAP_FAIL_ON.
 name: RepoMap security
 
@@ -71,6 +72,7 @@ jobs:
           scope: ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
           token-budget: ${{ vars.REPOMAP_TOKEN_BUDGET || '150000' }}
           max-seconds: ${{ vars.REPOMAP_TIME_LIMIT || '900' }}
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
