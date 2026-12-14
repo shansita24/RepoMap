@@ -23,6 +23,8 @@ from .store import Store
 
 
 def main(argv: list[str] | None = None) -> int:
+    from .localenv import load as _load_local_env
+    _load_local_env()
     p = argparse.ArgumentParser(
         prog="repomap",
         description="Language-neutral repository intelligence & security platform.")

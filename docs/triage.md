@@ -88,6 +88,9 @@ subscription instead of a pay-per-use API key. Example: [`docs/ci/repomap.triage
 * **Setup:** install the app (`npm install -g @anthropic-ai/claude-code`; `REPOMAP_CLAUDE_BIN` names another binary) and set
   `CLAUDE_CODE_OAUTH_TOKEN`, created with `claude setup-token`. In CI it is a secret. When the token is set, `ANTHROPIC_API_KEY` is
   removed from the app's environment so the call is not billed to an API key instead.
+* **Local env file:** instead of exporting the token, copy [`.env.example`](../.env.example) to `.env.local` in the RepoMap checkout
+  (gitignored) or to `~/.repomap/.env`, fill it in and `chmod 600` it. `REPOMAP_ENV_FILE` names another file. A variable set in the
+  shell wins, and a `.env` in the repository being scanned is never read.
 * **Models:** `sonnet`, `opus` or a full model id, passed to `--model`.
 * **Isolation:** every built-in tool, MCP server and slash command is off (the app only answers; RepoMap's own read-only tools do
   the investigating), and it runs in an empty temporary directory with only user settings loaded, so the repository under review
