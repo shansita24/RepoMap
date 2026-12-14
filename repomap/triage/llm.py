@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from ..sast.providers import (AnthropicProvider, ChatProvider, OllamaProvider, ProviderError, ProviderUnavailable,
+from ..sast.providers import (AnthropicProvider, ChatProvider, ClaudeCodeProvider, OllamaProvider, ProviderError, ProviderUnavailable,
                               _cloud_provider)
 from .config import ModelSpec
 from .redact import redact_text
@@ -91,6 +91,14 @@ def build_provider(spec: ModelSpec, env=None) -> ChatProvider:
         if p is None:
             raise ProviderUnavailable(f"{spec.provider}: no credentials in the environment for {spec.model!r}")
         return p
+    if spec.provider == "claude-code":
+        import shutil
+        binary = env.get("REPOMAP_CLAUDE_BIN") or "claude"
+        if not shutil.which(binary):
+            raise ProviderUnavailable(f"claude-code: the `{binary}` command is not on PATH (npm install -g @anthropic-ai/claude-code)")
+        return ClaudeCodeProvider(spec.model, binary, env)
+    if spec.provider == "none":
+        raise ProviderUnavailable("turned off in the configuration (provider: none)")
     if spec.provider == "clef":
         raise ProviderUnavailable("the clef provider is not configured: see docs/triage.md (Phase C)")
     raise ProviderUnavailable(f"unknown provider {spec.provider!r}")

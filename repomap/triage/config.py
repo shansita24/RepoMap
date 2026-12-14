@@ -11,7 +11,8 @@ environment variables override the file. The defaults below are the documented p
 
 Environment overrides (provider / model):  REPOMAP_PREFILTER_{PROVIDER,MODEL}, REPOMAP_CONFIDENCE_{...},
 REPOMAP_HYPOTHESIS_{...}, REPOMAP_HYPOTHESIS_FALLBACK_{...}, REPOMAP_VERIFICATION_{...}; thresholds CLEF_LOW_THRESHOLD and
-CLEF_HIGH_THRESHOLD. Providers are: ollama, openai (also serves a Portkey key), anthropic, clef.
+CLEF_HIGH_THRESHOLD. Providers are: ollama, openai (also serves a Portkey key), anthropic, gemini, groq, cloudflare, pool, clef,
+claude-code (the Claude Code app on a subscription, model `sonnet` / `opus` / a full id) and none (the stage is turned off).
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import os
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
-PROVIDERS = ("ollama", "openai", "anthropic", "gemini", "groq", "cloudflare", "pool", "clef")
+PROVIDERS = ("ollama", "openai", "anthropic", "gemini", "groq", "cloudflare", "pool", "clef", "claude-code", "none")
 
 
 @dataclass(frozen=True)

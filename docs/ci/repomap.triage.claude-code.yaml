@@ -1,0 +1,11 @@
+# Review findings with the Claude Code app on a Claude subscription instead of a pay-per-use API key.
+# Needs the `claude` command on PATH and CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) in the environment.
+models:
+  prefilter:    {provider: none, model: "-"}            # no local Qwen
+  confidence:   {provider: none, model: "-"}            # no Clef score: every finding goes to the hypothesis agent
+  hypothesis:
+    primary:    {provider: claude-code, model: sonnet}  # many calls: the cheaper model
+    fallback:   null
+  verification: {provider: claude-code, model: opus}    # the final say: the strongest model
+thresholds:
+  max_verification_rounds: 1
