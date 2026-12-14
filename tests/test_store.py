@@ -62,3 +62,20 @@ def test_store_migrates_forward_from_an_older_schema_version(tmp_path):
     row = st.conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
     assert int(row["value"]) == SCHEMA_VERSION
     st.close()
+
+
+def test_surrogate_escapes_in_source_do_not_break_the_index(tmp_path):
+    # Python parses '\ud83d\udea8' (an emoji written as UTF-16 escapes) into two lone surrogates, which SQLite refuses as text
+    from repomap.core import analyze_repo
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "alert.py").write_text("def alert(name):\n    title = f'\\ud83d\\udea8 *{name} Alert*'\n    lone = '\\ud83d'\n    return title, lone\n")
+    analyze_repo(repo, tmp_path / "cache", security=True)
+    st = Store(tmp_path / "cache" / "repomap.db")
+    try:
+        rhs = {r[0]: r[1] for r in st.conn.execute("SELECT target, rhs FROM assigns")}
+    finally:
+        st.close()
+    assert "\U0001F6A8" in rhs["title"]
+    assert rhs["lone"]
