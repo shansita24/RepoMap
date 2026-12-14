@@ -271,6 +271,92 @@ class AnthropicProvider:
         return Reply(text, Usage(tin, u.get("output_tokens", 0), 1, read if isinstance(read, int) and not isinstance(read, bool) else None), self.name, self.model)
 
 
+class ClaudeCodeProvider:
+    """The Claude Code app (`claude -p`) as a chat model, so a run can draw on a Claude subscription
+    (`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`) instead of a pay-per-use API key.
+
+    Each call is one non-interactive `claude -p --output-format json` with every built-in tool, MCP server and
+    slash command off: it only answers, and RepoMap's own read-only tools do the investigating. It runs in an
+    empty temporary directory with project settings ignored, so the repository under review cannot supply
+    CLAUDE.md instructions, hooks or settings. When a subscription token is set, ANTHROPIC_API_KEY is removed
+    from the child's environment so the call is not billed to an API key instead."""
+
+    def __init__(self, model: str, binary: str = "claude", env=None):
+        self.model = model
+        self.name = f"claude-code:{model}"
+        self.binary = binary
+        self._env = os.environ if env is None else env
+        self.local = False
+
+    @staticmethod
+    def _prompt(turns: list[Message]) -> str:
+        if len(turns) == 1 and turns[0]["role"] == "user":
+            return turns[0]["content"]
+        parts = [f"[{m['role']}]\n{m['content']}" for m in turns]
+        return ("The conversation so far follows, one block per turn. Reply as the assistant to the last user turn, "
+                "with only the reply itself.\n\n" + "\n\n".join(parts))
+
+    def _child_env(self, max_tokens: int) -> dict:
+        env = dict(self._env)
+        if env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            env.pop("ANTHROPIC_API_KEY", None)
+        env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(max_tokens)
+        env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+        return env
+
+    def chat(self, messages, *, max_tokens=2048, temperature=0.0, timeout=180) -> Reply:
+        import subprocess
+        import tempfile
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        turns = [m for m in messages if m["role"] != "system"]
+        if not turns:
+            raise ProviderError("claude-code: no user message to answer", fatal=True)
+        secrets = (self._env.get("CLAUDE_CODE_OAUTH_TOKEN", ""), self._env.get("ANTHROPIC_API_KEY", ""))
+        with tempfile.TemporaryDirectory(prefix="repomap-claude-") as work:
+            cmd = [self.binary, "-p", "--output-format", "json", "--model", self.model, "--tools", "",
+                   "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--setting-sources", "user"]
+            if system:
+                sp = os.path.join(work, "system.txt")
+                with open(sp, "w", encoding="utf-8") as fh:
+                    fh.write(system)
+                cmd += ["--system-prompt-file", sp]
+            try:
+                proc = subprocess.run(cmd, input=self._prompt(turns), capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=timeout, cwd=work, env=self._child_env(max_tokens))
+            except FileNotFoundError:
+                raise ProviderError(f"claude-code: the `{self.binary}` command is not installed", fatal=True)
+            except subprocess.TimeoutExpired:
+                raise ProviderError(f"claude-code: no answer in {timeout}s", retryable=True)
+        try:
+            data = json.loads(proc.stdout) if proc.stdout.strip() else {}
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        if proc.returncode != 0 or data.get("is_error") or "result" not in data:
+            raise self._error(str(data.get("result") or "") + " " + proc.stderr[-400:], proc.returncode, secrets)
+        u = data.get("usage") or {}
+        read, made = u.get("cache_read_input_tokens"), u.get("cache_creation_input_tokens")
+        tin = (u.get("input_tokens") or 0) + (read or 0) + (made or 0)
+        return Reply(str(data["result"]), Usage(tin, u.get("output_tokens") or 0, 1,
+                                                read if isinstance(read, int) and not isinstance(read, bool) else None),
+                     self.name, self.model)
+
+    @staticmethod
+    def _error(detail: str, code: int, secrets: tuple[str, ...]) -> ProviderError:
+        text = scrub(detail.strip(), secrets)[:400] or f"exit code {code}"
+        low = text.lower()
+        if re.search(r"invalid api key|/login|authenticat|oauth|unauthori[sz]ed|\b40[13]\b", low):
+            return ProviderError(f"claude-code: not signed in or the token was refused: {text}", fatal=True)
+        if re.search(r"usage limit|limit reached|hit your limit|out of extra usage", low):
+            return ProviderError(f"claude-code: the subscription's usage limit is reached: {text}", quota_exhausted=True)
+        if re.search(r"model.*(not found|not available|invalid)|unknown model", low):
+            return ProviderError(f"claude-code: {text}", fatal=True)
+        if re.search(r"prompt is too long|context.*(length|window)", low):
+            return ProviderError(f"claude-code: {text}")
+        return ProviderError(f"claude-code: {text}", retryable=True)
+
+
 # ---------------------------------------------------------------------------
 # a chain with fallback, accounting and retry
 # ---------------------------------------------------------------------------

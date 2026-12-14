@@ -74,11 +74,29 @@ thresholds:
 
 Environment overrides: `REPOMAP_{PREFILTER,CONFIDENCE,HYPOTHESIS,HYPOTHESIS_FALLBACK,VERIFICATION}_{PROVIDER,MODEL}`,
 `CLEF_LOW_THRESHOLD`, `CLEF_HIGH_THRESHOLD`, `REPOMAP_SEMGREP_CONFIG`. Providers: `ollama`, `openai` (also serves a Portkey key),
-`anthropic`, `clef`. Terra, Claude Opus and others are a config change, not a code change. A run is tied to its configuration:
+`anthropic`, `clef`, `claude-code` (see below) and `none` (the stage is off). Terra, Claude Opus and others are a config change, not a code change. A run is tied to its configuration:
 resuming with a different model layout is refused rather than mixed.
 
 Semgrep rules default to the registry sets `p/default` and `p/owasp-top-ten`, which Semgrep fetches at run time (metrics are off
 and no source is uploaded); override with `--ruleset` or `semgrep_config`.
+
+### On a Claude subscription (`provider: claude-code`)
+
+`claude-code` runs each model call through the Claude Code app (`claude -p --output-format json`), so a run draws on a Claude
+subscription instead of a pay-per-use API key. Example: [`docs/ci/repomap.triage.claude-code.yaml`](ci/repomap.triage.claude-code.yaml).
+
+* **Setup:** install the app (`npm install -g @anthropic-ai/claude-code`; `REPOMAP_CLAUDE_BIN` names another binary) and set
+  `CLAUDE_CODE_OAUTH_TOKEN`, created with `claude setup-token`. In CI it is a secret. When the token is set, `ANTHROPIC_API_KEY` is
+  removed from the app's environment so the call is not billed to an API key instead.
+* **Models:** `sonnet`, `opus` or a full model id, passed to `--model`.
+* **Isolation:** every built-in tool, MCP server and slash command is off (the app only answers; RepoMap's own read-only tools do
+  the investigating), and it runs in an empty temporary directory with only user settings loaded, so the repository under review
+  cannot supply CLAUDE.md instructions, hooks or settings. Secrets are redacted before the prompt leaves, as for any hosted model.
+* **Accounting:** token counts come from the app's own report, so `--token-budget` keeps working. The app adds its own system
+  overhead (about 1,800 input tokens per call, mostly prompt-cached), which counts against the budget.
+* **Limits:** a spent subscription limit stops that stage for the rest of the run (reported, never treated as clean); a refused or
+  missing token stops it at preflight.
+* `provider: none` turns a stage off (here the local pre-filter and the Clef score).
 
 ## Cost controls
 

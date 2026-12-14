@@ -231,6 +231,8 @@ class LocalClef:
 def build_backend(provider: str, model: str, env=None) -> ClefBackend:
     """The backend for a configured (provider, model); `provider` is `clef` (hosted) or `clef-local`."""
     env = os.environ if env is None else env
+    if provider == "none":
+        raise ClefUnavailable("turned off in the configuration (provider: none)")
     if env.get("CLEF_LOCAL_PATH"):
         return LocalClef(env["CLEF_LOCAL_PATH"])
     return CloudflareClef.from_env(model, env)
