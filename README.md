@@ -34,6 +34,10 @@ Copy [`docs/ci/consumer/repomap.yml`](docs/ci/consumer/repomap.yml) to `.github/
   with: { mode: review, scope: slice }
 ```
 
+To run the review's AI on a **Claude subscription** instead of an API key, add a `CLAUDE_CODE_OAUTH_TOKEN` secret (from
+`claude setup-token`) and pass it as `claude-code-oauth-token`; the Claude Code app then answers (sonnet investigates, opus
+verifies). Locally, put it in `.env.local` (see `.env.example`). Details: `docs/triage.md`.
+
 PRs are scanned by **impact slice** by default. Only the code a change can affect is analysed, at the head and at the
 merge base, so a PR never costs a whole-repository scan. What the slice cannot follow is reported as *inconclusive*,
 never as clean. Do not `pip install repomap`: that name on PyPI is not this project.

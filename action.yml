@@ -29,6 +29,12 @@ inputs:
   post-comment:
     description: "review: post (or update in place) one pull-request comment; needs pull-requests: write"
     default: "true"
+  external-timeout:
+    description: "ci and full-scan: seconds each external scanner (Semgrep, Bandit, Gitleaks, Checkov) may run; a large repository needs more than 120"
+    default: "600"
+  claude-code-oauth-token:
+    description: "review: a Claude subscription token (`claude setup-token`). When set, the AI steps run on the Claude Code app (sonnet investigates, opus verifies) instead of an API key. Pass it from a secret"
+    default: ""
   python-version:
     default: "3.12"
     description: Python used to run RepoMap
@@ -64,6 +70,16 @@ runs:
         repomap --version
         # the cache is keyed by RepoMap's version and pins (hashFiles cannot read the action's files, which live outside the workspace)
         echo "key=$(repomap --version | tr ' ' '-')-$(sha256sum "$GITHUB_ACTION_PATH/constraints.txt" | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+    - name: install Claude Code (review on a Claude subscription; pinned version)
+      if: inputs.mode == 'review' && inputs.claude-code-oauth-token != ''
+      shell: bash
+      env:
+        CLAUDE_CODE_VERSION: "2.1.346"
+      run: |
+        set -euo pipefail
+        npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+        claude --version
 
     - name: install gitleaks (pinned release, checksum verified)
       if: inputs.mode != 'ci'
@@ -113,23 +129,36 @@ runs:
         TOKEN_BUDGET: ${{ inputs.token-budget }}
         MAX_SECONDS: ${{ inputs.max-seconds }}
         FAIL_ON: ${{ inputs.fail-on }}
+        EXTERNAL_TIMEOUT: ${{ inputs.external-timeout }}
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
       run: |
         set -uo pipefail
         case "$SCOPE" in slice|new) ;; *) echo "::error::scope must be slice or new (got '$SCOPE')"; exit 1 ;; esac
+        case "$EXTERNAL_TIMEOUT" in ''|*[!0-9]*) echo "::error::external-timeout must be a number of seconds (got '$EXTERNAL_TIMEOUT')"; exit 1 ;; esac
         case "$MODE" in
           review)
             echo "report_dir=repomap-pr" >> "$GITHUB_OUTPUT"
+            if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+              # the subscription serves both AI stages; the local pre-filter and the Clef score are off
+              export REPOMAP_HYPOTHESIS_PROVIDER=claude-code REPOMAP_HYPOTHESIS_MODEL=sonnet
+              export REPOMAP_VERIFICATION_PROVIDER=claude-code REPOMAP_VERIFICATION_MODEL=opus
+              export REPOMAP_PREFILTER_PROVIDER=none REPOMAP_CONFIDENCE_PROVIDER=none
+            else
+              unset CLAUDE_CODE_OAUTH_TOKEN
+            fi
             repomap pr-check . --base "$BASE" --scope "$SCOPE" --token-budget "$TOKEN_BUDGET" --max-seconds "$MAX_SECONDS" -o repomap-pr
             [ -f repomap-pr/pr-comment.md ] && cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
             exit 0 ;;
           ci)
             echo "report_dir=.repomap" >> "$GITHUB_OUTPUT"; echo "sarif=repomap.sarif" >> "$GITHUB_OUTPUT"
-            args=(ci . --base "$BASE" --scope "$SCOPE" --sarif repomap.sarif)
+            unset CLAUDE_CODE_OAUTH_TOKEN
+            args=(ci . --base "$BASE" --scope "$SCOPE" --sarif repomap.sarif --external-timeout "$EXTERNAL_TIMEOUT")
             [ -n "$FAIL_ON" ] && args+=(--fail-on "$FAIL_ON")
             repomap "${args[@]}" ;;
           full-scan)
             echo "report_dir=repomap-full" >> "$GITHUB_OUTPUT"; echo "sarif=repomap-full/security.sarif" >> "$GITHUB_OUTPUT"
-            repomap security . --history --external semgrep,bandit,checkov,gitleaks -o repomap-full || exit $?
+            unset CLAUDE_CODE_OAUTH_TOKEN
+            repomap security . --history --external semgrep,bandit,checkov,gitleaks --external-timeout "$EXTERNAL_TIMEOUT" -o repomap-full || exit $?
             python -c "import json; from repomap.ci import to_sarif; m = json.load(open('repomap-full/security.json', encoding='utf-8')); fs = [f for f in m['security']['findings'] if f.get('status', 'reported') == 'reported']; open('repomap-full/security.sarif', 'w', encoding='utf-8').write(to_sarif(fs))"
             head -c 60000 repomap-full/security.md >> "$GITHUB_STEP_SUMMARY" ;;
         esac
