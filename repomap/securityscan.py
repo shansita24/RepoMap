@@ -194,6 +194,9 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
 
     # -- tests --------------------------------------------------
     tests: list[TestCase] = []
+    # q covers a call to cn when q == cn or q ends with "." + cn: index every dotted suffix of every
+    # qualified name once, so each call is one lookup instead of a scan of all symbols
+    by_suffix: dict[str, list[str]] | None = None
     for fa in files:
         if not (_TEST_DIR.search(fa.path) or _TEST_NAME.search(Path(fa.path).name)):
             continue
@@ -207,10 +210,15 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
             if not (_TEST_NAME.search(s.name) or "test" in s.name.lower()):
                 continue
             covers = []
-            for cn in called.get(s.qualified_name, ()):
+            cns = called.get(s.qualified_name, ())
+            if cns and by_suffix is None:
+                by_suffix = defaultdict(list)
                 for q in sym_by_qual:
-                    if q == cn or q.endswith("." + cn):
-                        covers.append(q)
+                    parts = q.split(".")
+                    for i in range(len(parts)):
+                        by_suffix[".".join(parts[i:])].append(q)
+            for cn in cns:
+                covers.extend(by_suffix.get(cn, ()))
             kind = ("security" if _SEC_TEST.search(s.name) else
                     "api" if re.search(r"api|endpoint|route|client|request", s.name, re.I)
                     else "integration" if _TEST_DIR.search(fa.path) else "unit")
