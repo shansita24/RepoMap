@@ -625,14 +625,14 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
     run_repo, base_tree, pr_diff = repo, None, None
     if pr_base:
         from . import prscope as _ps
-        pr_diff = _ps.read_diff(repo, pr_base, ignore=_ps.own_dirs(repo, out))
+        pr_diff = _ps.read_diff(repo, pr_base, ignore=_ps.own_dirs(repo, out, cache_dir))
     if pr_base and getattr(args, "pr_scope", "new") == "slice":
         # impact slice: the pipeline scans and investigates only the code the change can affect, written to a small tree;
         # the merge base's version of the same files is the baseline (prslice.py). No whole-repository scan.
         from . import prscope, prslice
         from .core import analyze_repo as _ar
         index = _ar(repo, out / "slice-cache", security=False)
-        pr_diff = prscope.read_diff(repo, pr_base, ignore=prscope.own_dirs(repo, out))
+        pr_diff = prscope.read_diff(repo, pr_base, ignore=prscope.own_dirs(repo, out, cache_dir))
         sl = prslice.compute_slice(index, pr_diff)
         slice_root = out / "slice" / (args.run_id or "run")
         import shutil as _sh
