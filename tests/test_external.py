@@ -294,8 +294,8 @@ def test_rel_normalizes_absolute_and_backslash_paths(tmp_path):
 # -- runner.py --------------------------------------------------------
 
 def test_resolve_engines():
-    assert set(resolve_engines(None)[0]) == {"semgrep", "bandit", "gitleaks", "checkov"}
-    assert set(resolve_engines("all")[0]) == {"semgrep", "bandit", "gitleaks", "checkov"}
+    assert set(resolve_engines(None)[0]) == {"semgrep", "bandit", "gitleaks", "checkov", "shellcheck"}
+    assert set(resolve_engines("all")[0]) == {"semgrep", "bandit", "gitleaks", "checkov", "shellcheck"}
     assert resolve_engines("all")[1] == []
     known, unknown = resolve_engines("bandit,nope")
     assert known == ["bandit"] and unknown == ["nope"]
@@ -306,7 +306,7 @@ def test_run_external_all_missing_binaries_returns_diagnostics_only(monkeypatch,
         monkeypatch.setattr(scanner, "binary", "definitely-not-a-real-binary-xyz")
     findings, diags = run_external(tmp_path, "all")
     assert findings == []
-    assert len(diags) == 4 and all(not d.ran for d in diags)
+    assert len(diags) == 5 and all(not d.ran for d in diags)
 
 
 # -- end-to-end (skipped unless the real binary is installed) -----------

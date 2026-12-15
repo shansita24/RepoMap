@@ -23,7 +23,7 @@ from typing import Callable
 from .redact import redact_span, redact_text, secret_shape, span_text
 from .schema import Finding
 
-SCANNERS = ("semgrep", "bandit", "gitleaks", "checkov", "repomap", "osv")      # osv is opt-in (network): not in TriageConfig.scanners
+SCANNERS = ("semgrep", "bandit", "gitleaks", "checkov", "shellcheck", "repomap", "osv")      # osv is opt-in (network): not in TriageConfig.scanners
 #: `semgrep-config` default: registry packs picked by the repository's languages, downloaded and cached by RepoMap (external/semgrep_packs.py)
 DEFAULT_SEMGREP_CONFIG = ("registry",)
 
@@ -361,6 +361,29 @@ def run_scanners(repo: Path, which: tuple[str, ...] = SCANNERS, *, semgrep_confi
                 rep.raw[name] = {"results": doc.get("results", []), "errors": doc.get("errors", []), "files_scanned": diag.files_scanned}
                 diag.findings_raw = len(doc.get("results", []))
                 found = parse_bandit(repo, doc)
+            elif name == "shellcheck":
+                from ..external.shellcheck import CODES, parse_shellcheck, shell_files, shellcheck_command
+                files = shell_files(repo)
+                diag.mode, diag.files_scanned = "working-tree", len(files)
+                items: list = []
+                for i in range(0, len(files), 300):
+                    rc, out, err = runner(shellcheck_command(files[i:i + 300]), timeout, repo)
+                    diag.exit_code, diag.stderr_tail = rc, _tail(err)
+                    if rc not in (0, 1) or not (out or "").strip():
+                        raise ScannerError(f"shellcheck exited {rc}: {_tail(err) or 'no output'}")
+                    items += parse_shellcheck(_json(out, name))
+                rep.raw[name] = {"results": items, "files_scanned": len(files)}
+                diag.findings_raw = len(items)
+                for c in items:
+                    cat, cwe = CODES.get(int(c.get("code") or 0), ("shell", None))
+                    rel = _repo_relative(repo, str(c.get("file", "")))
+                    ln = int(c.get("line") or 1)
+                    found.append(Finding(
+                        scanner="shellcheck", rule_id=f"SC{c.get('code')}", title=f"ShellCheck SC{c.get('code')}",
+                        category=cat if cat != "shell" else categorize(str(c.get("message", ""))), severity="medium" if c.get("level") == "error" else "low",
+                        confidence="medium" if c.get("level") == "error" else "low", file=rel, line_start=ln,
+                        line_end=int(c.get("endLine") or ln), message=redact_text(str(c.get("message", ""))[:300]),
+                        snippet=_snippet(repo, rel, ln, ln), metadata={"cwe": [cwe] if cwe else [], "level": c.get("level")}))
             elif name == "gitleaks":
                 modes = ["working-tree"] + (["git-history"] if history else [])
                 diag.mode = "+".join(modes)

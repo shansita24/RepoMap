@@ -9,6 +9,7 @@ from ..model import Finding
 from .bandit import BanditScanner
 from .base import ExternalScanner, ScanDiagnostic
 from .checkov import CheckovScanner
+from .shellcheck import ShellCheckScanner
 from .gitleaks import GitleaksScanner
 from .semgrep import SemgrepScanner
 
@@ -17,6 +18,7 @@ ENGINES: dict[str, ExternalScanner] = {
     "bandit": BanditScanner(),
     "gitleaks": GitleaksScanner(),
     "checkov": CheckovScanner(),
+    "shellcheck": ShellCheckScanner(),
 }
 
 DEFAULT_TIMEOUT = 120

@@ -22,7 +22,7 @@ PROBE_RULE = ("rules:\n  - id: preflight-eval\n    languages: [python]\n    seve
 
 #: scanners whose absence or failure is a coverage gap worth failing the preflight for, and those that are optional (only used when the repo has the files they read)
 REQUIRED = ("semgrep", "bandit", "gitleaks")
-OPTIONAL = ("checkov",)
+OPTIONAL = ("checkov", "shellcheck")
 ALL = REQUIRED + OPTIONAL
 
 
@@ -56,7 +56,11 @@ def _tail(s: str, n: int = 160) -> str:
 def _version(name: str, exe: str, runner, timeout: int) -> str:
     cmd = [exe, "version"] if name == "gitleaks" else [exe, "--version"]
     rc, out, err = runner(cmd, timeout)
-    return (out or err).strip().splitlines()[0].split()[-1][:40] if rc == 0 and (out or err).strip() else ""
+    text = (out or err).strip()
+    if rc != 0 or not text:
+        return ""
+    tagged = [ln.split(":", 1)[1].strip() for ln in text.splitlines() if ln.lower().startswith("version:")]   # shellcheck: "version: 0.10.0"
+    return (tagged[0] if tagged else text.splitlines()[0].split()[-1])[:40]
 
 
 def check_scanner(name: str, runner=_run, which=shutil.which, timeout: int = 90) -> Health:
@@ -94,6 +98,12 @@ def check_scanner(name: str, runner=_run, which=shutil.which, timeout: int = 90)
                 found = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else []
                 h.how, h.ok = "probe", bool(found)
                 h.detail = "scanned a probe file and found the planted key" if h.ok else f"ran but did not find the planted key (exit {rc}): {_tail(err)}"
+            elif name == "shellcheck":
+                (root / "probe.sh").write_text("#!/bin/sh\nrm -rf $1/tmp\n", encoding="utf-8")
+                rc, out, err = runner([exe, "--format=json1", "--severity=info", str(root / "probe.sh")], timeout)
+                doc = json.loads(out)
+                h.how, h.ok = "probe", bool(doc.get("comments"))
+                h.detail = "scanned a probe script and found the unquoted variable" if h.ok else "ran but did not find the unquoted variable"
             else:                                                         # checkov: the version command is the cheap proof
                 h.how, h.ok, h.detail = "version", True, "starts (probe skipped: checkov only reads IaC files)"
     except json.JSONDecodeError:

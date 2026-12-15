@@ -30,6 +30,8 @@ def fake_runner(behaviour):
             report = Path(argv[argv.index("--report-path") + 1])
             report.write_text(json.dumps(b.get("results", [{"RuleID": "k"}])), encoding="utf-8")
             return 0, "", ""
+        if exe == "shellcheck":
+            return 1, json.dumps({"comments": b.get("results", [{"code": 2086, "level": "info"}])}), ""
         return 0, json.dumps({"results": b.get("results", [{"id": "x"}])}), ""
     return run
 
@@ -40,8 +42,8 @@ def which_all(name):
 
 def test_every_scanner_that_finds_the_planted_issue_is_healthy():
     res = P.run_preflight(runner=fake_runner({}), which=which_all, registry=False)
-    assert [h.ok for h in res] == [True] * 4 and not P.failing(res)
-    assert {h.name: h.how for h in res} == {"semgrep": "probe", "bandit": "probe", "gitleaks": "probe", "checkov": "version"}
+    assert [h.ok for h in res] == [True] * 5 and not P.failing(res)
+    assert {h.name: h.how for h in res} == {"semgrep": "probe", "bandit": "probe", "gitleaks": "probe", "checkov": "version", "shellcheck": "probe"}
     assert "preflight ok" in P.format_report(res)
 
 
@@ -59,7 +61,7 @@ def test_a_scanner_that_runs_but_finds_nothing_in_a_file_with_a_known_finding_is
 
 
 def test_a_missing_scanner_is_unhealthy_if_required_and_only_a_note_if_optional():
-    res = P.run_preflight(runner=fake_runner({}), which=lambda n: None if n in ("gitleaks", "checkov") else f"/bin/{n}", registry=False)
+    res = P.run_preflight(runner=fake_runner({}), which=lambda n: None if n in ("gitleaks", "checkov", "shellcheck") else f"/bin/{n}", registry=False)
     by = {h.name: h for h in res}
     assert not by["gitleaks"].ok and "not installed" in by["gitleaks"].detail and by["gitleaks"].required
     assert not by["checkov"].ok and not by["checkov"].required

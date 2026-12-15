@@ -165,7 +165,7 @@ flowchart LR
 
 - **Native rules** cover SQL injection, command injection, code injection, path traversal, SSRF, open redirect, XSS,
   template injection, insecure deserialization, weak crypto, hardcoded secrets, missing authorization, IDOR/ownership,
-  unguarded privileged routes, removed security controls, LLM excessive agency (OWASP LLM08), LLM prompt-injection
+  unguarded privileged routes, removed security controls, LLM excessive agency (OWASP LLM06:2025), LLM prompt-injection
   surfaces (OWASP LLM01), Flask debug or bind-all, unsafe Jinja output, secrets in git history, committed `.env`, key,
   credential, backup, log, database or bytecode files, vendored dependency trees, Node/JS and IaC rule packs,
   sibling-route guard inconsistencies, and cross-finding attack-chain correlation. The full table with CWE, OWASP, NIST

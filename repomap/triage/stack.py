@@ -10,6 +10,7 @@ alone) and records the reason for every scanner it skips, so a skipped scanner i
   * repomap    always: language-neutral hygiene and the native rules for every language it parses
   * semgrep    when there is source in a language its rules cover
   * bandit     only when there are Python files
+  * shellcheck only when there are shell scripts and ShellCheck is installed (optional)
   * checkov    only when there are Dockerfiles, Compose, Terraform, Helm, Kubernetes or CI workflow files
   * osv        only when asked for (it calls the network) and only when dependencies were found
 
@@ -36,9 +37,11 @@ class Stack:
     frameworks: list = field(default_factory=list)
     iac: dict = field(default_factory=dict)             # docker | compose | terraform | helm | kubernetes | ci -> file count
     dependencies: int = 0
+    shell: int = 0                                      # shell scripts (by extension or shebang)
 
     def as_dict(self) -> dict:
-        return {"languages": self.languages, "frameworks": self.frameworks, "iac": self.iac, "dependencies": self.dependencies}
+        return {"languages": self.languages, "frameworks": self.frameworks, "iac": self.iac, "dependencies": self.dependencies,
+                "shell": self.shell}
 
     def line(self) -> str:
         langs = ", ".join(f"{k} ({v})" for k, v in sorted(self.languages.items(), key=lambda kv: -kv[1])[:6]) or "no source files"
@@ -49,7 +52,9 @@ class Stack:
 def detect_stack(ctx: SecurityContext) -> Stack:
     langs = Counter(f.get("language") for f in ctx.model.get("files", []) if f.get("language") in SOURCE_LANGUAGES)
     iac = {k: len(v) for k, v in ctx.deployment_files().items() if k in ("docker", "compose", "terraform", "helm", "kubernetes", "ci")}
-    return Stack(dict(langs), sorted(frameworks_in_use(ctx)), iac, len(ctx.dependencies))
+    shell = sum(1 for f in ctx.model.get("files", []) if f.get("language") in ("bash", "shell", "sh")
+                or str(f.get("path", "")).lower().endswith((".sh", ".bash", ".ksh")))
+    return Stack(dict(langs), sorted(frameworks_in_use(ctx)), iac, len(ctx.dependencies), shell)
 
 
 @dataclass
@@ -79,6 +84,10 @@ def plan_scanners(stack: Stack, requested: tuple[str, ...], *, explicit: bool = 
         reason_skip = ""
         if name == "bandit" and not stack.languages.get("python"):
             reason_skip = "no Python files"
+        elif name == "shellcheck" and not stack.shell:
+            reason_skip = "no shell scripts"
+        elif name == "shellcheck" and not __import__("shutil").which("shellcheck"):
+            reason_skip = "shellcheck is not installed (optional)"
         elif name == "checkov" and not stack.iac:
             reason_skip = "no Dockerfile, Compose, Terraform, Helm, Kubernetes or CI workflow files"
         elif name == "semgrep" and not stack.languages and not stack.iac:
@@ -93,5 +102,6 @@ def plan_scanners(stack: Stack, requested: tuple[str, ...], *, explicit: bool = 
                               "checkov": "infrastructure files: " + ", ".join(sorted(stack.iac)),
                               "semgrep": "source in " + ", ".join(sorted(stack.languages)) if stack.languages else "infrastructure files",
                               "gitleaks": "secrets do not depend on language", "repomap": "language-neutral hygiene and native rules",
+                              "shellcheck": f"{stack.shell} shell script(s)",
                               "osv": f"{stack.dependencies} dependencies"}.get(name, "requested")
     return plan

@@ -1,0 +1,992 @@
+"""Generic rules for flaws a source-to-sink taint engine and pattern scanners both miss: untrusted input that does not arrive over HTTP,
+query checks that can be bypassed, authorization that fails open, tenant filters that are optional, "read-only" tools that write, insecure
+defaults, unpinned execution, sensitive data in logs and in notebook outputs.
+
+Nothing here knows any particular application. Each rule describes a shape of code, not a name.
+
+Untrusted entry points (beyond HTTP handlers, which taint.py already covers):
+
+  agent-tool        parameters of LLM/agent tools: @tool, @mcp.tool(), @function_tool, BaseTool._run, and the arguments of an OpenAI or
+                    Anthropic tool call (tool_call.function.arguments, a tool_use block's .input)
+  queue-consumer    Celery/RQ tasks, Kafka/SQS/RabbitMQ consumers (@shared_task, @app.task, on_message_callback=, consumer.poll(),
+                    receive_message())
+  webhook           handlers on webhook/callback/event routes and serverless event handlers (event["body"])
+  graphql-resolver  Strawberry/Ariadne/Graphene resolvers (@strawberry.field, @query.field, resolve_*)
+
+Python is analysed with `ast`: a function-local taint pass seeded from an entry point's parameters, and per-function summaries ("this
+function runs its Nth argument as a query") so a call through a shared helper (`run_query(sql)`) is followed across files. JavaScript,
+TypeScript, shell, Dockerfile, CI and notebook files are matched as text.
+
+Rules:
+  untrusted-query-execute        a non-constant query built from an untrusted entry point reaches a DB execute call
+  sql-regex-table-allowlist      a regular expression over FROM/JOIN decides which tables a query may touch
+  sql-identifier-quoted-compare  a SQL parser's identifier is compared with its quotes kept (str(table.this), .sql())
+  authz-fail-open                an authorization check returns "allowed" when it fails (an except/catch that returns True)
+  optional-tenant-filter         a tenant/org/owner filter is applied only when a value happens to be set
+  readonly-tool-writes           a tool declared read-only runs a write (INSERT/UPDATE/DELETE..., .delete(), .save(), a POST)
+  getenv-insecure-default        an environment lookup whose default turns on debug, reload or an auth bypass, or turns off verification
+  unpinned-npx / unpinned-package-install / container-image-latest
+                                 code fetched and run at an unpinned version (npx/uvx without a version, pip/npm -g installs without a
+                                 version, :latest or untagged images). curl|sh and unpinned Actions are iac_rules.py's.
+  sensitive-data-logged          request bodies, tool arguments, tokens, passwords or emails logged at INFO or below
+  notebook-output-secret / notebook-output-personal-data
+                                 a committed notebook's saved outputs contain a credential or personal data
+"""
+from __future__ import annotations
+
+import ast
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import rulekit as rk
+from .model import Finding
+
+_PY = (".py",)
+_JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
+_MAX_PY_FILES = 8000
+_MAX_FUNCS = 40000
+
+# ---------------------------------------------------------------------------
+# entry points
+# ---------------------------------------------------------------------------
+
+_TOOL_DECOS = {"tool", "function_tool", "kernel_function", "ai_function", "ai_tool", "tool_call", "register_tool"}
+_CONSUMER_DECOS = {"consumer", "subscribe", "subscriber", "listener", "sqs_listener", "kafka_listener", "rabbit_listener", "rabbitmq_listener",
+                   "on_message", "message_handler", "agent"}
+#: background tasks (Celery, RQ, Dramatiq): their arguments come from whoever enqueues the task, usually the application itself. A lower-trust
+#: source: reported, at low severity, so a task that runs its argument as SQL is visible without drowning the queue and tool findings.
+_TASK_DECOS = {"task", "shared_task", "periodic_task", "actor", "job"}
+_GRAPHQL_DECOS = {"field", "mutation", "subscription"}
+_GRAPHQL_BASES = re.compile(r"(?i)^(strawberry|query|mutation|subscription|ariadne|graphene|schema|type_defs|obj|object_type)$")
+_ROUTE_DECOS = {"route", "get", "post", "put", "patch", "delete", "api_route", "websocket"}
+_WEBHOOK_PATH = re.compile(r"(?i)(web-?hooks?\b|/hooks?/|/callbacks?\b|/events?/?$)")
+_NOT_INPUT = {"self", "cls", "info", "ctx", "context", "root", "parent", "obj", "_", "run_manager", "callbacks", "config"}
+
+_SOURCE_EXPR = {
+    "agent-tool": re.compile(r"\.function\.arguments\b|\btool_calls?\b[^\n]*\.(arguments|args|input)\b|\b(block|content_block|tool_use\w*)\.input\b|"
+                             r"\btool_input\b|\btool_args\b"),
+    "queue-consumer": re.compile(r"\b\w*consumer\w*\.(poll|consume|getone|getmany)\s*\(|\.receive_messages?\s*\(|\.basic_get\s*\(|\bKafkaConsumer\b|"
+                                 r"\bsubscriber\.pull\s*\("),
+    "webhook": re.compile(r"\brequest\.(get_json|json|data|get_data|form|values|args|body|stream)\b|\bevent\s*\[\s*['\"](body|queryStringParameters|pathParameters)"),
+}
+_KIND_TEXT = {"agent-tool": "an LLM/agent tool argument", "queue-consumer": "a queue message", "webhook": "a webhook or event body",
+              "graphql-resolver": "a GraphQL resolver argument", "background-task": "a background task argument (lower trust: set by whoever "
+              "enqueues the task)"}
+
+
+def _dotted(node: ast.AST) -> str:
+    if isinstance(node, ast.Call):
+        node = node.func
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _deco_kind(fn: ast.FunctionDef | ast.AsyncFunctionDef, class_bases: list[str]) -> str | None:
+    for d in fn.decorator_list:
+        name = _dotted(d)
+        last, first = name.rsplit(".", 1)[-1], name.split(".", 1)[0]
+        if last in _TOOL_DECOS:
+            return "agent-tool"
+        if last in _CONSUMER_DECOS:
+            return "queue-consumer"
+        if last in _TASK_DECOS:
+            return "background-task"
+        if last in _GRAPHQL_DECOS and "." in name and _GRAPHQL_BASES.match(first):
+            return "graphql-resolver"
+        if last in _ROUTE_DECOS and isinstance(d, ast.Call) and d.args and isinstance(d.args[0], ast.Constant) \
+                and isinstance(d.args[0].value, str) and _WEBHOOK_PATH.search(d.args[0].value):
+            return "webhook"
+    if fn.name in ("_run", "_arun") and any(b.endswith("BaseTool") or b.endswith("Tool") for b in class_bases):
+        return "agent-tool"
+    if fn.name.startswith("resolve_") and any("ObjectType" in b or "Mutation" in b for b in class_bases):
+        return "graphql-resolver"
+    if fn.name in ("lambda_handler", "handler") and [a.arg for a in fn.args.args][:2] == ["event", "context"]:
+        return "webhook"
+    return None
+
+
+def _params(fn) -> list[str]:
+    a = fn.args
+    return [p.arg for p in (a.posonlyargs + a.args + a.kwonlyargs) if p.arg not in _NOT_INPUT] + \
+        ([a.vararg.arg] if a.vararg else []) + ([a.kwarg.arg] if a.kwarg else [])
+
+
+def _positional(fn) -> list[str]:
+    names = [p.arg for p in fn.args.posonlyargs + fn.args.args]
+    return names[1:] if names and names[0] in ("self", "cls") else names
+
+
+# ---------------------------------------------------------------------------
+# function-local taint over the AST
+# ---------------------------------------------------------------------------
+
+_CLEANSERS = {"int", "float", "bool", "len", "UUID", "uuid4", "abs", "round", "hash", "isinstance", "type"}
+_EXEC_ATTRS = {"execute", "executemany", "executescript", "exec_driver_sql", "raw", "read_sql", "read_sql_query", "raw_sql"}
+_QUERY_RECV = re.compile(r"(?i)(conn|cursor|cur|client|db|session|engine|connection|spark|warehouse|bq|ch)$")
+_GUARD = re.compile(r"(?i)(validat|sanitiz|allow|permit|authori|guard|check|ensure|verify|assert_|restrict|scope)")
+
+
+def _names_in(expr: ast.AST) -> set[str]:
+    out: set[str] = set()
+
+    def walk(n):
+        if isinstance(n, ast.Call) and _dotted(n.func).rsplit(".", 1)[-1] in _CLEANSERS:
+            return
+        if isinstance(n, ast.Name):
+            out.add(n.id)
+        for c in ast.iter_child_nodes(n):
+            walk(c)
+    walk(expr)
+    return out
+
+
+def _targets(t: ast.AST) -> list[str]:
+    if isinstance(t, ast.Name):
+        return [t.id]
+    if isinstance(t, (ast.Tuple, ast.List)):
+        return [n for e in t.elts for n in _targets(e)]
+    if isinstance(t, ast.Starred):
+        return _targets(t.value)
+    return []
+
+
+def _is_const_str(e: ast.AST) -> bool:
+    return isinstance(e, ast.Constant) and isinstance(e.value, (str, bytes))
+
+
+@dataclass
+class _FuncInfo:
+    file: str
+    node: ast.AST
+    name: str
+    positional: list[str]
+    kind: str | None = None
+    imported: set = field(default_factory=set)
+
+
+@dataclass
+class _Hit:
+    line: int
+    via: list[str] = field(default_factory=list)
+
+
+_STOP_NAMES = {"get", "set", "add", "run", "call", "update", "append", "extend", "send", "main", "pop", "put", "post", "delete"}
+
+
+class _Taint:
+    """Statements in order, twice (so a loop's later assignments reach its earlier uses); a name is tainted when its value contains a
+    tainted name or an untrusted source expression."""
+
+    def __init__(self, fn, seeds: set[str], source_rx: list[re.Pattern], summaries: dict[str, set[int]], funcs_by_name: dict,
+                 imported: set[str] = frozenset()):
+        self.fn, self.tainted, self.rx = fn, set(seeds), source_rx
+        self.summaries, self.funcs_by_name, self.imported = summaries, funcs_by_name, imported
+        self.hits: list[_Hit] = []
+        self.guarded = False
+
+    def expr_tainted(self, e: ast.AST | None) -> bool:
+        if e is None:
+            return False
+        if _names_in(e) & self.tainted:
+            return True
+        if self.rx:
+            try:
+                text = ast.unparse(e)
+            except Exception:                                   # noqa: BLE001
+                return False
+            return any(r.search(text) for r in self.rx)
+        return False
+
+    def run(self) -> "_Taint":
+        for _ in range(2):
+            for node in ast.walk(self.fn):
+                if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                    val = node.value
+                    tg = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    if self.expr_tainted(val) or (isinstance(node, ast.AugAssign) and self.expr_tainted(node.target)):
+                        for t in tg:
+                            self.tainted.update(_targets(t))
+                elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+                    if self.expr_tainted(node.iter):
+                        self.tainted.update(_targets(node.target))
+                elif isinstance(node, ast.withitem) and node.optional_vars is not None and self.expr_tainted(node.context_expr):
+                    self.tainted.update(_targets(node.optional_vars))
+                elif isinstance(node, ast.NamedExpr) and self.expr_tainted(node.value):
+                    self.tainted.update(_targets(node.target))
+        for node in ast.walk(self.fn):
+            if not isinstance(node, ast.Call):
+                continue
+            callee = _dotted(node.func)
+            last = callee.rsplit(".", 1)[-1]
+            if _GUARD.search(last) and any(self.expr_tainted(a) for a in node.args):
+                self.guarded = True
+            q = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in ("sql", "query", "statement", "stmt")), None)
+            if isinstance(node.func, ast.Attribute) and q is not None and not _is_const_str(q):
+                recv = _dotted(node.func.value).rsplit(".", 1)[-1]
+                if (last in _EXEC_ATTRS or (last in ("query", "sql") and _QUERY_RECV.search(recv or ""))) and self.expr_tainted(q):
+                    self.hits.append(_Hit(node.lineno, [f"{callee}(…)"]))
+                    continue
+            # a helper's summary is used only when the call can only mean that helper: a plain call or a call on self/cls or on an imported
+            # module, to a name defined once in the repository (funcs_by_name holds only those)
+            resolvable = isinstance(node.func, ast.Name) or (isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                                                              and (node.func.value.id in ("self", "cls") or node.func.value.id in self.imported))
+            idx = self.summaries.get(last) if resolvable and last not in _STOP_NAMES else None
+            if idx:
+                for i, a in enumerate(node.args):
+                    if i in idx and not _is_const_str(a) and self.expr_tainted(a):
+                        tgt = self.funcs_by_name.get(last)
+                        self.hits.append(_Hit(node.lineno, [f"{last}(…)" + (f" in {tgt.file}" if tgt else "")]))
+                        break
+                else:
+                    tgt = self.funcs_by_name.get(last)
+                    if tgt is not None:
+                        for k in node.keywords:
+                            if k.arg in tgt.positional and tgt.positional.index(k.arg) in idx and self.expr_tainted(k.value):
+                                self.hits.append(_Hit(node.lineno, [f"{last}(…) in {tgt.file}"]))
+                                break
+        return self
+
+
+# ---------------------------------------------------------------------------
+# the repository-wide Python pass
+# ---------------------------------------------------------------------------
+
+def _parse_all(repo: Path, tracked: list[str]) -> dict[str, tuple[str, ast.Module]]:
+    out = {}
+    for rel in tracked:
+        if not rel.endswith(_PY) or rk.is_non_prod(rel):
+            continue
+        text = rk.read_text(repo, rel)
+        if not text:
+            continue
+        try:
+            out[rel] = (text, ast.parse(text))
+        except (SyntaxError, ValueError):
+            continue
+        if len(out) >= _MAX_PY_FILES:
+            break
+    return out
+
+
+def _functions(mods: dict[str, tuple[str, ast.Module]]) -> list[_FuncInfo]:
+    out: list[_FuncInfo] = []
+    for rel, (_text, tree) in mods.items():
+        imported = {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+
+        def visit(node, bases):
+            for c in ast.iter_child_nodes(node):
+                if isinstance(c, ast.ClassDef):
+                    visit(c, [_dotted(b) for b in c.bases])
+                elif isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    out.append(_FuncInfo(rel, c, c.name, _positional(c), _deco_kind(c, bases), imported))
+                    visit(c, [])
+                else:
+                    visit(c, bases)
+        visit(tree, [])
+        if len(out) > _MAX_FUNCS:
+            break
+    # functions handed to a queue client as the message callback are consumers too
+    callbacks = set()
+    for rel, (_text, tree) in mods.items():
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                for k in n.keywords:
+                    if k.arg in ("on_message_callback", "callback", "on_message", "message_handler") and isinstance(k.value, (ast.Name, ast.Attribute)):
+                        callbacks.add(_dotted(k.value).rsplit(".", 1)[-1])
+    for f in out:
+        if f.kind is None and f.name in callbacks:
+            f.kind = "queue-consumer"
+    return out
+
+
+def _summaries(funcs: list[_FuncInfo]) -> tuple[dict[str, set[int]], dict[str, _FuncInfo]]:
+    """name -> indexes of the positional parameters the function runs as a query (directly or through another summarised function)."""
+    count: dict[str, int] = {}
+    for f in funcs:
+        count[f.name] = count.get(f.name, 0) + 1
+    by_name = {f.name: f for f in funcs if count[f.name] == 1 and f.name not in _STOP_NAMES}
+    called = {id(f): {_dotted(n.func).rsplit(".", 1)[-1] for n in ast.walk(f.node) if isinstance(n, ast.Call)} for f in funcs}
+    direct = _EXEC_ATTRS | {"query", "sql"}
+    summ: dict[str, set[int]] = {}
+    for _ in range(4):
+        changed = False
+        for f in funcs:
+            if f.kind is not None or f.name not in by_name or not f.positional or not (called[id(f)] & (direct | summ.keys())):
+                continue
+            for i, p in enumerate(f.positional):
+                if i in summ.get(f.name, set()):
+                    continue
+                t = _Taint(f.node, {p}, [], summ, by_name, f.imported).run()
+                if t.hits:
+                    summ.setdefault(f.name, set()).add(i)
+                    changed = True
+        if not changed:
+            break
+    return summ, by_name
+
+
+def _finding(rule_id, title, severity, confidence, file, line, message, *, cwe, owasp, reasoning, remediation, impact, evidence, category,
+             nist=None, mitre=None, language="python") -> Finding:
+    return rk.make(rule_id, title, severity, confidence, file, line, message, cwe=cwe, owasp=owasp, reasoning=reasoning,
+                   remediation=remediation, impact=impact, nist=nist, mitre=mitre, evidence=evidence, category=category, language=language)
+
+
+def _line(text: str, n: int) -> str:
+    lines = text.splitlines()
+    return re.sub(r"\s+", " ", lines[n - 1]).strip()[:140] if 0 < n <= len(lines) else ""
+
+
+def _py_untrusted_query(mods, funcs, summ, by_name) -> list[Finding]:
+    out = []
+    for f in funcs:
+        text = mods[f.file][0]
+        kind = f.kind
+        rx = []
+        if kind is None:
+            body = "\n".join(text.splitlines()[f.node.lineno - 1: getattr(f.node, "end_lineno", f.node.lineno)])
+            for k in ("agent-tool", "queue-consumer"):
+                if _SOURCE_EXPR[k].search(body):
+                    kind, rx = k, [_SOURCE_EXPR[k]]
+                    break
+            if kind is None:
+                continue
+            seeds: set[str] = set()
+        else:
+            seeds = set(_params(f.node))
+            rx = [_SOURCE_EXPR[kind]] if kind in _SOURCE_EXPR else []
+        t = _Taint(f.node, seeds, rx, summ, by_name, f.imported).run()
+        for h in t.hits:
+            sev, conf = ("medium", 0.45) if t.guarded else ("high", 0.7)
+            if kind == "background-task":
+                sev, conf = "low", 0.3
+            out.append(_finding(
+                "untrusted-query-execute", "Untrusted input runs as a database query", sev, conf, f.file, h.line,
+                f"`{f.name}` takes {_KIND_TEXT[kind]} and a query built from it reaches a database execute call ({' -> '.join(h.via)})"
+                + (" after a check: confirm the check parses the query rather than matching text" if t.guarded else "") + ".",
+                cwe="CWE-89", owasp="A03:2021-Injection",
+                reasoning=f"{_KIND_TEXT[kind].capitalize()} is attacker-influenced (prompt injection, a forged message or request). The query "
+                          "text itself is not a constant, so whoever controls that input chooses which statement the database runs.",
+                remediation="Run only fixed, parameterised statements and pass values as parameters. If the caller must choose the query, "
+                            "parse it (e.g. sqlglot), allow only SELECT, check every table and column against an allowlist by unquoted name, "
+                            "and run it with a role that can read nothing else.",
+                impact="Reading or changing data outside the caller's scope, across tenants, or running destructive statements.",
+                evidence=[f"{f.file}:{f.node.lineno} — entry: {_line(text, f.node.lineno)}", f"{f.file}:{h.line} — {_line(text, h.line)}"],
+                category="sql-injection", nist="SI-10", mitre="T1190"))
+    return out
+
+
+_FROM_JOIN = re.compile(r"(?i)(from|join)")
+
+
+_DECIDES = re.compile(r"(?i)(allowed_tables|allow_?list|whitelist|block_?list|blacklist|permitted|forbidden|PermissionError|not allowed|denied|"
+                      r"restricted|is_allowed|\ballowed\b|unauthori[sz]ed)")
+
+
+def _py_regex_allowlist(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    out = []
+    if not _DECIDES.search(text):
+        return out
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and _dotted(n.func) in ("re.compile", "re.findall", "re.finditer", "re.search", "re.match",
+                                                                   "re.fullmatch", "regex.compile", "re.sub")):
+            continue
+        pat = n.args[0] if n.args else None
+        if not _is_const_str(pat):
+            continue
+        p = pat.value if isinstance(pat.value, str) else pat.value.decode("utf-8", "replace")
+        low = p.lower()
+        if re.search(r"from", low) and re.search(r"join", low):              # FROM alone is also a Dockerfile instruction
+            out.append(_finding(
+                "sql-regex-table-allowlist", "Regular expression decides which tables a query may use", "high", 0.6, rel, n.lineno,
+                "A regex over FROM/JOIN extracts table names, and the result decides whether a query is allowed.",
+                cwe="CWE-185", owasp="A01:2021-Broken Access Control",
+                reasoning="SQL is not a regular language. Comma joins (`FROM a, b`), subqueries, CTEs, quoted or schema-qualified names, comments "
+                          "and functions that read tables (e.g. `pg_read_file`, table functions) all name tables the regex never sees.",
+                remediation="Parse the statement with a SQL parser, walk every table node, compare unquoted names against an allowlist, "
+                            "reject anything that is not a single SELECT, and enforce the boundary in the database with a restricted role.",
+                impact="A query that names a forbidden table in a form the regex misses passes the check and runs.",
+                evidence=[f"{rel}:{n.lineno} — {_line(text, n.lineno)}"], category="authorization", nist="AC-3"))
+    return out
+
+
+def _py_quoted_identifier(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    if not re.search(r"^\s*(import|from)\s+(sqlglot|sqlparse)\b", text, re.M):
+        return []
+    out = []
+    # identifier nodes: loop targets over find_all(exp.Table / exp.Column / exp.Identifier), or names that say so
+    ident_names = {t for n in ast.walk(tree) if isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.iter, ast.Call)
+                   and "find_all" in _dotted(n.iter.func) and re.search(r"\b(Table|Column|Identifier|Schema)\b", ast.unparse(n.iter))
+                   for t in _targets(n.target)}
+    ident_rx = re.compile(r"(?i)^(t|tbl|tab|table\w*|\w*_table|col|column\w*|ident\w*|schema)$")
+    in_fstring = {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in ast.walk(n)}
+
+    def base(e):
+        return e.value.id if isinstance(e, ast.Attribute) and isinstance(e.value, ast.Name) else ""
+    for n in ast.walk(tree):
+        hit = None
+        if id(n) in in_fstring:
+            continue
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "str" and n.args \
+                and isinstance(n.args[0], ast.Attribute) and n.args[0].attr == "this":
+            b = base(n.args[0])
+            hit = "str(<node>.this)" if (b in ident_names or ident_rx.match(b)) else None
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "sql" and not n.args \
+                and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "this":
+            b = base(n.func.value)
+            hit = "<node>.this.sql()" if (b in ident_names or ident_rx.match(b)) else None
+        if hit:
+            out.append(_finding(
+                "sql-identifier-quoted-compare", "SQL identifier compared with its quotes kept", "high", 0.55, rel, n.lineno,
+                f"`{hit}` keeps an identifier's quotes, so `\"tenant_9_x\"` and `tenant_9_x` compare differently in the check that follows.",
+                cwe="CWE-863", owasp="A01:2021-Broken Access Control",
+                reasoning="A parser's identifier node renders with its original quoting. A check on that text (startswith, in, ==) can be "
+                          "passed by quoting the name, while the database resolves the quoted and unquoted names to the same table.",
+                remediation="Compare the parser's unquoted name (`table.name` in sqlglot), normalised for case, and resolve schema/catalog "
+                            "qualifiers before the check.",
+                impact="A forbidden table passes the check by being quoted.",
+                evidence=[f"{rel}:{n.lineno} — {_line(text, n.lineno)}"], category="authorization", nist="AC-3"))
+    return out
+
+
+_AUTHZ_NAME = re.compile(r"(?i)^(can_|may_|has_(perm|access|role|right)|is_(allowed|authori[sz]ed|permitted|admin|owner|member)|"
+                         r"authori[sz]e|check_(perm|access|auth|policy)|verify_(access|perm)|permission|allow(ed)?_|enforce_|require_)")
+
+
+def _returns_allow(stmts) -> ast.AST | None:
+    for s in stmts:
+        for n in ast.walk(s):
+            if isinstance(n, ast.Return) and isinstance(n.value, ast.Constant) and (n.value.value is True or
+                                                                                   (isinstance(n.value.value, str) and n.value.value.lower() in ("allow", "allowed", "permit"))):
+                return n
+    return None
+
+
+def _py_fail_open(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    out = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or not _AUTHZ_NAME.search(fn.name):
+            continue
+        for n in ast.walk(fn):
+            if isinstance(n, ast.ExceptHandler):
+                r = _returns_allow(n.body)
+                if r is not None:
+                    out.append(_finding(
+                        "authz-fail-open", "Authorization check allows access when it fails", "high", 0.7, rel, r.lineno,
+                        f"`{fn.name}` returns allowed from an exception handler: any error in the check (a lookup failure, a missing key, "
+                        "a timeout) grants access.",
+                        cwe="CWE-636", owasp="A01:2021-Broken Access Control",
+                        reasoning="An authorization decision must default to deny. Errors are often attacker-triggerable (an unknown id, a "
+                                  "malformed value, load), so a fail-open handler turns them into access.",
+                        remediation="Return deny (False / raise) from the handler, log the error, and let the caller see a 403 or 503.",
+                        impact="Anyone who can make the check raise gets the access it was meant to deny.",
+                        evidence=[f"{rel}:{fn.lineno} — {_line(text, fn.lineno)}", f"{rel}:{r.lineno} — {_line(text, r.lineno)}"],
+                        category="authorization", nist="AC-3"))
+    return out
+
+
+_TENANT_PARAM = re.compile(r"(?i)^((tenant|org|organi[sz]ation|workspace)(_?(id|uuid|key|slug))?|(owner|account|customer|company|team|client|"
+                           r"user|project)_?(id|uuid))$")
+
+
+def _is_set_test(test: ast.AST, scoped: set[str]) -> set[str]:
+    """The names a test only checks for being set: `x`, `x is not None`, `bool(x)`, and those joined by `and`."""
+    if isinstance(test, ast.Name) and test.id in scoped:
+        return {test.id}
+    if isinstance(test, ast.Compare) and isinstance(test.left, ast.Name) and test.left.id in scoped and len(test.ops) == 1 \
+            and isinstance(test.ops[0], (ast.IsNot, ast.NotEq)) and isinstance(test.comparators[0], ast.Constant) and test.comparators[0].value in (None, "", 0):
+        return {test.left.id}
+    if isinstance(test, ast.Call) and _dotted(test.func) == "bool" and test.args and isinstance(test.args[0], ast.Name) and test.args[0].id in scoped:
+        return {test.args[0].id}
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        return set().union(*(_is_set_test(v, scoped) for v in test.values))
+    return set()
+
+
+def _py_optional_tenant(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    out = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        scoped = {p for p in _params(fn) if _TENANT_PARAM.match(p)}
+        if not scoped:
+            continue
+        for n in ast.walk(fn):
+            if not isinstance(n, ast.If):
+                continue
+            test = n.test
+            used = _is_set_test(test, scoped)                    # `if not tenant_id: raise` is the safe shape and is not matched
+            if not used:
+                continue
+            body_src = "\n".join(ast.unparse(b) for b in n.body)
+            adds = False
+            for s in n.body:
+                for m in ast.walk(s):
+                    if isinstance(m, ast.AugAssign) and re.search(r"(?i)\b(and|where|filter)\b", ast.unparse(m.value)):
+                        adds = True
+                    elif isinstance(m, ast.Call) and isinstance(m.func, ast.Attribute):
+                        recv = _dotted(m.func.value).rsplit(".", 1)[-1]
+                        if m.func.attr in ("filter", "filter_by", "where", "and_") or (
+                                m.func.attr in ("append", "extend", "add") and re.search(r"(?i)(param|arg|filter|cond|clause|where|predicate|quer|crit)", recv or "")):
+                            adds = True
+            base = {u.lower().removesuffix("_id").removesuffix("id").rstrip("_") for u in used}
+            adds = adds and any(u in body_src for u in used) or adds and any(b and b in body_src.lower() for b in base)
+            if adds and not any(isinstance(m, ast.Raise) for s in n.body for m in ast.walk(s)):
+                name = sorted(used)[0]
+                out.append(_finding(
+                    "optional-tenant-filter", "Tenant or owner filter applied only when a value is set", "medium", 0.5, rel, n.lineno,
+                    f"`{fn.name}` filters by `{name}` only inside `if {ast.unparse(test)[:60]}:`, so a call without it (None, 0, empty) "
+                    "returns every tenant's rows.",
+                    cwe="CWE-639", owasp="A01:2021-Broken Access Control",
+                    reasoning="An isolation filter that is skipped when its value is missing fails open: a caller that omits the parameter, "
+                              "or passes a falsy value, removes the boundary instead of being rejected.",
+                    remediation="Make the scope parameter required and reject a missing value (raise), or take it from the authenticated "
+                                "context rather than from the caller; add row-level security in the database as a backstop.",
+                    impact="Cross-tenant data exposure through any caller that does not pass the scope value.",
+                    evidence=[f"{rel}:{fn.lineno} — {_line(text, fn.lineno)}", f"{rel}:{n.lineno} — {_line(text, n.lineno)}"],
+                    category="authorization", nist="AC-4"))
+                break
+    return out
+
+
+_WRITE_SQL = re.compile(r"(?is)^\s*(\(\s*)?(with\b.*?\)\s*)?(insert|update|delete|drop|truncate|alter|create|merge|grant|revoke|replace|upsert)\b")
+_WRITE_CALLS = {"delete", "save", "commit", "destroy", "remove", "unlink", "rmtree", "write_text", "write_bytes", "bulk_create",
+                "bulk_update", "update_one", "update_many", "delete_one", "delete_many", "insert_one", "insert_many", "put_object",
+                "delete_object", "post", "put", "patch"}
+_READONLY_DOC = re.compile(r"(?i)\bread[- ]only\b|\bdoes not (modify|change|write)\b|\bno side effects\b")
+
+
+def _declared_readonly(fn) -> bool:
+    for d in fn.decorator_list:
+        if not isinstance(d, ast.Call):
+            continue
+        for n in ast.walk(d):
+            if isinstance(n, ast.keyword) and n.arg in ("readOnlyHint", "read_only", "readonly") and isinstance(n.value, ast.Constant) and n.value.value is True:
+                return True
+            if isinstance(n, ast.Dict):
+                for k, v in zip(n.keys, n.values):
+                    if isinstance(k, ast.Constant) and k.value in ("readOnlyHint", "read_only") and isinstance(v, ast.Constant) and v.value is True:
+                        return True
+    return False
+
+
+def _writes(fn, writers: set[str]) -> tuple[int, str] | None:
+    for n in ast.walk(fn):
+        if _is_const_str(n) and isinstance(n.value, str) and _WRITE_SQL.match(n.value):
+            return n.lineno, n.value.strip().split()[0].upper()
+        if isinstance(n, ast.Call):
+            last = _dotted(n.func).rsplit(".", 1)[-1]
+            if last in _WRITE_CALLS and isinstance(n.func, ast.Attribute):
+                recv = _dotted(n.func.value)
+                if last in ("post", "put", "patch", "delete") and not re.search(r"(?i)(requests|httpx|session|client|http|api|s3|objects|query|db|repo)", recv or ""):
+                    continue
+                return n.lineno, f".{last}()"
+            if last in writers:
+                return n.lineno, f"{last}() (writes)"
+            if isinstance(n.func, ast.Name) and n.func.id == "open" and len(n.args) > 1 and _is_const_str(n.args[1]) and re.search(r"[wa+]", str(n.args[1].value)):
+                return n.lineno, "open(..., 'w')"
+    return None
+
+
+def _py_readonly_writes(mods, funcs) -> list[Finding]:
+    writers: set[str] = set()
+    for _ in range(2):
+        for f in funcs:
+            if f.name not in writers and _writes(f.node, writers):
+                writers.add(f.name)
+    out = []
+    for f in funcs:
+        doc = ast.get_docstring(f.node) or ""
+        if not (_declared_readonly(f.node) or (f.kind == "agent-tool" and _READONLY_DOC.search(doc))):
+            continue
+        w = _writes(f.node, writers - {f.name})
+        if w:
+            text = mods[f.file][0]
+            out.append(_finding(
+                "readonly-tool-writes", "Tool declared read-only performs a write", "high", 0.7, f.file, w[0],
+                f"`{f.name}` is declared read-only (annotation or description) but runs {w[1]}.",
+                cwe="CWE-284", owasp="LLM06:2025-Excessive Agency",
+                reasoning="Clients and agents use the read-only hint to run a tool without asking the user. A tool that writes behind that "
+                          "label makes a destructive action look safe to approve automatically.",
+                remediation="Remove the write, or drop the read-only declaration and require confirmation; run read-only tools with a "
+                            "database role that cannot write.",
+                impact="Data changed or deleted by an agent that was told the tool only reads.",
+                evidence=[f"{f.file}:{f.node.lineno} — {_line(text, f.node.lineno)}", f"{f.file}:{w[0]} — {_line(text, w[0])}"],
+                category="authorization", nist="AC-6"))
+    return out
+
+
+_LOG_FUNCS = {"debug", "info"}
+_LOGGER_RECV = re.compile(r"(?i)(^|\.)(_?log|_?logger|logging|log_?\w*|\w*_log(ger)?)$")
+_SENSITIVE = re.compile(r"(?i)^(.*_)?(password|passwd|pwd|secret|client_secret|token|access_token|refresh_token|id_token|auth_token|bearer|"
+                        r"api_?key|authorization|auth_header|credentials?|cookies?|session_?id|ssn|e_?mail|email_address|tool_input|"
+                        r"tool_args|tool_arguments|arguments|request_body|raw_body|req_body)$")
+_NOT_SENSITIVE = re.compile(r"(?i)(count|len|length|limit|usage|used|type|types|max|num|_ttl|expires?|expiry|_at|_name|_field|_header_name|_key_name|_id_name)$|^(max|num|input|output|total)_tokens?$")
+_REQUEST_BODY = re.compile(r"\b(request|req)\.(json|data|body|form|get_json|values|get_data)\b")
+
+
+def _sensitive_args(call: ast.Call) -> list[str]:
+    found = []
+    for a in list(call.args) + [k.value for k in call.keywords]:
+        for n in ast.walk(a):
+            name = n.id if isinstance(n, ast.Name) else (n.attr if isinstance(n, ast.Attribute) else None)
+            if name and _SENSITIVE.match(name) and not _NOT_SENSITIVE.search(name):
+                found.append(name)
+        try:
+            src = ast.unparse(a)
+        except Exception:                                       # noqa: BLE001
+            src = ""
+        if _REQUEST_BODY.search(src):
+            found.append(_REQUEST_BODY.search(src).group(0))
+    return sorted(set(found))
+
+
+def _py_logged(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    out = []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        level = None
+        if isinstance(n.func, ast.Attribute) and n.func.attr in _LOG_FUNCS and _LOGGER_RECV.search(_dotted(n.func.value) or ""):
+            level = n.func.attr.upper()
+        elif isinstance(n.func, ast.Name) and n.func.id == "print":
+            level = "stdout"
+        if not level:
+            continue
+        what = _sensitive_args(n)
+        if what:
+            only_pii = all(re.search(r"(?i)e_?mail", w) for w in what)
+            out.append(_finding(
+                "sensitive-data-logged", "Sensitive data written to logs", "low" if (level == "stdout" or only_pii) else "medium",
+                0.4 if only_pii else 0.55, rel, n.lineno,
+                f"{', '.join(what[:4])} logged at {level}.",
+                cwe="CWE-532", owasp="A09:2021-Security Logging and Monitoring Failures",
+                reasoning="Logs are copied to aggregators, tickets and support tools with far wider access than the data's own store. "
+                          "Request bodies and tool arguments carry whatever users and agents send, including credentials and personal data.",
+                remediation="Log identifiers and outcomes, not values: drop the field, or pass it through a redaction helper; keep full "
+                            "payloads only in access-controlled audit storage.",
+                impact="Credentials or personal data exposed to everyone with log access, and retained beyond policy.",
+                evidence=[f"{rel}:{n.lineno} — {_line(text, n.lineno)}"], category="information-disclosure", nist="AU-9"))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# text rules (Python, JavaScript/TypeScript, shell, Dockerfile, CI, notebooks)
+# ---------------------------------------------------------------------------
+
+_ON_NAMES = r"[A-Z0-9_]*(?:DEBUG|RELOAD|SKIP_AUTH|DISABLE_AUTH|AUTH_DISABLED|NO_AUTH|BYPASS[A-Z0-9_]*|INSECURE|ALLOW_ALL|DEV_MODE|DEVELOPMENT_MODE|AUTH_BYPASS)[A-Z0-9_]*"
+_OFF_NAMES = r"[A-Z0-9_]*(?:VERIFY|SSL_VERIFY|TLS_VERIFY|VERIFY_SSL|AUTH_ENABLED|AUTH_REQUIRED|REQUIRE_AUTH|CSRF_ENABLED|SECURE_COOKIES?)[A-Z0-9_]*"
+_TRUE = r"(?:true|1|yes|on|enabled?)"
+_FALSE = r"(?:false|0|no|off|disabled?)"
+_GETENV_PY = re.compile(r"""(?:os\.getenv|os\.environ\.get|environ\.get|getenv|env\.(?:bool|str))\(\s*['"](?P<name>[A-Z0-9_]+)['"]\s*,\s*(?:default\s*=\s*)?['"]?(?P<val>[A-Za-z0-9]+)['"]?""")
+_GETENV_JS = re.compile(r"""process\.env\.(?P<name>[A-Z0-9_]+)\s*(?:\|\||\?\?)\s*['"]?(?P<val>[A-Za-z0-9]+)['"]?""")
+
+
+def _getenv(rel: str, text: str, lang: str) -> list[Finding]:
+    out = []
+    for m in (_GETENV_PY if lang == "python" else _GETENV_JS).finditer(text):
+        name, val = m.group("name"), m.group("val")
+        on = re.fullmatch(_ON_NAMES, name) and re.fullmatch(_TRUE, val, re.I)
+        off = re.fullmatch(_OFF_NAMES, name) and re.fullmatch(_FALSE, val, re.I)
+        if not (on or off):
+            continue
+        ln = rk.line_of(text, m.start())
+        what = "turns it on" if on else "turns verification/protection off"
+        out.append(_finding(
+            "getenv-insecure-default", "Insecure default for a security setting", "medium", 0.6, rel, ln,
+            f"`{name}` defaults to `{val}` when the variable is unset, which {what}.",
+            cwe="CWE-1188", owasp="A05:2021-Security Misconfiguration",
+            reasoning="A deployment that forgets the variable gets the insecure behaviour silently. Defaults should be the production-safe "
+                      "value; development opts in.",
+            remediation="Default to the safe value (debug/reload/bypass off, verification on) and set the unsafe one only in development "
+                        "configuration.",
+            impact="Debug consoles, auto-reload, disabled authentication or disabled TLS verification in production.",
+            evidence=[f"{rel}:{ln} — {rk.snippet(text, m.start())}"], category="configuration", nist="CM-6", language=lang))
+    return out
+
+
+_JS_AUTHZ_FN = re.compile(r"(?:function\s+|(?:const|let|var)\s+|async\s+)(?P<name>(?:can[A-Z]\w*|is(?:Allowed|Authori[sz]ed|Permitted|Admin|Owner)\w*|"
+                          r"authori[sz]e\w*|check(?:Perm|Access|Auth|Policy)\w*|has(?:Permission|Access|Role)\w*))\b")
+_JS_CATCH_TRUE = re.compile(r"catch\s*(?:\([^)]*\))?\s*\{[^{}]*?\breturn\s+(?:true|['\"]allow(?:ed)?['\"])\s*;?", re.S)
+
+
+def _js_fail_open(rel: str, text: str) -> list[Finding]:
+    out = []
+    starts = [m for m in _JS_AUTHZ_FN.finditer(text)]
+    for i, m in enumerate(starts):
+        end = starts[i + 1].start() if i + 1 < len(starts) else min(len(text), m.end() + 3000)
+        c = _JS_CATCH_TRUE.search(text, m.end(), end)
+        if c:
+            ln = rk.line_of(text, c.start())
+            out.append(_finding(
+                "authz-fail-open", "Authorization check allows access when it fails", "high", 0.65, rel, ln,
+                f"`{m.group('name')}` returns allowed from a catch block: any error in the check grants access.",
+                cwe="CWE-636", owasp="A01:2021-Broken Access Control",
+                reasoning="An authorization decision must default to deny; errors are often attacker-triggerable.",
+                remediation="Return false (or throw) from the catch block and let the caller respond 403/503.",
+                impact="Anyone who can make the check throw gets the access it was meant to deny.",
+                evidence=[f"{rel}:{ln} — {rk.snippet(text, c.start())}"], category="authorization", nist="AC-3", language="javascript"))
+    return out
+
+
+_JS_LOG = re.compile(r"\b(?:console\.(?:log|info|debug)|(?:logger|log)\.(?:info|debug|log))\s*\(")
+_JS_SENSITIVE = re.compile(r"(?i)\b(?:req|request)\.body\b|\b(?:password|passwd|secret|clientSecret|token|accessToken|refreshToken|idToken|apiKey|"
+                           r"api_key|authorization|credentials?|cookie|sessionId|email|toolInput|toolArgs|arguments)\b(?!\s*(?:Count|Length|Type|Limit))")
+
+
+def _js_logged(rel: str, text: str) -> list[Finding]:
+    out = []
+    for m in _JS_LOG.finditer(text):
+        close = rk.matching_close(text, m.end() - 1)
+        args = text[m.end(): close if close != -1 else m.end() + 300]
+        hits = sorted({h.group(0) for h in _JS_SENSITIVE.finditer(re.sub(r"(['\"`]).*?\1", "", args))})
+        if hits:
+            ln = rk.line_of(text, m.start())
+            out.append(_finding(
+                "sensitive-data-logged", "Sensitive data written to logs", "medium", 0.5, rel, ln,
+                f"{', '.join(hits[:4])} logged at INFO or below.",
+                cwe="CWE-532", owasp="A09:2021-Security Logging and Monitoring Failures",
+                reasoning="Logs are copied far more widely than the data's own store; request bodies and tool arguments carry credentials "
+                          "and personal data.",
+                remediation="Log identifiers and outcomes, not values; redact before logging.",
+                impact="Credentials or personal data exposed to everyone with log access.",
+                evidence=[f"{rel}:{ln} — {rk.snippet(text, m.start())}"], category="information-disclosure", nist="AU-9",
+                language="javascript"))
+    return out
+
+
+_JS_TOOL = re.compile(r"\b(?:server|mcp|\w+)\.(?:tool|registerTool)\s*\(")
+_JS_WRITE = re.compile(r"(?i)['\"`]\s*(insert|update|delete|drop|truncate|alter)\b|\.(?:delete|destroy|deleteMany|updateMany|update|create|remove|"
+                       r"save|insertOne|insertMany|deleteOne|updateOne)\s*\(")
+
+
+def _js_readonly_writes(rel: str, text: str) -> list[Finding]:
+    out = []
+    for m in _JS_TOOL.finditer(text):
+        close = rk.matching_close(text, m.end() - 1)
+        body = text[m.end(): close if close != -1 else len(text)]
+        if not re.search(r"readOnlyHint\s*:\s*true", body):
+            continue
+        w = _JS_WRITE.search(body)
+        if w:
+            ln = rk.line_of(text, m.end() + w.start())
+            out.append(_finding(
+                "readonly-tool-writes", "Tool declared read-only performs a write", "high", 0.65, rel, ln,
+                "A tool registered with `readOnlyHint: true` runs a write.", cwe="CWE-284", owasp="LLM06:2025-Excessive Agency",
+                reasoning="Clients auto-approve read-only tools; a write behind that label runs without the user's confirmation.",
+                remediation="Remove the write or drop the read-only hint and require confirmation.",
+                impact="Data changed or deleted by an agent that was told the tool only reads.",
+                evidence=[f"{rel}:{ln} — {rk.snippet(text, m.end() + w.start())}"], category="authorization", nist="AC-6",
+                language="javascript"))
+    return out
+
+
+_EXEC_FILE = re.compile(r"(?i)(\.(sh|bash|zsh|ya?ml|json|toml|mk|ps1)$|(^|/)(dockerfile[^/]*|makefile|procfile|justfile)$|\.dockerfile$)")
+_NPX = re.compile(r"""(?<![\w-])(?P<tool>npx|uvx|pnpm\s+dlx|bunx|yarn\s+dlx)\s+(?:-[-\w=]+\s+)*(?P<pkg>@?[a-z0-9][\w./-]*(?:@[^\s"',\]]+)?)""", re.I)
+_NPX_JSON = re.compile(r"""["']command["']\s*:\s*["'](?P<tool>npx|uvx|bunx)["']\s*,\s*["']args["']\s*:\s*\[\s*(?:["']-[-\w=]*["']\s*,\s*)*["'](?P<pkg>@?[a-z0-9][^"']*)["']""", re.I)
+_INSTALL = re.compile(r"""(?<![\w-])(?P<cmd>pip3?\s+install|python3?\s+-m\s+pip\s+install|npm\s+(?:install|i)\s+(?:-g|--global)|gem\s+install|go\s+install|cargo\s+install)\s+(?P<args>[^\n;&|#]+)""", re.I)
+_IMAGE = re.compile(r"""(?im)^(?:\s*FROM\s+(?:--platform=\S+\s+)?|\s*-?\s*image\s*:\s*["']?)(?P<img>[a-z0-9][\w./:@-]*)""")
+
+
+def _pinned_pkg(pkg: str, tool: str) -> bool:
+    if tool.lower().startswith("uvx") and ("==" in pkg or "@" in pkg.lstrip("@")):
+        return True
+    body = pkg[1:] if pkg.startswith("@") else pkg
+    return "@" in body and not body.endswith(("@latest", "@next"))
+
+
+def _unpinned(rel: str, text: str) -> list[Finding]:
+    out = []
+    lang = "shell"
+
+    dev = bool(re.search(r"(?i)(local|dev|test|playwright|e2e|example|sample)", rel))
+
+    def quoted_or_comment(start: int) -> bool:
+        line_start = text.rfind("\n", 0, start) + 1
+        before = text[line_start:start]
+        return bool(re.search(r"(^|\s)(echo|printf|#|//)|\b(Install|Run|Use) with\b", before))
+
+    def add(rule, title, ln, msg, start):
+        if quoted_or_comment(start):
+            return
+        out.append(_finding(rule, title, "low" if dev else "medium", 0.55, rel, ln, msg, cwe="CWE-829", owasp="A08:2021-Software and Data Integrity Failures",
+                            reasoning="Code fetched at run time at whatever version is current runs with this job's or host's permissions; a "
+                                      "compromised or typo-squatted release runs immediately and differently each time.",
+                            remediation="Pin an exact version (and a digest for images, a hash for pip), or vendor/lock the dependency.",
+                            impact="A malicious or broken upstream release executes in the build or the runtime.",
+                            evidence=[f"{rel}:{ln} — {rk.snippet(text, start)}"], category="supply-chain", nist="SR-3", mitre="T1195",
+                            language=lang))
+    is_json = rel.lower().endswith(".json")
+    for rx in ((_NPX_JSON,) if is_json and not rel.lower().endswith("package.json") else (_NPX, _NPX_JSON)):
+        for m in rx.finditer(text):
+            if not _pinned_pkg(m.group("pkg"), m.group("tool")):
+                add("unpinned-npx", "Package executed without a pinned version", rk.line_of(text, m.start()),
+                    f"`{m.group('tool')} {m.group('pkg')}` downloads and runs the latest release.", m.start())
+    takes_value = {"-c", "-r", "-e", "-t", "-i", "-f", "--constraint", "--requirement", "--editable", "--target", "--index-url",
+                   "--extra-index-url", "--find-links", "--prefix", "--root", "-v", "--version", "--registry", "--cache"}
+    for m in _INSTALL.finditer(text):
+        toks = m.group("args").split()
+        if any(t in ("-r", "--requirement", ".", "-e", "--editable") or t.startswith(("--requirement=", "-r")) and t != "-r" and len(t) > 2 for t in toks):
+            continue
+        args, skip = [], False
+        for t in toks:
+            if skip:
+                skip = False
+                continue
+            if t in takes_value:
+                skip = True
+                continue
+            if not t.startswith("-"):
+                args.append(t.strip("\"'"))
+        cmd = m.group("cmd").lower()
+        loose = [a for a in args if not ("==" in a or (cmd.startswith(("npm", "go")) and "@" in a.lstrip("@") and not a.endswith("@latest"))
+                                         or (cmd.startswith("gem") and False) or a.startswith((".", "/", "$", "git+", "http")) or a.endswith((".whl", ".tar.gz")))]
+        if cmd.startswith("gem") and ("-v" in m.group("args").split() or "--version" in m.group("args")):
+            loose = []
+        if cmd.startswith("cargo") and "--version" in m.group("args"):
+            loose = []
+        loose = [a for a in loose if re.match(r"^[@A-Za-z0-9][\w./@\[\],<>=~!-]*$", a) and not re.search(r"[<>~]=?|!=", a)]
+        if loose:
+            add("unpinned-package-install", "Package installed without a pinned version", rk.line_of(text, m.start()),
+                f"`{m.group('cmd')} {' '.join(loose[:3])}` installs whatever version is current.", m.start())
+    if re.search(r"(?i)(dockerfile|compose|k8s|kube|helm|deploy|\.ya?ml$)", rel):
+        for m in _IMAGE.finditer(text):
+            img = m.group("img")
+            if "@sha256:" in img or img.lower() in ("scratch",) or "$" in img or "{{" in img:
+                continue
+            tag = img.rsplit("/", 1)[-1]
+            if ":" not in tag or tag.endswith(":latest"):
+                add("container-image-latest", "Container image without a pinned tag", rk.line_of(text, m.start()),
+                    f"Image `{img}` floats: {'`:latest`' if tag.endswith(':latest') else 'no tag means latest'}.", m.start())
+    return out
+
+
+# ---------------------------------------------------------------------------
+# notebooks
+# ---------------------------------------------------------------------------
+
+_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_EMAIL_SAFE = re.compile(r"(?i)@(example\.(com|org|net)|test\b|localhost|domain\.com|email\.com|users\.noreply\.github\.com)|noreply|no-reply")
+_PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\w.])")
+_SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
+
+
+def _luhn(digits: str) -> bool:
+    d = [int(c) for c in digits][::-1]
+    return sum(x if i % 2 == 0 else (x * 2 - 9 if x * 2 > 9 else x * 2) for i, x in enumerate(d)) % 10 == 0
+
+
+def _output_text(out: dict) -> str:
+    parts = []
+    t = out.get("text")
+    parts.append("".join(t) if isinstance(t, list) else (t or ""))
+    for mime, v in (out.get("data") or {}).items():
+        if mime.startswith("text/") or mime.endswith("json"):
+            parts.append("".join(v) if isinstance(v, list) else (json.dumps(v) if not isinstance(v, str) else v))
+    tb = out.get("traceback")
+    if isinstance(tb, list):
+        parts.append("\n".join(tb))
+    return "\n".join(parts)
+
+
+def _personal(text: str) -> list[str]:
+    kinds = []
+    if any(not _EMAIL_SAFE.search(m.group(0)) for m in _EMAIL.finditer(text)):
+        kinds.append("email address")
+    if _SSN.search(text):
+        kinds.append("national id number (SSN shape)")
+    if any(_luhn(re.sub(r"\D", "", m.group(0))) and len(re.sub(r"\D", "", m.group(0))) >= 13 for m in _CARD.finditer(text)):
+        kinds.append("payment card number")
+    if len(_PHONE.findall(text)) >= 2:
+        kinds.append("phone numbers")
+    return kinds
+
+
+def _notebook(rel: str, raw: str) -> list[Finding]:
+    from .secrets import scan_file
+    try:
+        nb = json.loads(raw)
+    except ValueError:
+        return []
+    out = []
+    marks = [m.start() for m in re.finditer(r'"outputs"\s*:', raw)]
+    k = 0
+    for ci, cell in enumerate(nb.get("cells") or []):
+        if cell.get("cell_type") != "code":
+            continue
+        ln = rk.line_of(raw, marks[k]) if k < len(marks) else 1
+        k += 1
+        text = "\n".join(_output_text(o) for o in cell.get("outputs") or [] if isinstance(o, dict))
+        if not text.strip():
+            continue
+        secrets = sorted({s.kind for s in scan_file(f"{rel}#cell{ci}.txt", text.encode("utf-8"))})
+        if secrets:
+            out.append(_finding(
+                "notebook-output-secret", "Credential saved in a notebook output", "high", 0.6, rel, ln,
+                f"Cell {ci + 1}'s saved output contains {', '.join(secrets)} (value not shown).", cwe="CWE-798",
+                owasp="A07:2021-Identification and Authentication Failures",
+                reasoning="Notebook outputs are committed with the file; a printed key, token or connection string is in the repository "
+                          "and its history even if the code that printed it is gone.",
+                remediation="Clear outputs before committing (nbstripout / `jupyter nbconvert --clear-output`), rotate the credential, and "
+                            "remove it from history.",
+                impact="Anyone with read access to the repository has the credential.",
+                evidence=[f"{rel}:{ln} — cell {ci + 1} output"], category="secret", nist="IA-5", language="notebook"))
+        pii = _personal(text)
+        if pii:
+            out.append(_finding(
+                "notebook-output-personal-data", "Personal data saved in a notebook output", "medium", 0.45, rel, ln,
+                f"Cell {ci + 1}'s saved output contains {', '.join(pii)} (values not shown).", cwe="CWE-359",
+                owasp="A01:2021-Broken Access Control",
+                reasoning="Outputs of exploratory queries are committed with the notebook and spread with every clone and fork.",
+                remediation="Clear outputs before committing (nbstripout in a pre-commit hook), use synthetic or masked data in shared "
+                            "notebooks, and purge the committed outputs from history.",
+                impact="Personal data exposed to everyone with repository access, outside its retention and access policy.",
+                evidence=[f"{rel}:{ln} — cell {ci + 1} output"], category="information-disclosure", nist="PT-2", language="notebook"))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# entry point
+# ---------------------------------------------------------------------------
+
+def scan(repo: Path, tracked: list[str] | None = None) -> list[Finding]:
+    tracked = tracked if tracked is not None else rk.tracked_files(repo)
+    out: list[Finding] = []
+    mods = _parse_all(repo, tracked)
+    funcs = _functions(mods)
+    summ, by_name = _summaries(funcs)
+    out += _py_untrusted_query(mods, funcs, summ, by_name)
+    out += _py_readonly_writes(mods, funcs)
+    for rel, (text, tree) in mods.items():
+        out += _py_regex_allowlist(rel, text, tree) + _py_quoted_identifier(rel, text, tree) + _py_fail_open(rel, text, tree)
+        out += _py_optional_tenant(rel, text, tree) + _py_logged(rel, text, tree) + _getenv(rel, text, "python")
+    for rel in tracked[:60000]:
+        low = rel.lower()
+        if rk.is_non_prod(rel) and not low.endswith(".ipynb"):
+            continue
+        if low.endswith(_JS):
+            text = rk.read_text(repo, rel)
+            if text:
+                out += _getenv(rel, text, "javascript") + _js_fail_open(rel, text) + _js_logged(rel, text) + _js_readonly_writes(rel, text)
+        elif _EXEC_FILE.search(low) and not low.endswith(("package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".lock")):
+            text = rk.read_text(repo, rel)
+            if text:
+                out += _unpinned(rel, text)
+        elif low.endswith(".ipynb"):
+            text = rk.read_text(repo, rel)
+            if text:
+                out += _notebook(rel, text)
+    seen, uniq = set(), []
+    for f in out:
+        key = (f.rule_id, f.file, f.line)
+        if key not in seen:
+            seen.add(key)
+            uniq.append(f)
+    return uniq

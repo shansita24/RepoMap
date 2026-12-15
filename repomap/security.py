@@ -67,6 +67,16 @@ _SOURCES: dict[str, list[str]] = {
     "cli-argument": [r"sys\.argv", r"process\.argv", r"os\.Args\b", r"argparse",
                      r"flag\.(String|Int|Bool)\b"],
     "file-upload": [r"request\.files", r"MultipartFile", r"\.file\b", r"FormFile"],
+    # Untrusted input that does not arrive as an HTTP parameter. generic_rules.py follows these from the entry point into queries.
+    "llm-tool-argument": [r"\.function\.arguments\b", r"\btool_calls?\b", r"\btool_use\b", r"\b(block|content_block)\.input\b",
+                          r"\btool_input\b", r"@?\b(mcp|server|app)\.tool\b", r"\bfunction_tool\b", r"\bStructuredTool\b", r"\bargs_schema\b",
+                          r"\bregisterTool\b"],
+    "queue-message": [r"\bshared_task\b", r"\bKafkaConsumer\b", r"\bconsumer\.poll\b", r"\.receive_messages?\b", r"\bbasic_consume\b",
+                      r"\bbasic_get\b", r"\bon_message_callback\b", r"\bsqs_listener\b", r"\bkafka_listener\b", r"\bmsg\.value\b"],
+    "webhook-body": [r"\brequest\.get_data\b", r"\bawait\s+request\.(body|json)\b", r"\bevent\[\s*['\"]body", r"constructEvent\b",
+                     r"\bverify_webhook\b"],
+    "graphql-argument": [r"\bstrawberry\.(field|mutation)\b", r"\b(query|mutation)\.field\b", r"\bgraphene\.(Field|Argument)\b",
+                         r"\binfo\.context\b"],
 }
 
 

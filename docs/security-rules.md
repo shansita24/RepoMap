@@ -27,7 +27,7 @@ in `rules.py` for the reasoning behind each blank).
 | `weak-crypto` | CWE-327 | A02 | SC-13 | — | medium | `SecurityLocation` subcategory `weak-crypto` (no taint) |
 | `hardcoded-secret` | CWE-798 | A07 | IA-5 | T1552 | high | `SecretLocation` (regex + entropy) |
 | `missing-authorization` | CWE-862 | A01 | AC-3 | — | medium | parameterised route **and** resource lookup in/below the handler **and** zero `AuthPoint` on it |
-| `llm-excessive-agency` | CWE-862 | [LLM08:2025-Excessive Agency](https://genai.owasp.org/llmrisk/llm08-excessive-agency/) (OWASP GenAI/LLM Top 10) | AC-3 | — | high | `langchain-tool` endpoint (a LangChain/`@tool` agent tool — see below) whose handler has an identifier-shaped parameter (`userId`, `pk`, `uuid`, `slug`, ...) **and** zero `AuthPoint` on it |
+| `llm-excessive-agency` | CWE-862 | [LLM06:2025-Excessive Agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/) (OWASP GenAI/LLM Top 10) | AC-3 | — | high | `langchain-tool` endpoint (a LangChain/`@tool` agent tool — see below) whose handler has an identifier-shaped parameter (`userId`, `pk`, `uuid`, `slug`, ...) **and** zero `AuthPoint` on it |
 | `llm-prompt-injection-surface` | *(none — see below)* | [LLM01:2025-Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP GenAI/LLM Top 10) | SI-10 | — | high | a ReAct-style agent-executor construction (`AgentExecutor(.from_agent_and_tools)?`, `initialize_agent`, `create_react_agent`, `create_*_agent`) **and** at least one `langchain-tool` endpoint with backend/data-access reach |
 | `sqli-credential-exposure` | CWE-200 | A02 | IA-5 | — | critical | structural — see below; not a taint/sink rule |
 | `flask-debug-enabled` | CWE-489 | A05 | CM-7 | T1190 | high | structural — a `.run(...)` call whose source text carries `debug=True`; see below |
@@ -378,6 +378,45 @@ its `try:` with a regex anchored at end-of-string over the whole file prefix, wh
 the largest file of a real Express monorepo; and `redos`, run over this repository, flagged the first version of the
 JS empty-`catch` regex as exponential (a crafted run of `//` could have stalled the scan). Both are fixed
 and have regression tests.
+
+## Generic rules for input that is not an HTTP parameter (`generic_rules.py`)
+
+Nothing in these rules names an application. Each describes a shape of code. Python is analysed with `ast`: a function-local taint
+pass seeded from an entry point's parameters, plus per-function summaries ("this helper runs its first argument as a query") so a call
+through a shared helper is followed across files. A summary is used only when the call can mean one function (a plain call, or a call on
+`self`, `cls` or an imported module, to a name defined once). JavaScript/TypeScript, shell, Dockerfile, CI and notebook files are matched as text.
+
+Untrusted entry points (new source categories in `security.py`): `llm-tool-argument` (`@tool`, `@mcp.tool()`, `@function_tool`,
+`BaseTool._run`, `tool_call.function.arguments`, a `tool_use` block's `.input`), `queue-message` (Kafka/SQS/RabbitMQ consumers,
+`on_message_callback=`), `webhook-body` (handlers on `/webhook`, `/hooks/`, `/callback`, `/events` routes; serverless `event["body"]`),
+`graphql-argument` (Strawberry, Ariadne, Graphene resolvers). Celery/RQ/Dramatiq task arguments are a lower-trust source: set by whoever
+enqueues the task, so a hit from one is reported at **low**.
+
+| Rule | CWE | OWASP | Severity | Matches | Safe shape (not matched) |
+|---|---|---|---|---|---|
+| `untrusted-query-execute` | CWE-89 | A03:2021 | high (medium after a guard-named check; low from a background task) | a non-constant query built from an entry point above reaches `execute`/`executemany`/`raw`/`exec_driver_sql`/`read_sql`, a DB client's `.query`/`.sql`, or a helper that does | fixed statements with values as parameters |
+| `sql-regex-table-allowlist` | CWE-185 | A01:2021 | high | a regex over FROM and JOIN in a module that allows or refuses something | a SQL parser walking every table node |
+| `sql-identifier-quoted-compare` | CWE-863 | A01:2021 | high | `str(table.this)` / `table.this.sql()` on a table/column/identifier node in a sqlglot/sqlparse module | `table.name` (unquoted) |
+| `authz-fail-open` | CWE-636 | A01:2021 | high | an authorization-named function (Python or JS/TS) returning allow from `except`/`catch` | returning deny from the handler |
+| `optional-tenant-filter` | CWE-639 | A01:2021 | medium | a tenant/org/workspace/`*_id` scope filter added only inside `if <scope>:` / `if <scope> is not None:` | a required scope, or `if not scope: raise` |
+| `readonly-tool-writes` | CWE-284 | LLM06:2025 | high | a tool with `readOnlyHint=True` (or a read-only description) that runs INSERT/UPDATE/DELETE/DDL, `.delete()`, `.save()`, a POST, or a helper that writes | reads only |
+| `getenv-insecure-default` | CWE-1188 | A05:2021 | medium | `getenv("X_DEBUG", "true")`, `process.env.SKIP_AUTH \|\| "true"`, `VERIFY_SSL` defaulting to false | safe default, unsafe value opted into |
+| `unpinned-npx` | CWE-829 | A08:2021 | medium (low in dev/test files) | `npx`/`uvx`/`pnpm dlx`/`bunx` without a version, MCP configs whose `command` is `npx` with an unversioned package | `pkg@1.2.3` |
+| `unpinned-package-install` | CWE-829 | A08:2021 | medium (low in dev/test files) | `pip install x`, `npm i -g x`, `gem/go/cargo install` without a version in scripts, Dockerfiles, CI | `x==1.2.3`, `-r requirements.txt` |
+| `container-image-latest` | CWE-829 | A08:2021 | medium (low in dev/test files) | `FROM x:latest`, `FROM x`, `image: x` in Dockerfiles, Compose, Kubernetes, Helm | a version tag or `@sha256:` digest |
+| `sensitive-data-logged` | CWE-532 | A09:2021 | medium (low for emails only, or `print`) | request bodies, tool arguments, tokens, passwords, cookies, session ids or emails passed to `logger.info/debug`, `console.log/info/debug` | ids and outcomes only |
+| `notebook-output-secret` | CWE-798 | A07:2021 | high | a credential in a committed notebook's saved cell output (value never reported) | outputs cleared before commit |
+| `notebook-output-personal-data` | CWE-359 | A01:2021 | medium | emails (not example/test domains), SSN-shaped ids, Luhn-valid card numbers, several phone numbers in saved outputs | synthetic or masked data |
+
+`curl | sh` and Actions pinned to tags are `iac_rules.py`'s (`curl-pipe-shell`, `gha-unpinned-action`). Positive and negative fixtures
+for every rule: `tests/fixtures/generic_rules/<rule>/{bad,good}/`, run by `tests/test_generic_rules.py`.
+
+### ShellCheck (`external/shellcheck.py`)
+
+An optional external engine (`--external shellcheck`, and `shellcheck` in the pipeline's scanner list). It runs only when the
+repository has shell scripts (by extension or shebang) and ShellCheck is installed; otherwise the stack plan records why it was skipped.
+Errors and warnings are reported, plus the info-level codes that matter for security (SC2086/SC2046/SC2048/SC2068 unquoted expansion,
+SC2091/SC2294 executed output, SC2115 `rm -rf "$VAR/"`), mapped to a category and CWE. `pip install shellcheck-py` provides a pinned binary.
 
 ## Confidence factors (`confidence.py`)
 

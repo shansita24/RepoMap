@@ -32,7 +32,7 @@ def test_excessive_agency_flags_unchecked_tool_only(tmp_path):
     assert len(agency) == 1
     f = agency[0]
     assert f["cwe"] == "CWE-862"
-    assert f["owasp"] == "LLM08:2025-Excessive Agency"
+    assert f["owasp"] == "LLM06:2025-Excessive Agency"
     assert f["severity"] == "high"
     assert "FetchCustomerNotes" in f["endpoint"] or "FetchCustomerNotes" in f["message"]
     assert "customerId" in f["message"]

@@ -131,7 +131,7 @@ RULES: list[Rule] = [
          # intrusion.
          ),
     Rule("llm-excessive-agency", "LLM agent tool missing identity check", "CWE-862",
-         "LLM08:2025-Excessive Agency", "high", (),
+         "LLM06:2025-Excessive Agency", "high", (),
          "An LLM-agent tool accepts a resource/user identifier as a tool-call argument with "
          "no check that it matches the caller's own authenticated identity — an attacker who "
          "can influence the agent's reasoning (prompt injection, or a hijacked "

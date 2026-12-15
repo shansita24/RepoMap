@@ -288,7 +288,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .templates import scan as scan_templates
     hygiene_findings, hygiene_diag = scan_hygiene(repo)
     from .env_templates import scan as scan_env_templates
-    from . import authz_rules, correlate, defect_rules, iac_rules, redos, rulekit, siblings, web_rules
+    from . import authz_rules, correlate, defect_rules, generic_rules, iac_rules, redos, rulekit, siblings, web_rules
     tracked = rulekit.tracked_files(repo)
     auth_point_dicts = [asdict(a) for a in auth_points]
     hygiene_findings = (hygiene_findings + scan_env_templates(repo)
@@ -300,7 +300,8 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
                         + siblings.sink_guard_outliers(files, cat)
                         + correlate.leaked_secret_kept_on_fallback(repo, tracked)
                         + web_rules.write_only_counters(repo, tracked)
-                        + redos.scan(repo, tracked) + defect_rules.scan(repo, tracked))
+                        + redos.scan(repo, tracked) + defect_rules.scan(repo, tracked)
+                        + generic_rules.scan(repo, tracked))
     native = _demote_subprocess_without_shell(_demote_flows_with_a_nearby_containment_guard(
         _suppress_safe_path_accessors(
             evaluate_rules(sec) + _flask_insecure_run_configs(calls, repo)

@@ -140,7 +140,7 @@ class TriageConfig:
     verification: ModelSpec = ModelSpec("openai", "gpt-5.6-sol")
     thresholds: Thresholds = field(default_factory=Thresholds)
     semgrep_config: tuple[str, ...] = ()
-    scanners: tuple[str, ...] = ("semgrep", "bandit", "gitleaks", "checkov", "repomap")
+    scanners: tuple[str, ...] = ("semgrep", "bandit", "gitleaks", "checkov", "shellcheck", "repomap")
     scanner_selection: str = "auto"         # auto: run only the scanners that can find something in this repository's stack (see stack.py); all: run every one
     scanners_explicit: bool = False         # a person named the scanners (config or --scanners): they are run exactly as named
     history: bool = True                    # also scan git history for secrets. ON: a committed-then-deleted credential is invisible to a working-tree scan,

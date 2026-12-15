@@ -1,0 +1,1 @@
+{"mcpServers": {"files": {"command": "npx", "args": ["-y", "some-files-server@1.3.0"]}}}
