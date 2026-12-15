@@ -15,7 +15,8 @@ agent consumes them only through a stable tool API (`repomap/query.py`) and alwa
 has a deterministic fallback — the LLM reasons and orchestrates, it is never the
 source of truth.
 
-**Complete production reference, with architecture diagrams: [docs/REFERENCE.md](docs/REFERENCE.md).**
+**Complete production reference, with architecture diagrams: [docs/REFERENCE.md](docs/REFERENCE.md).** Acceptance results:
+[docs/acceptance.md](docs/acceptance.md). Rolling it out to an organization: [docs/rollout.md](docs/rollout.md).
 
 ## Use it in CI (any GitHub repository)
 
