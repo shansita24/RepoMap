@@ -186,6 +186,46 @@ attack_surface:
   categories: [sql, command_injection, ssrf, file_path, deserialization, xss, authorization, authentication]
 ```
 
+## AI discovery (off by default; `--discovery`, `discovery.enabled`, or `REPOMAP_DISCOVERY=1`)
+
+Scanners find what their rules describe. AI discovery (`repomap/triage/discovery.py`) also asks the hypothesis model to audit the code
+directly, with no scanner pointing at it, and hands every claim to the verifier like any scanner finding.
+
+- **Audit units** come from RepoMap's index. A function is a unit when it is an entry point (an HTTP endpoint, an agent or MCP tool, a
+  queue consumer, a webhook, a GraphQL resolver or a background job), runs a dangerous call itself or one call away (SQL, a process, a
+  file, the network, deserialization, eval, a template), is a trust boundary (an authorization or validation check), takes a tenant or
+  owner id, builds SQL, or says it is read-only. Units are scored by those signals and audited riskiest first.
+- **Checklist.** Each unit is checked against the items of OWASP Top 10 (2021), OWASP Top 10 for LLM applications (2025) and the CWE
+  Top 25 that apply to what it does, plus six logic checks scanners miss: fail-open authorization, an optional tenant filter, a regex
+  query allowlist, quoted identifiers compared, a "read-only" tool that writes, and a caller-controlled id used without an ownership check.
+- **Cited proposals.** Each proposal must give a file, a line and a verbatim quote. A quote that is not in the file within three lines
+  of the cited line rejects the proposal; the count is in `discovery_metrics.rejected_citation`.
+- **Verification.** An accepted proposal becomes a finding (`scanner` and origin `ai_discovery`) in `VERIFICATION_PENDING`, with the
+  proposal as its hypothesis. The verifier confirms, refutes or asks for more, as for any finding.
+- **Merge.** A proposal at the same place (same file, within three lines) and of the same kind (CWE, category or rule family) as an
+  existing finding is folded into it. The finding's `engines` and `origins` then list every engine that reported it.
+- **Cost.** The stage spends at most `discovery.max_share` (default 0.5) of the run's token budget. A unit's answer is cached in
+  `~/.repomap/discovery-cache` (or `REPOMAP_DISCOVERY_CACHE`), keyed by the hash of its code, its callees' code, the checklist version
+  and the model. Progress is saved per unit in `<run>/discovery.json`, so a stopped run continues with the same `--run-id` and does not
+  pay again for finished units.
+- **Scope.** With `--changed-since`, or in `pr-check --discovery`, the stage audits the functions whose lines changed and the functions
+  that call them. A full run audits every unit, up to `discovery.max_units` (default 60, or `--discovery-max-units`).
+
+```yaml
+discovery:
+  enabled: true
+  max_units: 60
+  max_share: 0.5
+  cache: true
+```
+
+### Confirmed, no action (`CONFIRMED_NO_ACTION`)
+
+The verifier may confirm a gap and say it needs no change: the risk is accepted in a comment or document it opened, or a control it
+opened elsewhere compensates. It then answers `"action_needed": false` with a `no_action_reason`. The finding is
+`CONFIRMED_NO_ACTION`: reported in its own section with the reason, never in the main list, and it never fails a build. Every
+other status is unchanged.
+
 ## Lifecycle and persistence
 
 `SCANNER_FOUND → PREFILTERED → CLEF_SCORED → HYPOTHESIS_PENDING → HYPOTHESIS_CREATED → VERIFICATION_PENDING →

@@ -160,6 +160,12 @@ def main(argv: list[str] | None = None) -> int:
                     help="Semgrep rules (repeatable): 'registry' (default: p/default, p/secrets, p/security-audit and the packs for the "
                          "repo's languages, cached in ~/.repomap/semgrep-cache), 'local' (bundled pack, no network), a registry id such as "
                          "p/flask, or a rule file/dir. Semgrep always runs with --metrics=off")
+    ag.add_argument("--discovery", action="store_true",
+                    help="AI discovery: the hypothesis model also audits the riskiest functions (entry points, agent tools, consumers, trust "
+                         "boundaries, paths to SQL/process/file/network calls) against OWASP Top 10, OWASP LLM Top 10 and CWE Top 25, with no "
+                         "scanner pointing at them; every cited claim goes to the verifier. With --changed-since: the changed functions and their callers")
+    ag.add_argument("--discovery-max-units", type=int, default=None, metavar="N",
+                    help="AI discovery audits at most N units, riskiest first (default 60); a resumed run continues where it stopped")
     ag.add_argument("--provider", choices=["ollama", "openai", "anthropic"], default=None,
                     help="default: REPO_MAP_AI_PROVIDER, else Ollama if reachable, else a configured cloud key")
     ag.add_argument("--model", default=None, help="e.g. gpt-5.6-sol, gpt-6-sol, claude-opus, or an Ollama model "
@@ -338,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--scanners", default=None, metavar="LIST")
     pc.add_argument("--semgrep-config", default=None, metavar="CONFIG",
                     help="Semgrep rules: registry (default, cached in ~/.repomap/semgrep-cache), local (bundled pack), or a rule file/dir")
+    pc.add_argument("--discovery", action="store_true",
+                    help="also let the model audit the changed functions and their callers directly (AI discovery), not only scanner findings")
     pc.add_argument("--dashboard-dir", default=None, metavar="DIR",
                     help="also record this review (stage, tokens, findings, report) in a dashboard registry on this machine (env REPOMAP_DASHBOARD_DIR)")
     pc.add_argument("--dashboard-url", default=None, metavar="URL",
@@ -591,6 +599,10 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
         cfg.semgrep_config = tuple(args.ruleset or [args.semgrep_config])
     if args.max_investigations is not None:
         cfg.thresholds.max_investigations = args.max_investigations
+    if getattr(args, "discovery", False):
+        cfg.discovery.enabled = True
+    if getattr(args, "discovery_max_units", None) is not None:
+        cfg.discovery.max_units = max(0, args.discovery_max_units)
     if getattr(args, "history", False):
         cfg.history = True
     if getattr(args, "no_history", False):

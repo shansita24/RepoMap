@@ -97,6 +97,17 @@ class SurfaceConfig:
 
 
 @dataclass
+class DiscoveryConfig:
+    """AI discovery (discovery.py): the hypothesis model audits the riskiest functions directly against OWASP Top 10, OWASP LLM Top 10 and
+    CWE Top 25, with no scanner pointing at them, and every cited proposal goes to the verifier. Off by default: it adds model cost that no
+    scanner finding asked for. A pull-request run audits the changed functions and their callers; a full run audits every unit up to max_units."""
+    enabled: bool = False
+    max_units: int = 60                     # units audited in one run, riskiest first (a resumed run continues where it stopped)
+    max_share: float = 0.5                  # share of the run's token budget discovery may use, so verification always has the rest
+    cache: bool = True                      # reuse a unit's answer while its code, its callees, the checklist and the model are unchanged
+
+
+@dataclass
 class LeanConfig:
     """The lean profile: findings that are their own evidence (tier 0) or a local code issue (tier 1) are assessed in SMALL BATCHES by one model call
     that sees the flagged function and the program's deterministic checks, with no tool loop. Only what that pass cannot settle is escalated to the
@@ -146,6 +157,7 @@ class TriageConfig:
     history: bool = True                    # also scan git history for secrets. ON: a committed-then-deleted credential is invisible to a working-tree scan,
                                             # and that is often the most severe finding. Turn off for a huge repository with `history: false` or --no-history
     attack_surface: SurfaceConfig = field(default_factory=SurfaceConfig)
+    discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
     parallel: int = 4                       # findings investigated at once (the hosted stages; tokens are unchanged, wall-clock time drops)
     hypothesis_simple: ModelSpec | None = None   # optional cheaper hosted model for tier 0/1 findings (None: the local model, then the primary)
     profile: str = "standard"               # standard | lean (see LeanConfig)
@@ -275,6 +287,15 @@ def load_config(path: Path | str | None = None, env=None) -> TriageConfig:
         setattr(cfg.attack_surface, f.name, bool(v) if f.name == "enabled" else tuple(str(x) for x in (v or ())) if f.name == "categories" else int(v))
     if str(env.get("REPOMAP_ATTACK_SURFACE", "")).lower() in ("1", "true", "yes", "on"):
         cfg.attack_surface.enabled = True
+    dc = doc.get("discovery") or {}
+    for f in fields(DiscoveryConfig):
+        if f.name in dc:
+            v = dc[f.name]
+            setattr(cfg.discovery, f.name, bool(v) if f.name in ("enabled", "cache") else float(v) if f.name == "max_share" else int(v))
+    if str(env.get("REPOMAP_DISCOVERY", "")).lower() in ("1", "true", "yes", "on"):
+        cfg.discovery.enabled = True
+    if not 0.0 < cfg.discovery.max_share <= 1.0:
+        raise ConfigError("discovery.max_share must be between 0 and 1")
     ca = doc.get("cache") or {}
     if "enabled" in ca:
         cfg.cache.enabled = None if ca["enabled"] is None else bool(ca["enabled"])

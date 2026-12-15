@@ -31,7 +31,7 @@ from .precision import apply_precision, by_design_allowed, detect_repo_context, 
 from .prefilter import run_prefilter
 from .scanners import SCANNERS, ScanReport, enrich_with_repomap, run_scanners
 from .stack import detect_stack, plan_scanners
-from .schema import ORIGIN_SCANNER, ORIGIN_SURFACE, REPORTABLE, TERMINAL, Finding, FindingAnalysis, State
+from .schema import ORIGIN_DISCOVERY, ORIGIN_SCANNER, ORIGIN_SURFACE, REPORTABLE, TERMINAL, Finding, FindingAnalysis, State
 from .store import RunStore
 from .surface import surface_findings
 from .tiers import classify, tier_budget
@@ -359,11 +359,22 @@ class Pipeline:
             store.update_meta(confidence_metrics=cout.metrics)
             store.mark_stage("confidence", time.time() - t0)
 
+        # 2b. AI discovery: the hypothesis model audits the riskiest functions with no scanner pointing at them ---------------
+        if self.cfg.discovery.enabled and self.use_models and not store.stage_done("discovery"):
+            t0 = time.time()
+            findings = self._discover(repo, ctx, findings, analyses, store, scope_files, notes)
+            if store.stage_done("investigation"):
+                store.unmark_stage("investigation", "report")                 # a resumed discovery added findings: investigate them
+        for n in store.meta.get("discovery_notes") or []:
+            if n not in notes:
+                notes.append(n)
+
         # 3 + 4. hypothesis <-> verification ---------------------------------------------------------------------
         if not store.stage_done("investigation"):
             t0 = time.time()
             th = self.cfg.thresholds
-            self.budget.used = sum(total_tokens(x) for x in analyses.values())            # a resumed run starts from what it already spent
+            self.budget.used = (sum(total_tokens(x) for x in analyses.values())            # a resumed run starts from what it already spent
+                                + int((store.meta.get("discovery_metrics") or {}).get("tokens_total_in_run", 0)))
             self.surface_budget.used = sum(finding_tokens(analyses[f.id]) for f in findings if f.id in analyses and _surface_only(f))
             stage = HypothesisStage(self.clients.hypothesis, self.clients.hypothesis_fallback, th, self.clients.hypothesis_simple,
                                     run_budget=self.budget)
@@ -885,6 +896,10 @@ class Pipeline:
             if v.status == "confirmed":
                 self._apply_verdict(f, a, v, confirmed=True)
                 self._apply_by_design(f, a, v, ctx)
+                if not v.action_needed:
+                    a.no_action_reason = v.no_action_reason
+                    a.verification_status = "confirmed_no_action"
+                    return self._finish(f, a, State.CONFIRMED_NO_ACTION, store, findings)
                 return self._finish(f, a, State.CONFIRMED, store, findings)
             if v.status == "refuted":
                 self._apply_verdict(f, a, v, confirmed=False)
@@ -901,6 +916,44 @@ class Pipeline:
                 return self._finish(f, a, State.INCONCLUSIVE, store, findings)
             f.state = a.state = State.HYPOTHESIS_PENDING.value              # back to the investigator with the specific question
             self._persist(f, a, store, findings)
+
+    def _discover(self, repo: Path, ctx: SecurityContext, findings: list[Finding], analyses: dict, store: RunStore,
+                  scope_files: set[str] | None, notes: list[str]) -> list[Finding]:
+        from . import discovery as D
+        dc = self.cfg.discovery
+        t0 = time.time()
+        units = D.build_units(repo, ctx.model or {})
+        if scope_files is not None:
+            diff = self._pr_diff
+            lines = None
+            if diff is not None:
+                lines = {p: {n for a, b in rs for n in range(a, b + 1)} for p, rs in diff.hunks.items() if p not in diff.added}
+            units = D.scope_units(units, set(scope_files), lines)
+        cap = int(self.budget.limit * dc.max_share) if self.budget.limit else None
+        stop = getattr(self, "stop_check", None)
+        out = D.run_discovery(repo, units, self.clients.hypothesis, findings, progress_path=store.dir / "discovery.json",
+                              cache=D.DiscoveryCache(enabled=dc.cache), max_units=dc.max_units, token_cap=cap, say=self.say,
+                              should_stop=(lambda: (self.budget.reason if self.budget.exhausted else "") or (stop() if stop else "")))
+        findings = findings + out.findings
+        analyses.update(out.analyses)
+        store.save_findings(findings)
+        for a in out.analyses.values():
+            store.save_analysis(a)
+        m = {**out.metrics, "scope": "pull request (changed functions and their callers)" if scope_files is not None else "full",
+             "complete": out.complete, "stop_reason": out.stop_reason, "seconds": round(time.time() - t0, 1)}
+        dnotes = []
+        if not out.complete:
+            dnotes.append(f"AI DISCOVERY STOPPED EARLY: {out.stop_reason}. {m['not_audited']} unit(s) were not audited; re-run with the same "
+                          "--run-id to continue (finished units are not paid for again).")
+        if m["units_over_cap"]:
+            dnotes.append(f"AI discovery audited the {m['units_selected']} riskiest of {m['units_total']} units (discovery.max_units); the rest were not audited.")
+        store.update_meta(discovery_metrics=m, discovery_notes=dnotes)
+        notes.extend(dnotes)
+        self.say(f"AI discovery: {m['units_selected']} unit(s), {m['audited']} audited, {m['from_cache']} from cache, {m['new_findings']} new finding(s), "
+                 f"{m['merged']} merged into existing ones, {m['rejected_citation']} proposal(s) rejected for a citation that did not hold")
+        if out.complete:
+            store.mark_stage("discovery", time.time() - t0)
+        return findings
 
     def _apply_by_design(self, f: Finding, a: FindingAnalysis, v, ctx: SecurityContext) -> None:
         if v.by_design and (getattr(ctx, "repo_context", None) or {}).get("kind") == "intentionally_vulnerable":
@@ -1111,7 +1164,7 @@ def flow_files(f: Finding) -> set[str]:
 
 
 #: states a model verdict puts a finding in (a verdict that can go stale when the verification logic changes)
-MODEL_VERDICT_STATES = {State.CONFIRMED.value, State.REFUTED.value, State.INCONCLUSIVE.value, State.NEEDS_REVIEW.value}
+MODEL_VERDICT_STATES = {State.CONFIRMED.value, State.CONFIRMED_NO_ACTION.value, State.REFUTED.value, State.INCONCLUSIVE.value, State.NEEDS_REVIEW.value}
 
 
 def match_selector(f: Finding, a: FindingAnalysis | None, sel: str) -> bool:
@@ -1219,7 +1272,8 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                      "also_reported_by": f.provenance, "family": rule_family(f.scanner, f.rule_id, f.category),
                      "by_design": a.by_design, "by_design_reason": a.by_design_reason,
                      "unverified": f.state == State.UNVERIFIED.value or (f.state == State.INCONCLUSIVE.value and bool(a.failure)),
-                     "facts": a.facts, "needs_review_reason": a.needs_review_reason,
+                     "facts": a.facts, "needs_review_reason": a.needs_review_reason, "no_action_reason": a.no_action_reason,
+                     "engines": list(f.engines),
                      "group_note": (f"Investigated at {f.normalized_location} only. The other {f.metadata['group_size'] - 1} location(s) share the pattern and were NOT individually verified."
                                     if f.metadata.get("group_size", 1) > 1 else ""),
                      "assessment_mode": a.assessment_mode, "cache_hit": a.cache_hit, "cache_saved_tokens": a.cache_saved_tokens,
@@ -1316,6 +1370,7 @@ def collect_metrics(meta: dict, findings: list[Finding], analyses: dict, clients
         "final": {"by_design": sum(1 for a in analyses.values() if a.by_design),
                   "confirmed_vulnerabilities": states.get(State.CONFIRMED.value, 0) - sum(1 for a in analyses.values() if a.by_design),
                   "confirmed_incl_by_design": states.get(State.CONFIRMED.value, 0),
+                  "confirmed_no_action": states.get(State.CONFIRMED_NO_ACTION.value, 0),
                   "false_positives_refuted": states.get(State.REFUTED.value, 0),
                   "inconclusive": states.get(State.INCONCLUSIVE.value, 0) + states.get(State.UNVERIFIED.value, 0),
                   "unverified": states.get(State.UNVERIFIED.value, 0), "needs_review": states.get(State.NEEDS_REVIEW.value, 0),
@@ -1462,16 +1517,21 @@ def origin_metrics(findings: list[Finding], analyses: dict, meta: dict | None = 
     live = [f for f in findings if f.state != State.DROPPED.value]
     def kind(f: Finding) -> str:
         o = set(f.origins)
+        if o == {ORIGIN_DISCOVERY}:
+            return "ai_discovery_only"
+        if ORIGIN_DISCOVERY in o:
+            return "ai_discovery_and_other"
         return "both" if {ORIGIN_SCANNER, ORIGIN_SURFACE} <= o else "attack_surface_only" if o == {ORIGIN_SURFACE} else "scanner_only"
-    out = {k: {"candidates": 0, "confirmed": 0, "refuted": 0, "inconclusive": 0, "unverified": 0, "needs_review": 0, "direct": 0, "no_hypothesis": 0, "other": 0}
-           for k in ("scanner_only", "attack_surface_only", "both")}
+    out = {k: {"candidates": 0, "confirmed": 0, "confirmed_no_action": 0, "refuted": 0, "inconclusive": 0, "unverified": 0, "needs_review": 0, "direct": 0,
+               "no_hypothesis": 0, "other": 0}
+           for k in ("scanner_only", "attack_surface_only", "both", "ai_discovery_only", "ai_discovery_and_other")}
     for f in live:
         row = out[kind(f)]
         row["candidates"] += 1
         a = analyses.get(f.id)
         if a is not None and a.verification_status == "no_hypothesis":
             row["no_hypothesis"] += 1
-        key = {State.CONFIRMED.value: "confirmed", State.REFUTED.value: "refuted", State.INCONCLUSIVE.value: "inconclusive", State.UNVERIFIED.value: "unverified", State.NEEDS_REVIEW.value: "needs_review",
+        key = {State.CONFIRMED.value: "confirmed", State.CONFIRMED_NO_ACTION.value: "confirmed_no_action", State.REFUTED.value: "refuted", State.INCONCLUSIVE.value: "inconclusive", State.UNVERIFIED.value: "unverified", State.NEEDS_REVIEW.value: "needs_review",
                State.DIRECT_REPORT.value: "direct"}.get(f.state, "other")
         row[key] += 1
     dups = [f for f in findings if f.state == State.DROPPED.value and f.drop_reason == "DUPLICATE"]

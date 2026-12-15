@@ -20,6 +20,7 @@ class State(str, Enum):
     HYPOTHESIS_CREATED = "HYPOTHESIS_CREATED"
     VERIFICATION_PENDING = "VERIFICATION_PENDING"
     CONFIRMED = "CONFIRMED"
+    CONFIRMED_NO_ACTION = "CONFIRMED_NO_ACTION"   # the verifier confirmed the behaviour but found it needs no change (an accepted, documented or compensated risk), with the reason
     REFUTED = "REFUTED"
     INCONCLUSIVE = "INCONCLUSIVE"       # the verifier looked and could not decide, after its rounds: genuine uncertainty
     UNVERIFIED = "UNVERIFIED"           # NO verdict was obtained (no model, an outage, a spent quota or budget, a malformed reply): not investigated, not clean
@@ -29,15 +30,16 @@ class State(str, Enum):
     LOW_PRIORITY = "LOW_PRIORITY"       # scored not exploitable: logged, not investigated
 
 
-TERMINAL = {State.CONFIRMED, State.REFUTED, State.INCONCLUSIVE, State.UNVERIFIED, State.NEEDS_REVIEW, State.DIRECT_REPORT, State.DROPPED, State.LOW_PRIORITY}
+TERMINAL = {State.CONFIRMED, State.CONFIRMED_NO_ACTION, State.REFUTED, State.INCONCLUSIVE, State.UNVERIFIED, State.NEEDS_REVIEW, State.DIRECT_REPORT, State.DROPPED, State.LOW_PRIORITY}
 #: Everything that is not decided "clean" is reportable. Only REFUTED (with evidence that held up), DROPPED and LOW_PRIORITY leave the report, and each of those
 #: keeps its reason in the run record. An unverified or inconclusive finding is never turned into a clean result.
-REPORTABLE = {State.CONFIRMED, State.INCONCLUSIVE, State.UNVERIFIED, State.NEEDS_REVIEW, State.DIRECT_REPORT}
+REPORTABLE = {State.CONFIRMED, State.CONFIRMED_NO_ACTION, State.INCONCLUSIVE, State.UNVERIFIED, State.NEEDS_REVIEW, State.DIRECT_REPORT}
 
 #: where a finding came from. A scanner reported it, or RepoMap's attack-surface map nominated it for the hypothesis agent to examine
 #: (there is then no scanner behind it). A finding both found keeps both, which is how "scanner-only / agent-only / overlap" is measured.
 ORIGIN_SCANNER = "scanner"
 ORIGIN_SURFACE = "attack_surface"
+ORIGIN_DISCOVERY = "ai_discovery"                 # proposed by the AI discovery stage (discovery.py) with no scanner behind it
 SURFACE_SCANNER = ORIGIN_SURFACE                  # the pseudo-scanner name carried by an attack-surface candidate
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
@@ -199,6 +201,7 @@ class FindingAnalysis:
     logic_version: str = ""                              # the verification logic that produced the current model verdict (stale when it differs from the code's)
     superseded: list = field(default_factory=list)       # earlier verdicts discarded by an explicit --rerun: kept, never silently rewritten
     needs_review_reason: str = ""
+    no_action_reason: str = ""                           # CONFIRMED_NO_ACTION: why the confirmed behaviour needs no change
     tier: int = -1                                       # complexity tier 0..3 (see tiers.py); -1 = not classified
     tier_reason: str = ""
     cache_hit: bool = False                              # the verdict was reused from an earlier run (cache.py): nothing was spent on it this time

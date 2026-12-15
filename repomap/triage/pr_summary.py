@@ -36,6 +36,8 @@ def verification(row: dict) -> tuple[str, str]:
         return "unverified", "a fact from comparing the guards at the merge base and the head; no model reviewed it"
     if state == State.CONFIRMED.value:
         return "confirmed", "a verifier checked the evidence in the repository"
+    if state == State.CONFIRMED_NO_ACTION.value:
+        return "confirmed, no action", row.get("no_action_reason") or "the verifier confirmed it and found no change is needed"
     if state == State.DIRECT_REPORT.value:
         return "confirmed", "established without a model (a deterministic fact)"
     if state == State.NEEDS_REVIEW.value:

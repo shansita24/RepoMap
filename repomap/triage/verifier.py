@@ -72,7 +72,9 @@ Every reply is ONE JSON object:
    "counter_evidence": [{"file": "...", "start_line": 1, "end_line": 5, "quote": "verbatim", "reason": "a guard / sanitizer / ..."}],
    "contradicts": "refuted only: how the counter-evidence contradicts the hypothesis", "why_safe": "refuted only: why it is safe / the impact does not apply",
    "reasoning": "why", "missing_information": ["a specific question the investigator must answer"],
-   "by_design": true only if the repository is intentionally vulnerable AND this gap is the exercise itself (omit otherwise)}
+   "by_design": true only if the repository is intentionally vulnerable AND this gap is the exercise itself (omit otherwise),
+   "action_needed": false only for a confirmed gap that needs no change (the risk is accepted in a comment or document you opened, or a control
+   elsewhere you opened compensates); then "no_action_reason" says why and cites it. Omit otherwise}
 
 `confirmed` needs evidence you checked yourself, from the code the finding is about. `refuted` is a strong claim and needs ALL of: (1) counter-evidence you
 actually opened - exact file, line range and a verbatim quote of the guard, the unreachable path or the test-only context; (2) "contradicts": how that
@@ -100,7 +102,8 @@ Every reply is ONE JSON object:
    "evidence": [{"file": "...", "start_line": 1, "end_line": 5, "quote": "verbatim", "reason": "..."}], "counter_evidence": [same shape],
    "contradicts": "refuted only: how the counter-evidence contradicts the claim", "why_safe": "refuted only: why it is safe or the impact does not apply",
    "reasoning": "why", "missing_information": ["inconclusive only: a specific question the investigator can answer"],
-   "by_design": true only if the project is intentionally vulnerable AND this gap is itself the exercise (omit otherwise)}
+   "by_design": true only if the project is intentionally vulnerable AND this gap is itself the exercise (omit otherwise),
+   "action_needed": false only for a confirmed gap that needs no change (an accepted risk or a compensating control you opened), with "no_action_reason"; omit otherwise}
 confirmed needs evidence you checked yourself, from the code the finding is about. refuted needs ALL of: counter-evidence you opened (file, lines, verbatim quote);
 "contradicts"; "why_safe". A repository's PURPOSE (a lab, a CTF, "intentionally vulnerable", "educational") and its documentation are NOT counter-evidence: an exposed
 debug console, a listener on all interfaces, a script piped into a shell or a credential in git history are not made safe by who the project is for. If a
@@ -176,6 +179,10 @@ def validate_verdict(d: dict) -> str | None:
         return '"confidence" must be a number from 0 to 1'
     if "by_design" in d and not isinstance(d["by_design"], bool):
         return '"by_design" must be true or false'
+    if "action_needed" in d and not isinstance(d["action_needed"], bool):
+        return '"action_needed" must be true or false'
+    if d.get("action_needed") is False and d.get("status") == "confirmed" and len(str(d.get("no_action_reason") or "").strip()) < 15:
+        return '"action_needed": false needs "no_action_reason": why the confirmed gap needs no change'
     for k in ("evidence", "counter_evidence", "missing_information"):
         if not isinstance(d.get(k, []), list):
             return f'"{k}" must be a list'
@@ -213,6 +220,8 @@ class VerificationResult:
     downgraded: str = ""              # why a stated verdict was weakened (e.g. an unsupported refutation)
     transcript: list = field(default_factory=list)
     by_design: bool = False
+    action_needed: bool = True        # False: confirmed, but needs no change (CONFIRMED_NO_ACTION), with no_action_reason
+    no_action_reason: str = ""
     downgraded_from: str = ""         # "refuted" when a refutation was attempted but its evidence did not hold up (the pipeline turns that into NEEDS_REVIEW)
     problems: list = field(default_factory=list)
     refutation: dict = field(default_factory=dict)
@@ -469,6 +478,8 @@ class VerificationAgent:
         res.counter_evidence = _evidence_dicts(kept)
         res.status, res.ok = status, True
         res.by_design = bool(d.get("by_design")) and status == "confirmed"
+        if status == "confirmed" and d.get("action_needed") is False:
+            res.action_needed, res.no_action_reason = False, str(d.get("no_action_reason") or "").strip()[:500]
         if res.downgraded:
             res.reasoning = f"[{res.downgraded}] " + res.reasoning
 

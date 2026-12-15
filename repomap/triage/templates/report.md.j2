@@ -85,6 +85,16 @@ No finding survived verification.
 
 No model verdict was obtained for these: the run used no model (`--no-ai`), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads: re-run with models and `--retry-failed`, and do not read them as safe or as vulnerable.
 {% for f in unverified %}{{ show(f, loop.index) }}{% endfor %}{% endif %}
+{% if no_action %}
+
+---
+
+# Confirmed, no action needed ({{ no_action | length }})
+
+The verifier confirmed the behaviour and found that it needs no change; each finding says why (an accepted risk or a compensating control it opened).
+{% for f in no_action %}{{ show(f, loop.index) }}
+**Why no action:** {{ f.no_action_reason }}
+{% endfor %}{% endif %}
 {% if by_design %}
 
 ---

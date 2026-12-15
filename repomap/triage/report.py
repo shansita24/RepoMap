@@ -99,7 +99,8 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
         rid = f"{f['scanner']}/{f['rule_id']}"
         rules.setdefault(rid, {"id": rid, "name": f["title"]})
     rows = group_rows(rows)
-    main = [r for r in rows if not r["by_design"] and not r["unverified"]]
+    no_action = [r for r in rows if r.get("status") == "CONFIRMED_NO_ACTION" and not r["by_design"]]
+    main = [r for r in rows if not r["by_design"] and not r["unverified"] and r.get("status") != "CONFIRMED_NO_ACTION"]
     by_design = [r for r in rows if r["by_design"]]
     unverified = [r for r in rows if r["unverified"] and not r["by_design"]]
     pc = (metrics or {}).get("precision") or {}
@@ -112,7 +113,7 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
     dep_line = (f"Dependencies: {inv['packages']} packages ({inv['direct']} direct, {inv['transitive']} transitive); {inv['resolved_exactly']} at an exact "
                 f"version, {inv['unresolved']} unresolved (cannot be checked against advisories). " + check + (
                     f" Version conflicts: {len(inv.get('version_conflicts') or [])}." if inv.get("version_conflicts") else "") if inv else "")
-    return {"findings": main, "dependency_line": dep_line, "by_design": by_design, "unverified": unverified, "rules": list(rules.values()), "notes": notes or [],
+    return {"findings": main, "dependency_line": dep_line, "by_design": by_design, "no_action": no_action, "unverified": unverified, "rules": list(rules.values()), "notes": notes or [],
             "usage_text": _usage_text(metrics),
             "purpose": context if context.get("kind") == "intentionally_vulnerable" else None,
             "removed_before_models": pc.get("removed_before_models") or {},
@@ -121,7 +122,7 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
             "summary": {"confirmed": final.get("confirmed_vulnerabilities", 0), "direct": final.get("direct_reports", 0),
                         "inconclusive": final.get("inconclusive", 0), "refuted": final.get("false_positives_refuted", 0),
                         "low_priority": final.get("low_priority_logged", 0), "by_design": final.get("by_design", 0),
-                        "listed": len(main), "unverified": len(unverified), "needs_review": final.get("needs_review", 0),
+                        "listed": len(main), "unverified": len(unverified), "no_action": len(no_action), "needs_review": final.get("needs_review", 0),
                         **{k: sum(1 for r in rows if r["severity"] == k) for k in ("critical", "high", "medium", "low", "info")},
                         **_scope_fields(metrics), **_cost_fields(metrics)}}
 

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from .schema import Finding, FindingAnalysis
 
-CACHEABLE = {"CONFIRMED", "REFUTED", "NEEDS_REVIEW", "INCONCLUSIVE"}
+CACHEABLE = {"CONFIRMED", "CONFIRMED_NO_ACTION", "REFUTED", "NEEDS_REVIEW", "INCONCLUSIVE"}
 FORMAT = 1
 
 

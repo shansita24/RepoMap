@@ -194,6 +194,7 @@ pull request.
 ```mermaid
 stateDiagram-v2
     [*] --> SCANNER_FOUND: native engine + scanners
+    [*] --> VERIFICATION_PENDING: AI discovery (--discovery)<br/>cited proposal, no scanner
     SCANNER_FOUND --> DROPPED: pre-filter (test / vendored / generated,<br/>duplicate, framework mismatch,<br/>PRE_EXISTING in a PR)
     SCANNER_FOUND --> PREFILTERED
     PREFILTERED --> CLEF_SCORED: confidence scorer
@@ -203,6 +204,7 @@ stateDiagram-v2
     HYPOTHESIS_PENDING --> HYPOTHESIS_CREATED: tool-using agent builds<br/>an exploit hypothesis
     HYPOTHESIS_CREATED --> VERIFICATION_PENDING
     VERIFICATION_PENDING --> CONFIRMED: refutation failed
+    VERIFICATION_PENDING --> CONFIRMED_NO_ACTION: confirmed, but an accepted<br/>risk or compensating control (with the reason)
     VERIFICATION_PENDING --> REFUTED: evidence disproves it
     VERIFICATION_PENDING --> HYPOTHESIS_PENDING: inconclusive → specific question<br/>back to the agent (≤3 rounds)
     VERIFICATION_PENDING --> INCONCLUSIVE: still undecided after rounds
@@ -227,6 +229,10 @@ stateDiagram-v2
     provider takes over immediately.
   - The model that actually answered is recorded per finding.
 - **Secret hygiene.** Secrets are redacted from code before any API call, and provider errors are scrubbed of keys.
+- **AI discovery** (`--discovery`, off by default). The hypothesis model also audits the riskiest functions (entry points,
+  agent tools, consumers, trust boundaries, paths to dangerous calls) against OWASP Top 10, OWASP LLM Top 10 and CWE Top 25.
+  Each claim must quote the file verbatim, is merged with any finding at the same place, and goes to the verifier. Cached by
+  code hash, resumable per unit. See [triage.md](triage.md#ai-discovery-off-by-default---discovery-discoveryenabled-or-repomap_discovery1).
 - **Resumable.** State is persisted per run. Re-running with the same `--run-id` resumes at the last completed step.
 - **Determinism where it matters.** The choice between equivalent taint paths is fixed (unsanitised first). PR
   classification uses no model at all.
@@ -479,9 +485,9 @@ flowchart LR
 | Command | Purpose | Model? | Exit |
 |---|---|---|---|
 | `analyze <repo>` | repository intelligence: symbols, imports, call graph, cycles, endpoints, security locations (MD + JSON + Mermaid). `--scip`, `--memory` | no | 0 |
-| `security <repo>` | deterministic SAST. `--external semgrep,bandit,gitleaks,checkov` · `--osv` (network) · `--history` · `--since REF` · `--agentic` (AI pipeline) · `--llm` (narrated summary) | optional | 0 |
+| `security <repo>` | deterministic SAST. `--external semgrep,bandit,gitleaks,checkov` · `--osv` (network) · `--history` · `--since REF` · `--agentic` (AI pipeline; `--discovery` adds AI discovery, `--discovery-max-units N`) · `--llm` (narrated summary) | optional | 0 |
 | `ci <repo>` | CI mode: `--base`, `--scope new\|slice\|files`, `--sarif`, `--fail-on`, `--post-comment`, `--slice-max-files 200`, `--slice-max-depth 12`; step summary + annotations + `ci.json` | no | 0, or 1 on `--fail-on` |
-| `pr-check <repo>` | agentic PR review: `--base`, `--scope new\|slice`, `--token-budget`, `--max-seconds`, `-o`, `--scanners`, dashboard options | optional | always 0 |
+| `pr-check <repo>` | agentic PR review: `--base`, `--scope new\|slice`, `--token-budget`, `--max-seconds`, `-o`, `--scanners`, `--semgrep-config`, `--discovery`, dashboard options | optional | always 0 |
 | `preflight` | each scanner runs on a probe with a known finding; the Semgrep registry check (reachable, packs loaded, cache age; `--path` picks packs by language, `--semgrep-config`, `--no-registry`); `--grammars` loads every parser grammar; `--json` | the registry check downloads packs | 1 if a required scanner or a grammar fails (the registry check is informational) |
 | `plan <repo>` | read/skip/stub decision per file, without reading contents | no | 0 |
 | `findings <repo>` | query the last security run (`--severity`, ...) | no | 0 |

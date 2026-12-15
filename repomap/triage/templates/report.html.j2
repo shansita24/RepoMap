@@ -89,6 +89,9 @@ verification {{ f.routing.verification_model or 'n/a' }}{% if f.routing.fallback
 {% if unverified %}<h2>Not verified ({{ unverified | length }})</h2>
 <p class="m">No model verdict was obtained for these: the run used no model (<code>--no-ai</code>), or a model call failed (an outage, a quota, an unusable reply). That is not a judgement about the code. They are scanner leads, reported so that nothing is lost; resume with <code>--retry-failed</code>.</p>
 {% for f in unverified %}{{ show(f) }}{% endfor %}{% endif %}
+{% if no_action %}<h2>Confirmed, no action needed ({{ no_action | length }})</h2>
+<p>The verifier confirmed the behaviour and found that it needs no change; each finding says why.</p>
+{% for f in no_action %}{{ show(f) }}<p><b>Why no action:</b> {{ f.no_action_reason }}</p>{% endfor %}{% endif %}
 {% if by_design %}<h2>Intentional by design ({{ by_design | length }})</h2>
 <p class="m">{% if purpose %}This repository presents itself as intentionally vulnerable ({{ purpose.signals | join('; ') }}). {% endif %}The verifier judged these to be the exercises themselves: listed for completeness, not as defects to fix.</p>
 {% for f in by_design %}{{ show(f) }}{% endfor %}{% endif %}
