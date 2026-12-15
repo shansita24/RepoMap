@@ -30,7 +30,7 @@ STAGES = ("scan", "prefilter", "confidence", "investigation", "report")
 
 
 #: thresholds that bound spending and so may be changed between a run and its resumption
-BUDGET_FIELDS = {"max_run_tokens", "run_token_reserve", "max_tokens_per_finding", "max_model_calls_per_finding", "max_investigations",
+BUDGET_FIELDS = {"high_extra_rounds", "high_budget_multiplier", "max_run_tokens", "run_token_reserve", "max_tokens_per_finding", "max_model_calls_per_finding", "max_investigations",
                  "max_verifier_tool_calls", "max_verifier_turns", "max_hypothesis_tool_calls", "max_hypothesis_turns", "tier_tool_calls",
                  "max_read_lines", "max_tool_result_chars", "max_verification_evidence", "max_verification_rounds", "max_verifier_attempts",
                  "max_tool_calls_per_finding", "max_run_seconds", "max_pr_tokens"}

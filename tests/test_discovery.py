@@ -220,3 +220,50 @@ def test_discovery_is_configured_from_the_file_and_the_environment(tmp_path):
     c = load_config(p, env={})
     assert c.discovery.enabled and c.discovery.max_units == 7 and c.discovery.max_share == 0.25
     assert load_config(None, env={"REPOMAP_DISCOVERY": "1"}).discovery.enabled
+
+
+# -- Phase 4: severity from the verified impact, a reason for every undecided finding, more effort for severe ones ----------------
+def test_the_verified_impact_sets_the_severity_and_the_original_is_kept(bench, tmp_path):
+    def fn(messages):
+        d = verifier_reply()(messages)
+        if d.get("action") == "verdict":
+            d.update(severity="medium", impact="only workspace members reach the failing lookup; they read documents of their own workspace")
+        return d
+    res, _, _ = run_pipeline(bench, tmp_path, fn, run_id="sev")
+    row = next(r for r in res.verified if r["file"] == "app/auth/permissions.py")
+    assert row["severity"] == "medium" and row["verified_severity"] == "medium" and row["scanner_severity"] == "high"
+    assert "workspace members" in row["verified_impact"]
+    assert validate_verdict({"status": "confirmed", "confidence": 0.9, "reasoning": "x", "severity": "huge"}) is not None
+
+
+def test_an_undecided_severe_finding_gets_an_extra_round_and_always_a_reason(bench, tmp_path):
+    def fn(messages):
+        if not any(m["role"] == "assistant" for m in messages):
+            return {"action": "tool", "calls": [{"tool": "read_file", "args": {"path": "app/auth/permissions.py", "start_line": 16, "end_line": 23}}]}
+        return {"action": "verdict", "status": "inconclusive", "confidence": 0.4, "reasoning": "cannot tell if the lookup can fail",
+                "missing_information": ["can load_policy raise for a valid workspace?"], "evidence": [], "counter_evidence": []}
+    hyp_calls = []
+
+    def hyp(messages):
+        hyp_calls.append(1)
+        user = messages[-1]["content"]
+        if "Function: can_view_document " in user:
+            return fail_open_reply(messages)
+        if '"findings"' in str(messages[0]["content"]):
+            return {"findings": [], "checked": []}
+        if not any(m["role"] == "assistant" for m in messages):
+            return {"action": "tool", "plan": {"objective": "check the lookup", "steps": ["read it"]},
+                    "calls": [{"tool": "read_file", "args": {"path": "app/auth/permissions.py", "start_line": 11, "end_line": 23}}]}
+        return {"action": "final", "hypothesis": {
+            "verdict": "hypothesis", "vulnerability_type": "authorization", "root_cause": "a failed lookup returns True", "attack_path": ["x"],
+            "remediation": "return False", "counter_evidence": [], "confidence": 0.6,
+            "evidence": [{"file": "app/auth/permissions.py", "start_line": 22, "end_line": 22, "quote": "return True", "reason": "x"}]}}
+    c = cfg(max_verification_rounds=1)
+    c.discovery.enabled, c.discovery.max_units = True, 20
+    cl = PL.Clients(prefilter=StageClient(ModelSpec("ollama", "qwen"), Model(fn=lambda m: {"function_summary": "x"}, local=True, name="qwen")),
+                    clef=ClefStub({}), hypothesis=stage_client(Model(fn=hyp, name="sonnet"), "anthropic"),
+                    verifier=stage_client(Model(fn=fn, name="opus"), "anthropic"))
+    res = PL.Pipeline(c, cl, tmp_path / "runs").run(bench, run_id="inc", scan_report=ScanReport(findings=[], raw_counts={}, unique={}))
+    row = next(r for r in res.verified if r["file"] == "app/auth/permissions.py")
+    assert row["status"] == "INCONCLUSIVE" and row["rounds"] == 2                     # one configured round + one for a high finding
+    assert "load_policy" in row["inconclusive_reason"]

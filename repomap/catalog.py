@@ -188,6 +188,15 @@ SOURCES: list[Pattern] = [
             r"\b(req|request)\.files?\b|\bMultipartFile\b|\bFormFile\b", 0.6),
     Pattern("src.deserialized", "source", "deserialized-input",
             r"json\.loads?\(|JSON\.parse\(|yaml\.safe_load\(", 0.35),
+    # Lower-trust sources: values the application reads back from its own database or configuration. An attacker controls them only if
+    # they can write that row or that file first (a stored profile field later spliced into SQL is second-order injection), so a flow
+    # from here is a lead of capped severity (rules.py), never a remote-input finding on its own.
+    Pattern("src.stored.db", "source", "stored-data",
+            r"\.(fetchone|fetchall|fetchmany|fetchrow|fetchval|scalar_one|scalar_one_or_none)\b|\.objects\.(get|raw)\b"
+            r"|\.query\.(get|first|one)\b|\bfind_one\b|\.findOne\b|\.findUnique\b|\.findFirst\b", 0.3),
+    Pattern("src.config", "source", "config-value",
+            r"\b(config|cfg|parser|conf)\.get(int|boolean|float)?\(|\bConfigParser\b|\btoml\.load\b"
+            r"|yaml\.(safe_)?load\(\s*open\b|\bdotenv_values\b", 0.3),
 ]
 
 

@@ -74,7 +74,9 @@ Every reply is ONE JSON object:
    "reasoning": "why", "missing_information": ["a specific question the investigator must answer"],
    "by_design": true only if the repository is intentionally vulnerable AND this gap is the exercise itself (omit otherwise),
    "action_needed": false only for a confirmed gap that needs no change (the risk is accepted in a comment or document you opened, or a control
-   elsewhere you opened compensates); then "no_action_reason" says why and cites it. Omit otherwise}
+   elsewhere you opened compensates); then "no_action_reason" says why and cites it. Omit otherwise,
+   "severity": "confirmed only: critical | high | medium | low, from the impact you verified (who can reach it, what they gain, what limits it)",
+   "impact": "confirmed only: that impact in one sentence"}
 
 `confirmed` needs evidence you checked yourself, from the code the finding is about. `refuted` is a strong claim and needs ALL of: (1) counter-evidence you
 actually opened - exact file, line range and a verbatim quote of the guard, the unreachable path or the test-only context; (2) "contradicts": how that
@@ -103,7 +105,9 @@ Every reply is ONE JSON object:
    "contradicts": "refuted only: how the counter-evidence contradicts the claim", "why_safe": "refuted only: why it is safe or the impact does not apply",
    "reasoning": "why", "missing_information": ["inconclusive only: a specific question the investigator can answer"],
    "by_design": true only if the project is intentionally vulnerable AND this gap is itself the exercise (omit otherwise),
-   "action_needed": false only for a confirmed gap that needs no change (an accepted risk or a compensating control you opened), with "no_action_reason"; omit otherwise}
+   "action_needed": false only for a confirmed gap that needs no change (an accepted risk or a compensating control you opened), with "no_action_reason"; omit otherwise,
+   "severity": "confirmed only: critical | high | medium | low, from the impact you verified (who can reach it, what they gain, what limits it)",
+   "impact": "confirmed only: that impact in one sentence"}
 confirmed needs evidence you checked yourself, from the code the finding is about. refuted needs ALL of: counter-evidence you opened (file, lines, verbatim quote);
 "contradicts"; "why_safe". A repository's PURPOSE (a lab, a CTF, "intentionally vulnerable", "educational") and its documentation are NOT counter-evidence: an exposed
 debug console, a listener on all interfaces, a script piped into a shell or a credential in git history are not made safe by who the project is for. If a
@@ -179,6 +183,8 @@ def validate_verdict(d: dict) -> str | None:
         return '"confidence" must be a number from 0 to 1'
     if "by_design" in d and not isinstance(d["by_design"], bool):
         return '"by_design" must be true or false'
+    if "severity" in d and d.get("status") == "confirmed" and str(d["severity"]).lower() not in ("critical", "high", "medium", "low"):
+        return '"severity" must be critical, high, medium or low'
     if "action_needed" in d and not isinstance(d["action_needed"], bool):
         return '"action_needed" must be true or false'
     if d.get("action_needed") is False and d.get("status") == "confirmed" and len(str(d.get("no_action_reason") or "").strip()) < 15:
@@ -221,6 +227,8 @@ class VerificationResult:
     transcript: list = field(default_factory=list)
     by_design: bool = False
     action_needed: bool = True        # False: confirmed, but needs no change (CONFIRMED_NO_ACTION), with no_action_reason
+    severity: str = ""                # confirmed only: the severity of the impact the verifier checked ("" = not given)
+    impact: str = ""
     no_action_reason: str = ""
     downgraded_from: str = ""         # "refuted" when a refutation was attempted but its evidence did not hold up (the pipeline turns that into NEEDS_REVIEW)
     problems: list = field(default_factory=list)
@@ -478,6 +486,8 @@ class VerificationAgent:
         res.counter_evidence = _evidence_dicts(kept)
         res.status, res.ok = status, True
         res.by_design = bool(d.get("by_design")) and status == "confirmed"
+        if status == "confirmed" and str(d.get("severity") or "").lower() in ("critical", "high", "medium", "low"):
+            res.severity, res.impact = str(d["severity"]).lower(), str(d.get("impact") or "").strip()[:300]
         if status == "confirmed" and d.get("action_needed") is False:
             res.action_needed, res.no_action_reason = False, str(d.get("no_action_reason") or "").strip()[:500]
         if res.downgraded:

@@ -226,6 +226,33 @@ opened elsewhere compensates. It then answers `"action_needed": false` with a `n
 `CONFIRMED_NO_ACTION`: reported in its own section with the reason, never in the main list, and it never fails a build. Every
 other status is unchanged.
 
+## Accuracy rules
+
+- **Severity comes from the verified impact.** A confirming verifier states `severity` and `impact` from what it checked: who can
+  reach the code, what they gain, and what limits it. That becomes the finding's severity. The scanner's (or proposal's) severity is
+  kept as `scanner_severity`, and the report shows both when they differ.
+- **Every undecided finding says why.** `INCONCLUSIVE`, `UNVERIFIED` and `NEEDS_REVIEW` findings carry `inconclusive_reason`. It is
+  the infrastructure failure, the refutation that did not hold, or the verifier's open question after its last round.
+- **Severe findings get more effort.** A critical or high finding gets `thresholds.high_extra_rounds` (default 1) more verification
+  rounds. Its per-finding token and model-call caps are multiplied by `thresholds.high_budget_multiplier` (default 1.5).
+- **Lower-trust sources.** Values read back from the database (`fetchone`, `.objects.get`, `find_one`, ...) are taint source
+  `stored-data`. A flow from one is a second-order lead capped at medium. Configuration values (`ConfigParser`, `config.get`, a YAML
+  or TOML file) are `config-value`, which is operator-set and reported low, as environment variables are.
+- **Authentication above the handler is recognised** (`repomap/router_auth.py`, Python), so these routes are not reported as
+  unauthenticated:
+  - Flask `before_request` hooks that reject;
+  - FastAPI and Starlette auth middleware;
+  - `APIRouter(dependencies=[Depends(...)])`, `FastAPI(dependencies=...)` and `include_router(..., dependencies=...)`;
+  - `Depends(...)` in a route's signature;
+  - Django's `LoginRequiredMiddleware`.
+
+  An app-wide guard covers the routes of its own service (the parent of its top Python package), never agent tools or consumers.
+  Authorization (may this caller act on this resource) is still checked per handler.
+- **Notices with no consequence on their own** (Bandit B101 `assert`, B110 `try/except/pass`, B112 `try/except/continue`) are
+  logged as `LOW_PRIORITY` with the reason and are not investigated.
+- **Redaction** also covers quoted keys (`"api_key": "..."`, `{'password': '...'}`) and quoted values with spaces. References to
+  code (`os.environ["X"]`, `get_token()`) are left readable.
+
 ## Lifecycle and persistence
 
 `SCANNER_FOUND → PREFILTERED → CLEF_SCORED → HYPOTHESIS_PENDING → HYPOTHESIS_CREATED → VERIFICATION_PENDING →

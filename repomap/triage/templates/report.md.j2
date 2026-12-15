@@ -28,19 +28,23 @@ Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }
 - **All locations ({{ f.locations | length }}):** {% for l in f.locations %}`{{ l }}`{{ ', ' if not loop.last }}{% endfor %}
 {% endif %}
 
-- **Severity:** {{ f.severity | capitalize }} · **Confidence:** {{ f.confidence.label }}{% if f.confidence.score is not none %} ({{ '%.2f' | format(f.confidence.score) }}){% endif %}, {{ f.confidence.basis }}
+- **Severity:** {{ f.severity | capitalize }}{% if f.verified_severity %} (from the verified impact{% if f.scanner_severity and f.scanner_severity != f.verified_severity %}; reported as {{ f.scanner_severity }}{% endif %}){% endif %} · **Confidence:** {{ f.confidence.label }}{% if f.confidence.score is not none %} ({{ '%.2f' | format(f.confidence.score) }}){% endif %}, {{ f.confidence.basis }}
 
 - **Standards:** {% for c in f.cwe_all or [f.cwe] %}{{ c }}{{ ', ' if not loop.last }}{% endfor %}{% if f.cwe_source == 'default' %} (category default){% endif %} · OWASP Top 10 2021: {{ f.owasp }}
 
 - **Scanner:** {{ f.scanner }} `{{ f.rule_id }}`{% for p in f.also_reported_by %} · also {{ p.scanner }} `{{ p.rule_id }}`{% endfor %}
 
-- **Origin:** {{ f.origin }}{% if f.attack_surface %} · attack surface `{{ f.attack_surface }}`{% endif %}{% if f.entrypoint %} · entry `{{ f.entrypoint }}`{% endif %}
+- **Engines:** {{ (f.engines or [f.scanner]) | join(', ') }} · **Origin:** {{ f.origin }}{% if f.attack_surface %} · attack surface `{{ f.attack_surface }}`{% endif %}{% if f.entrypoint %} · entry `{{ f.entrypoint }}`{% endif %}
 
 - **Category:** {{ f.category }}{% if f.vulnerability_type %} · {{ f.vulnerability_type }}{% endif %}
 
 - **Verification:** {{ f.verification_status }}{% if f.rounds %} after {{ f.rounds }} round{{ 's' if f.rounds != 1 else '' }}{% endif %}{% if f.assessment_mode == 'single-pass' %} (assessed in one batched model call without tools; not adversarially verified){% elif f.assessment_mode == 'single-pass+adversarial' %} (first assessed in one batched model call, then adversarially verified){% endif %}{% if f.cache_hit %} · reused from an earlier run on identical code, models, prompts and rules ({{ f.cache_saved_tokens }} tokens not re-spent){% endif %}{% if f.exploitability_confidence is not none %} · Clef P(exploitable) {{ '%.2f' | format(f.exploitability_confidence) }}{% endif %}
 
-{% if f.root_cause %}
+{% if f.verified_impact %}
+**Verified impact.** {{ f.verified_impact }}
+{% endif %}{% if f.inconclusive_reason %}
+**Why undecided.** {{ f.inconclusive_reason }}
+{% endif %}{% if f.root_cause %}
 **Root cause.** {{ f.root_cause }}
 {% endif %}{% if f.attack_path %}
 **Attack path.** {{ f.attack_path | join(' → ') }}

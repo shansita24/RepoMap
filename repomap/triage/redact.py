@@ -29,11 +29,13 @@ _TOKEN_SHAPES = re.compile(
   | (?i:bearer)\s+[A-Za-z0-9._~+/=-]{20,}
   | \b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@/]{3,}@[^\s/]+
     """)
-# `name = value` where the name says it is a secret
+# `name = value` where the name says it is a secret. The name may be quoted (`"api_key": "x"` in JSON, YAML or a dict literal), and a
+# quoted value may contain spaces; an unquoted value ends at whitespace or punctuation.
 _ASSIGN = re.compile(
     r"""(?ix)
     (\b[\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|private[_-]?key|credential|auth[_-]?key|access[_-]?key)[\w.-]*
-     \s*[:=]\s*)(["']?)([^\s"'#,;]{4,})(\2)""")
+     ["']?\s*(?:[:=]|=>)\s*)
+    (?:(["'])([^"'\n]{4,}?)(\2)|()(?!(?:os|process|settings|config|env|self|request|getenv|None|null|true|false|True|False)\b)([^\s"'#,;()\[\]{}]{4,})(?![(\[\w.])())""")
 
 
 def shannon_entropy(value: str) -> float:
@@ -59,7 +61,7 @@ def redact_text(text: str) -> str:
     if not text:
         return text
     text = _TOKEN_SHAPES.sub(REDACTED, text)
-    return _ASSIGN.sub(lambda m: m.group(1) + m.group(2) + REDACTED + m.group(4), text)
+    return _ASSIGN.sub(lambda m: m.group(1) + (m.group(2) or "") + REDACTED + (m.group(4) or ""), text)
 
 
 def redact_obj(obj):

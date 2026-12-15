@@ -78,6 +78,9 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
         r.setdefault("attack_surface", None)
         r.setdefault("entrypoint", None)
         r.setdefault("by_design", False)
+        for k in ("verified_severity", "scanner_severity", "verified_impact", "inconclusive_reason", "no_action_reason"):
+            r.setdefault(k, "")                     # records written before these fields existed still render
+        r.setdefault("engines", [r.get("scanner", "")])
         r.setdefault("by_design_reason", "")
         r.setdefault("unverified", False)
         r.setdefault("facts", [])

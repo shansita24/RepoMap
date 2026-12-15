@@ -677,6 +677,8 @@ class Pipeline:
     def _finish(self, f: Finding, a: FindingAnalysis, state: State, store: RunStore, findings: list[Finding]) -> None:
         if state == State.INCONCLUSIVE and a.failure:
             state = State.UNVERIFIED                  # no verdict was obtained (no model, an outage, a quota, a budget, a cap): not investigated, not clean
+        if state in (State.INCONCLUSIVE, State.UNVERIFIED, State.NEEDS_REVIEW):
+            a.inconclusive_reason = inconclusive_reason(a, state)
         f.state = a.state = state.value
         if self.vcache is not None and self._repo is not None and finding_tokens(a) and f.id not in self._no_cache:
             self.vcache.store(f, a, state.value, self._repo, self.cfg, self._fingerprint, getattr(self._ctx, "repo_context", None), self._touched.get(f.id, set()),
@@ -796,9 +798,12 @@ class Pipeline:
             made.append(t)
             return t
         remaining = self.budget.remaining()
-        cap = th.max_tokens_per_finding if remaining is None else min(th.max_tokens_per_finding, max(remaining // max(self.parallel, 1), th.run_token_reserve))
+        severe = f.severity in ("critical", "high")              # a severe finding is worth deciding: more rounds and a larger cap
+        mult = th.high_budget_multiplier if severe else 1.0
+        per = int(th.max_tokens_per_finding * mult)
+        cap = per if remaining is None else min(per, max(remaining // max(self.parallel, 1), th.run_token_reserve))
         stage.token_caps[f.id] = cap                              # one investigation cannot spend what the run no longer has
-        fbudget = FindingBudget(cap, th.max_model_calls_per_finding, th.max_tool_calls_per_finding)
+        fbudget = FindingBudget(cap, int(th.max_model_calls_per_finding * mult), th.max_tool_calls_per_finding)
         d = a.clef
         decision = ClefDecision(f.id, "hypothesis", a.reasoning, d.get("p_exploitable"), d.get("p_needs_context")) if d else None
         if a.tier < 0:
@@ -857,7 +862,7 @@ class Pipeline:
                 with call_context("verifier", f.id, round=round_no):
                     v = verifier.verify(f, a, ctx, factory(), round_no=round_no, tool_budget=vtools,
                                         max_tokens=max(fbudget.max_tokens - finding_tokens(a), 0),
-                                        max_model_calls=max(th.max_model_calls_per_finding - finding_model_calls(a), 0),
+                                        max_model_calls=max(fbudget.max_model_calls - finding_model_calls(a), 0),
                                         history=[{k: h.get(k) for k in ("round", "status", "reasoning", "missing_information")} for h in real])
                 self._touched.setdefault(f.id, set()).update(x for t in made for x in t.touched)
                 self._record_verifier_cost(a, v)
@@ -896,6 +901,12 @@ class Pipeline:
             if v.status == "confirmed":
                 self._apply_verdict(f, a, v, confirmed=True)
                 self._apply_by_design(f, a, v, ctx)
+                if v.severity:                          # the severity is the verified impact's, not the scanner's guess
+                    a.scanner_severity = a.scanner_severity or f.severity
+                    a.verified_severity = v.severity
+                    if v.impact:
+                        a.hypothesis = {**(a.hypothesis or {}), "verified_impact": v.impact}
+                    f.severity = v.severity
                 if not v.action_needed:
                     a.no_action_reason = v.no_action_reason
                     a.verification_status = "confirmed_no_action"
@@ -907,7 +918,7 @@ class Pipeline:
             # inconclusive ------------------------------------------------------------------------------------------
             a.verification_status, a.verifier_reasoning, a.missing_information = "inconclusive", v.reasoning, v.missing_information
             a.logic_version = VERIFICATION_LOGIC_VERSION
-            if round_no >= th.max_verification_rounds:
+            if round_no >= th.max_verification_rounds + (th.high_extra_rounds if severe else 0):
                 if v.downgraded_from == "refuted":
                     # The verifier tried to dismiss the finding and could not support it. That is not a clean result and not a confirmation: a person looks.
                     a.needs_review_reason = v.downgraded
@@ -1110,6 +1121,21 @@ class Pipeline:
                             a.evidence.append({**e, "verified": True, "source": "deterministic"})
 
 
+def inconclusive_reason(a: FindingAnalysis, state: State) -> str:
+    """Why a finding ended undecided, in one sentence. Never empty: an undecided finding with no reason cannot be acted on."""
+    if a.failure:
+        return a.failure[:400]
+    if state == State.NEEDS_REVIEW:
+        return (a.needs_review_reason or "a refutation was attempted but its evidence did not hold")[:400]
+    rounds = sum(1 for h in a.history or [] if h.get("ok", True))
+    missing = "; ".join(str(x) for x in (a.missing_information or [])[:3])
+    if missing:
+        return f"after {rounds} verification round(s) the verifier could not decide; it still needs: {missing}"[:400]
+    if a.verifier_reasoning:
+        return f"after {rounds} verification round(s) the verifier could not decide: {a.verifier_reasoning}"[:400]
+    return f"after {rounds} verification round(s) no decision was reached and the verifier gave no specific open question"
+
+
 def apply_low_value_policy(findings: list[Finding], analyses: dict, th) -> int:
     """Notices that mean nothing on their own (an `assert`, `import subprocess`, a swallowed exception) are logged as LOW_PRIORITY with the
     reason instead of costing two hosted-model investigations each. Nothing is dropped: the finding and its reason stay in the run's record, and
@@ -1273,7 +1299,9 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                      "by_design": a.by_design, "by_design_reason": a.by_design_reason,
                      "unverified": f.state == State.UNVERIFIED.value or (f.state == State.INCONCLUSIVE.value and bool(a.failure)),
                      "facts": a.facts, "needs_review_reason": a.needs_review_reason, "no_action_reason": a.no_action_reason,
-                     "engines": list(f.engines),
+                     "engines": list(f.engines), "inconclusive_reason": a.inconclusive_reason,
+                     "verified_severity": a.verified_severity, "scanner_severity": a.scanner_severity or f.severity,
+                     "verified_impact": (a.hypothesis or {}).get("verified_impact", ""),
                      "group_note": (f"Investigated at {f.normalized_location} only. The other {f.metadata['group_size'] - 1} location(s) share the pattern and were NOT individually verified."
                                     if f.metadata.get("group_size", 1) > 1 else ""),
                      "assessment_mode": a.assessment_mode, "cache_hit": a.cache_hit, "cache_saved_tokens": a.cache_saved_tokens,

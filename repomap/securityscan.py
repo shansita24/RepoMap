@@ -139,6 +139,19 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
             language=e.language, symbol=None, endpoint=f"{e.method} {e.path}",
             evidence=e.handler[:100]).finalize())
 
+    # Python authentication above the handler (app/router middleware, before_request hooks, router and route Depends): router_auth.py
+    if any((e.language or "") == "python" for e in endpoints):
+        from . import router_auth
+        py_texts: dict[str, str] = {}
+        for fa in files:
+            if fa.path.endswith(".py") and not _is_non_prod(fa.path):
+                try:
+                    p = repo / fa.path
+                    py_texts[fa.path] = p.read_text(encoding="utf-8", errors="replace") if p.stat().st_size < 1_000_000 else ""
+                except OSError:
+                    continue
+        auth_points.extend(router_auth.scan(endpoints, py_texts))
+
     for s in symbols:
         if s.kind not in ("function", "method", "constructor"):
             continue

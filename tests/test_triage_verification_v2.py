@@ -56,6 +56,7 @@ def scan_of(*fs):
 
 
 def cfg(**th):
+    th.setdefault("high_extra_rounds", 0)          # these tests pin the base round logic; the extra round for severe findings is tested apart
     return TriageConfig(thresholds=Thresholds(clef_low=0.3, clef_high=0.85, low_value_families=(), **th), history=False)
 
 

@@ -215,7 +215,9 @@ for _r in RULES:
 
 # ===========================================================================
 
-_OPERATOR_SOURCES = ("environment", "cli-argument")
+_OPERATOR_SOURCES = ("environment", "cli-argument", "config-value")
+#: values read back from the application's own database: attacker-controlled only if they could write the row first (second-order)
+_STORED_SOURCES = ("stored-data",)
 
 
 def evaluate(ctx: dict[str, Any]) -> list[Finding]:
@@ -277,6 +279,10 @@ def evaluate(ctx: dict[str, Any]) -> list[Finding]:
             reasoning += (" The source is a decoded JSON value of unproven provenance "
                           "(a local file and a network message look identical to this "
                           "engine), so severity is capped at medium.")
+        if p["source_category"] in _STORED_SOURCES and severity in ("critical", "high"):
+            severity = "medium"
+            reasoning += (" The source is a value read back from the database: exploitable only if an attacker can write that "
+                          "row first (second-order injection), so severity is capped at medium. Check who can write it.")
         if p["source_category"] in _OPERATOR_SOURCES:
             severity = "low"
             reasoning += (f" The source ({p['source_category']}) is set by whoever operates "

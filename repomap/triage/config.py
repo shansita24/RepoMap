@@ -56,6 +56,8 @@ class Thresholds:
     max_verifier_turns: int = 8
     max_model_calls_per_finding: int = 24   # hypothesis + verifier turns for one finding, all rounds; exceeding it ends it INCONCLUSIVE
     max_tokens_per_finding: int = 120000    # hosted-model tokens (in + out) one finding may use, all rounds
+    high_extra_rounds: int = 1              # a critical or high finding gets this many more verification rounds before it may end inconclusive
+    high_budget_multiplier: float = 1.5     # ... and this multiple of the per-finding token and model-call caps (a severe finding is worth deciding)
     max_run_tokens: int | None = 2000000    # hosted-model tokens the whole run may use; None = unlimited. Exhausting it stops NEW investigations
     run_token_reserve: int = 25000          # tokens that must remain to START another investigation (an estimate of its cost)
     max_read_lines: int = 100               # lines one read_file call may return
@@ -264,7 +266,7 @@ def load_config(path: Path | str | None = None, env=None) -> TriageConfig:
             setattr(cfg.thresholds, f.name, None if v in (None, "", 0) else int(v))
         elif f.name in ("compact_prompts", "evidence_ledger"):
             setattr(cfg.thresholds, f.name, bool(v))
-        elif f.name.startswith(("clef", "qwen", "secret_min_entropy")):
+        elif f.name.startswith(("clef", "qwen", "secret_min_entropy", "high_budget_multiplier")):
             setattr(cfg.thresholds, f.name, _float(v, f"thresholds.{f.name}"))
         else:
             setattr(cfg.thresholds, f.name, int(v))

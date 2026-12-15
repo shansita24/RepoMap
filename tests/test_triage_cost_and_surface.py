@@ -565,12 +565,12 @@ def _low(rule, sev="low", scanner="bandit", cat="other", **kw):
 
 
 def test_notices_with_no_consequence_are_logged_not_investigated():
-    fs = [_low("B101"), _low("B404"), _low("B110"), _low("B608", cat="sql-injection"), _low("B101", sev="medium")]
+    fs = [_low("B101"), _low("B404"), _low("B110"), _low("B112"), _low("B608", cat="sql-injection"), _low("B101", sev="medium")]
     for f in fs:
         f.state = State.PREFILTERED.value
     an = {}
     n = PL.apply_low_value_policy(fs, an, Thresholds())
-    assert n == 3 and [f.state for f in fs] == ["LOW_PRIORITY"] * 3 + ["PREFILTERED"] * 2
+    assert n == 4 and [f.state for f in fs] == ["LOW_PRIORITY"] * 4 + ["PREFILTERED"] * 2
     assert "no security consequence" in an[fs[0].id].reasoning and State(fs[0].state) not in PL.REPORTABLE
 
 

@@ -202,6 +202,9 @@ class FindingAnalysis:
     superseded: list = field(default_factory=list)       # earlier verdicts discarded by an explicit --rerun: kept, never silently rewritten
     needs_review_reason: str = ""
     no_action_reason: str = ""                           # CONFIRMED_NO_ACTION: why the confirmed behaviour needs no change
+    inconclusive_reason: str = ""                        # INCONCLUSIVE / UNVERIFIED: why no decision was reached, always set
+    verified_severity: str = ""                          # the severity the verifier assessed from the impact it confirmed ("" = not assessed)
+    scanner_severity: str = ""                           # the severity the scanner or proposal gave, kept when the verifier changes it
     tier: int = -1                                       # complexity tier 0..3 (see tiers.py); -1 = not classified
     tier_reason: str = ""
     cache_hit: bool = False                              # the verdict was reused from an earlier run (cache.py): nothing was spent on it this time

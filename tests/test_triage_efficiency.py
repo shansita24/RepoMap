@@ -27,6 +27,7 @@ def hypo(quote="debug=True", line=11):
 
 
 def deep_cfg(**th):
+    th.setdefault("high_extra_rounds", 0)          # these tests pin the base round logic; the extra round for severe findings is tested apart
     t = Thresholds(clef_low=0.3, clef_high=0.85, low_value_families=(), evidence_ledger=True, compact_prompts=True, **th)
     return TriageConfig(thresholds=t, history=False)
 

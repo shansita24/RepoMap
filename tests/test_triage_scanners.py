@@ -236,6 +236,10 @@ def test_redaction_keeps_names_and_hides_values():
     t = redact_text("API_KEY = 'sk-live-abcdef1234567890ABCDEF'\nurl = 'postgresql://user:hunter2pw@db:5432/x'\nok = 1")
     assert "abcdef1234567890" not in t and "hunter2pw" not in t and "API_KEY" in t and "ok = 1" in t
     assert "-----BEGIN RSA PRIVATE KEY-----" not in redact_text("-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----")
+    assert redact_text('{"api_key": "abcd1234efgh", "n": 1}') == '{"api_key": "[REDACTED_SECRET]", "n": 1}'
+    assert redact_text("{'password': 'two words here'}") == "{'password': '[REDACTED_SECRET]'}"
+    assert redact_text('token = get_token()') == 'token = get_token()'
+    assert redact_text('SECRET = os.environ["SECRET"]') == 'SECRET = os.environ["SECRET"]'
 
 
 def test_secret_shape_distinguishes_a_placeholder_from_a_real_looking_secret():
