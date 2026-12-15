@@ -62,6 +62,18 @@ def redact_text(text: str) -> str:
     return _ASSIGN.sub(lambda m: m.group(1) + m.group(2) + REDACTED + m.group(4), text)
 
 
+def redact_obj(obj):
+    """`redact_text` applied to every string inside a JSON-like structure (keys kept). Redacting the serialised JSON
+    instead can swallow a closing quote (`"api_key": "x"` reads as an assignment), which leaves invalid JSON."""
+    if isinstance(obj, str):
+        return redact_text(obj)
+    if isinstance(obj, dict):
+        return {k: redact_obj(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [redact_obj(v) for v in obj]
+    return obj
+
+
 def span_text(line: str, start_col: int, end_col: int) -> str:
     """The text at a scanner-reported column span. Gitleaks counts *bytes* (1-based, inclusive end), so slice bytes:
     a multi-byte character earlier on the line would otherwise shift the span."""

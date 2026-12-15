@@ -34,7 +34,7 @@ from typing import Callable, Protocol
 
 from ..sast.providers import ProviderError, _post
 from .config import Thresholds
-from .redact import redact_text
+from .redact import redact_obj, redact_text
 from .schema import Finding, FindingAnalysis, State
 
 QUESTIONS = {
@@ -271,7 +271,7 @@ def build_record(f: Finding, a: FindingAnalysis | None = None, context: str | No
     if f.provenance:
         state["also_reported_by"] = [{"scanner": p["scanner"], "rule_id": p["rule_id"]} for p in f.provenance]
     state = {k: v for k, v in state.items() if v not in (None, "", {}, [])}
-    return {"state": json.loads(redact_text(json.dumps(state))), "questions": QUESTIONS}
+    return {"state": redact_obj(state), "questions": QUESTIONS}
 
 
 def parse_answers(response: dict) -> tuple[float, float]:

@@ -16,7 +16,7 @@ import threading
 from dataclasses import dataclass, field
 
 from ..sast.context import SecurityContext
-from .redact import redact_text
+from .redact import redact_obj, redact_text
 
 MAX_RESULT_CHARS = 5000
 STRUCTURAL = ("get_authorization", "get_authentication", "trace_taint", "list_endpoints", "get_security_controls",
@@ -200,7 +200,7 @@ class TriageTools:
         return ToolResult(json.dumps({"error": msg}), ok=False, invalid=True, error=msg)
 
     def _done(self, obj, evidence: bool, files=()) -> ToolResult:
-        text = redact_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+        text = json.dumps(redact_obj(obj), ensure_ascii=False, separators=(",", ":"))
         if len(text) > self.max_result_chars:
             text = text[:self.max_result_chars] + '..."TRUNCATED: narrow the query"'
         return ToolResult(text, evidence=evidence, files=tuple(sorted({str(x) for x in files if x})))
