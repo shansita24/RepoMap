@@ -345,7 +345,7 @@ def test_findings_on_the_same_code_send_it_once_per_prompt(tmp_path, lab):
 # the safeguards the first full run showed to be necessary
 # ---------------------------------------------------------------------------
 
-TRUE_LAB = {"README.md": "# PromptMe\n\nHands-on challenges: an intentionally vulnerable training application. Each challenge is a deliberate exercise.\n",
+TRUE_LAB = {"README.md": "# Prompt Lab\n\nHands-on challenges: an intentionally vulnerable training application. Each challenge is a deliberate exercise.\n",
             "index.md": "This is security training material.\n", "challenges/c1/app.py": "SECRET = 'flag{demo}'  # CTF secret flag\nx = 1\n",
             "__pycache__/m.cpython-310.pyc": "bytecode", ".gitignore": "__pycache__/\n", "requirements.txt": "Flask==3.0.0\n"}
 

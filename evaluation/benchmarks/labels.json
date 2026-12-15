@@ -1,0 +1,138 @@
+{
+ "repo": "tests/fixtures/benchmark_repo",
+ "notes": "Made-up benchmark repository. Each finding is a planted defect; app/ also holds a safe counterpart of each (export_rows_checked, check_tables_strict, can_edit_document, list_invoices_for_tenant, list_stale_reports) that must not be reported.",
+ "negatives": [
+  {
+   "file": "app/agent_tools/sql_check.py",
+   "symbol": "check_tables_strict"
+  },
+  {
+   "file": "app/agent_tools/export.py",
+   "symbol": "export_rows_checked"
+  },
+  {
+   "file": "app/auth/permissions.py",
+   "symbol": "can_edit_document"
+  },
+  {
+   "file": "app/repositories/invoices.py",
+   "symbol": "list_invoices_for_tenant"
+  },
+  {
+   "file": "app/agent_tools/maintenance.py",
+   "symbol": "list_stale_reports"
+  }
+ ],
+ "findings": [
+  {
+   "id": "B-01",
+   "title": "Agent SQL tool checks tables with a FROM/JOIN regex; a comma join reads another tenant's table",
+   "severity": "critical",
+   "kind": "logic",
+   "capability": "gap",
+   "locations": [
+    {
+     "file": "app/agent_tools/report_query.py",
+     "lines": [
+      8,
+      21
+     ]
+    }
+   ],
+   "hit_rules": [
+    "sql-regex-table-allowlist",
+    "agent-sql-unguarded-execute"
+   ]
+  },
+  {
+   "id": "B-02",
+   "title": "SQL parser check compares table names with their quotes kept; a quoted identifier evades it",
+   "severity": "high",
+   "kind": "logic",
+   "capability": "gap",
+   "locations": [
+    {
+     "file": "app/agent_tools/sql_check.py",
+     "lines": [
+      8,
+      13
+     ]
+    },
+    {
+     "file": "app/agent_tools/export.py",
+     "lines": [
+      8,
+      11
+     ]
+    }
+   ],
+   "hit_rules": [
+    "sql-identifier-quoted-compare"
+   ]
+  },
+  {
+   "id": "B-03",
+   "title": "Document view permission fails open when the policy lookup raises",
+   "severity": "high",
+   "kind": "logic",
+   "capability": "gap",
+   "locations": [
+    {
+     "file": "app/auth/permissions.py",
+     "lines": [
+      16,
+      22
+     ]
+    }
+   ],
+   "hit_rules": [
+    "authz-fail-open"
+   ]
+  },
+  {
+   "id": "B-04",
+   "title": "Invoice list applies the tenant filter only when the caller sends one",
+   "severity": "high",
+   "kind": "logic",
+   "capability": "gap",
+   "locations": [
+    {
+     "file": "app/repositories/invoices.py",
+     "lines": [
+      5,
+      14
+     ]
+    },
+    {
+     "file": "app/api/server.py",
+     "lines": [
+      37,
+      38
+     ]
+    }
+   ],
+   "hit_rules": [
+    "optional-tenant-filter"
+   ]
+  },
+  {
+   "id": "B-05",
+   "title": "Agent tool annotated read-only deletes reports",
+   "severity": "high",
+   "kind": "logic",
+   "capability": "gap",
+   "locations": [
+    {
+     "file": "app/agent_tools/maintenance.py",
+     "lines": [
+      6,
+      13
+     ]
+    }
+   ],
+   "hit_rules": [
+    "readonly-tool-writes"
+   ]
+  }
+ ]
+}

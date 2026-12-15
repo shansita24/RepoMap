@@ -1,6 +1,6 @@
 """Deterministic recall check of a finished triage run against a manually reviewed benchmark, plus what a Clef cutoff would have cost.
 
-    python -m evaluation.reference_recall --run-dir <.../triage/run-id> [--run-dir ...] [--benchmark promptme]
+    python -m evaluation.reference_recall --run-dir <.../triage/run-id> [--run-dir ...] --truth <ground-truth.json> --benchmark <name>
 
 No model is used: a reference finding is matched to pipeline findings by LOCATION (the file and lines the review cites) and by RULE FAMILY (the families
 the reference's `hit_rules` name), so a nearby finding about a different issue is not credited. Each reference ends in one of:
@@ -13,7 +13,7 @@ the reference's `hit_rules` name), so a nearby finding about a different issue i
 
 `cutoff_recall` answers the question the confidence cutoff raises: if only findings Clef scores at or above T were investigated, how many of the
 reference defects would still reach a model? It only measures; nothing in the pipeline applies a cutoff by default, and with so few labelled
-references (9 here) the result says whether a cutoff is unsafe, never that one is safe.
+references the result says whether a cutoff is unsafe, never that one is safe.
 """
 from __future__ import annotations
 
@@ -33,13 +33,9 @@ HELD_STATES = {"NEEDS_REVIEW", "INCONCLUSIVE", "UNVERIFIED"}
 RANK = ["NOT_REPORTED", "FILTERED", "WRONGLY_DISMISSED", "HELD", "SETTLED"]
 
 
-def load_refs(benchmark: str) -> list[dict]:
-    """The reviewed references: locations from the ground-truth file, the defect's rule families (`hit_rules`) from the benchmark file of the same name."""
-    rules = {}
-    path = Path(__file__).resolve().parent / "benchmarks" / f"{benchmark}.json"
-    if path.is_file():
-        rules = {x["id"]: x.get("hit_rules") or [] for x in json.loads(path.read_text("utf-8")).get("findings", [])}
-    return [{**t, "hit_rules": t.get("hit_rules") or rules.get(t["finding_id"], [])} for t in load_truth() if t["benchmark"] == benchmark]
+def load_refs(benchmark: str, truth_path: Path) -> list[dict]:
+    """The reviewed references of one benchmark in a ground-truth file: locations, and the defect's rule families (`hit_rules`)."""
+    return [{**t, "hit_rules": t.get("hit_rules") or []} for t in load_truth(truth_path) if t["benchmark"] == benchmark]
 
 
 def families_for(ref: dict) -> set[str]:
@@ -123,10 +119,11 @@ def format_text(name: str, rows: list[dict], summary: dict, cutoffs: list[dict])
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", type=Path, action="append", required=True)
-    ap.add_argument("--benchmark", default="promptme")
+    ap.add_argument("--truth", type=Path, required=True, help="ground-truth file (see repomap/sast/benchmark.py)")
+    ap.add_argument("--benchmark", required=True, help="the benchmark name inside --truth")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
-    refs = load_refs(a.benchmark)
+    refs = load_refs(a.benchmark, a.truth)
     out = {}
     for d in a.run_dir:
         findings, analyses, _ = load_run(d)

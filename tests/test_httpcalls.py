@@ -15,7 +15,7 @@ from repomap.httpcalls import normalize_path, parse_url_expr
 @pytest.mark.parametrize("expr,lang,path,envs", [
     ("`${process.env.AI_URL}/v1/x/${id}`", "typescript", "/v1/x/{}", ["AI_URL"]),
     ("process.env.SUPERSET_URL + '/api/v1/chart/' + id", "javascript", "/api/v1/chart/{}", ["SUPERSET_URL"]),
-    ("os.getenv('EVERSTAGE_API_URL') + '/api/quotas'", "python", "/api/quotas", ["EVERSTAGE_API_URL"]),
+    ("os.getenv('PLATFORM_API_URL') + '/api/quotas'", "python", "/api/quotas", ["PLATFORM_API_URL"]),
     ("'%s/items/%d' % (os.environ['SVC_URL'], i)", "python", "/items/{}", ["SVC_URL"]),
     ('fmt.Sprintf("%s/v1/items/%s", os.Getenv("CATALOG_ADDR"), id)', "go", "/v1/items/{}", ["CATALOG_ADDR"]),
     ('String.format("%s/orders/%d", System.getenv("ORDER_URL"), id)', "java", "/orders/{}", ["ORDER_URL"]),
@@ -133,7 +133,7 @@ func run(id string) {
 
 def test_java_constructor_injected_host_is_followed(tmp_path):
     """The URL is built in one class, the host arrives through a constructor argument
-    supplied from an env var elsewhere — the shape Unguard's microblog-service uses."""
+    supplied from an env var elsewhere — a shape seen in a real microservice."""
     calls = _calls(tmp_path, {
         "src/main/java/app/AuthClient.java": """
 package app;
@@ -208,7 +208,7 @@ def test_non_rest_channels_are_inventoried_not_dropped(tmp_path):
 import { createClient } from '@supabase/supabase-js';
 import { ApolloClient, InMemoryCache } from '@apollo/client';
 const sb = createClient(process.env.SUPABASE_URL!, process.env.KEY!);
-sb.channel('commissions').subscribe();
+sb.channel('orders').subscribe();
 const ws = new WebSocket('wss://live.example.com/socket');
 const gql = new ApolloClient({ uri: 'https://graph.example.com/graphql', cache: new InMemoryCache() });
 """})

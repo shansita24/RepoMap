@@ -23,7 +23,7 @@ def _worst(pattern):
     (r"(\d+)*x", "exponential"),
     (r"(\w|\d)+", "exponential"),
     (r"^(([a-z])+.)+[A-Z]([a-z])+$", "exponential"),
-    # polynomial, degree >= 3 (the anything-llm thinking-tag regex)
+    # polynomial, degree >= 3 (a real thinking-tag regex)
     (r"<k\s*(?:[^>]*?)?\s*>[\s\S]*?<\/k\s*(?:[^>]*?)?>", "poly3"),
     ("x*x*x*y", "poly3"),
     # linear / not reported

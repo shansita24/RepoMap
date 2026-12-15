@@ -32,7 +32,7 @@ def test_precision_and_recall_stay_above_the_floor():
 
 
 def test_ambiguous_fixture_produces_zero_unexpected_secrets():
-    # the specific regression test for the anything-llm false-positive fix:
+    # the specific regression test for a real-repository false-positive fix:
     # a .env.example template and an i18n locale label must not be flagged
     results = scan_all()
     amb = next(r for r in results if r.fixture == "python/ambiguous")

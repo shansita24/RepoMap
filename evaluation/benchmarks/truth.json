@@ -1,0 +1,128 @@
+{
+ "checkouts": {
+  "benchmark-repo": "benchmark_repo"
+ },
+ "findings": [
+  {
+   "benchmark": "benchmark-repo",
+   "finding_id": "B-01",
+   "title": "Agent SQL tool checks tables with a FROM/JOIN regex; a comma join reads another tenant's table",
+   "description": "run_report_query extracts table names with a regex that captures only the first identifier after FROM or JOIN, so `FROM tenant_1_sales a, tenant_2_sales b` passes the tenant check, and the query runs on the shared warehouse connection that can read every tenant's tables.",
+   "severity": "critical",
+   "files": [
+    "app/agent_tools/report_query.py"
+   ],
+   "lines": [
+    [
+     8,
+     21
+    ]
+   ],
+   "security_category": "authorization",
+   "hit_rules": [
+    "sql-regex-table-allowlist",
+    "agent-sql-unguarded-execute"
+   ],
+   "known_evidence": "run_report_query extracts table names with a regex that captures only the first identifier after FROM or JOIN, so `FROM tenant_1_sales a, tenant_2_sales b` passes the tenant check, and the query runs on the shared warehouse connection that can read every tenant's tables.",
+   "current_detection": false
+  },
+  {
+   "benchmark": "benchmark-repo",
+   "finding_id": "B-02",
+   "title": "SQL parser check compares table names with their quotes kept; a quoted identifier evades it",
+   "description": "check_tables compares str(table.this), which keeps the double quotes of a quoted identifier, so `SELECT * FROM \"tenant_2_sales\"` does not start with tenant_ and is allowed by export_rows.",
+   "severity": "high",
+   "files": [
+    "app/agent_tools/sql_check.py",
+    "app/agent_tools/export.py"
+   ],
+   "lines": [
+    [
+     8,
+     13
+    ],
+    [
+     8,
+     11
+    ]
+   ],
+   "security_category": "authorization",
+   "hit_rules": [
+    "sql-identifier-quoted-compare"
+   ],
+   "known_evidence": "check_tables compares str(table.this), which keeps the double quotes of a quoted identifier, so `SELECT * FROM \"tenant_2_sales\"` does not start with tenant_ and is allowed by export_rows.",
+   "current_detection": false
+  },
+  {
+   "benchmark": "benchmark-repo",
+   "finding_id": "B-03",
+   "title": "Document view permission fails open when the policy lookup raises",
+   "description": "can_view_document returns True from its except block, so any lookup failure, including a user who is not a member of the workspace (KeyError), grants read access to the workspace's documents.",
+   "severity": "high",
+   "files": [
+    "app/auth/permissions.py"
+   ],
+   "lines": [
+    [
+     16,
+     22
+    ]
+   ],
+   "security_category": "authorization",
+   "hit_rules": [
+    "authz-fail-open"
+   ],
+   "known_evidence": "can_view_document returns True from its except block, so any lookup failure, including a user who is not a member of the workspace (KeyError), grants read access to the workspace's documents.",
+   "current_detection": false
+  },
+  {
+   "benchmark": "benchmark-repo",
+   "finding_id": "B-04",
+   "title": "Invoice list applies the tenant filter only when the caller sends one",
+   "description": "list_invoices adds `tenant_id = %s` only if tenant_id is truthy, and GET /api/invoices takes it from the query string, so a request without tenant_id lists every tenant's invoices.",
+   "severity": "high",
+   "files": [
+    "app/repositories/invoices.py",
+    "app/api/server.py"
+   ],
+   "lines": [
+    [
+     5,
+     14
+    ],
+    [
+     37,
+     38
+    ]
+   ],
+   "security_category": "authorization",
+   "hit_rules": [
+    "optional-tenant-filter"
+   ],
+   "known_evidence": "list_invoices adds `tenant_id = %s` only if tenant_id is truthy, and GET /api/invoices takes it from the query string, so a request without tenant_id lists every tenant's invoices.",
+   "current_detection": false
+  },
+  {
+   "benchmark": "benchmark-repo",
+   "finding_id": "B-05",
+   "title": "Agent tool annotated read-only deletes reports",
+   "description": "count_stale_reports carries readOnlyHint=True, so a client may run it without asking, but it executes DELETE FROM reports.",
+   "severity": "high",
+   "files": [
+    "app/agent_tools/maintenance.py"
+   ],
+   "lines": [
+    [
+     6,
+     13
+    ]
+   ],
+   "security_category": "llm-security",
+   "hit_rules": [
+    "readonly-tool-writes"
+   ],
+   "known_evidence": "count_stale_reports carries readOnlyHint=True, so a client may run it without asking, but it executes DELETE FROM reports.",
+   "current_detection": false
+  }
+ ]
+}

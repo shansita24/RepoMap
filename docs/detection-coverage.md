@@ -66,12 +66,13 @@ category, the detector responsible for each hit, false positives on the safe var
 filter and dedup would remove. A detector that crashes is reported as `DETECTOR ERROR`, never as a quiet zero.
 
 The fixtures were written together with the detectors they exercise, so their recall measures *regression and wiring*, not generalisation.
-Generalisation is checked against real repositories (PromptMe, DVWA, DonkAI, Unguard) with the matrix below.
+Generalisation is checked against real repositories with reviewed findings, using the matrix below.
 
-`python -m evaluation.detection_matrix --repo <checkout> --benchmark promptme [--engines default] [--pipeline-history] [--offline-stages]`
-traces every reference finding of a benchmark through the layers and classifies it as exactly one of `DETECTOR_MISS`, `SCANNER_NOT_RUN`,
-`RULE_NOT_ENABLED`, `ADAPTER_LOSS`, `FILTER_LOSS`, `DEDUP_LOSS`, `BENCHMARK_MAPPING_ISSUE` or `DETECTED_SUCCESSFULLY`. Its per-reference
-descriptors are diagnostic metadata used only by that tool; no production detector reads them.
+`python -m evaluation.detection_matrix --repo <checkout> --truth <ground-truth.json> --benchmark <name> [--engines default] [--pipeline-history] [--offline-stages]`
+traces every reference finding of one benchmark in a ground-truth file you supply (format in `docs/evaluation.md`) through the layers and
+classifies it as exactly one of `DETECTOR_MISS`, `SCANNER_NOT_RUN`, `RULE_NOT_ENABLED`, `ADAPTER_LOSS`, `FILTER_LOSS`, `DEDUP_LOSS`,
+`BENCHMARK_MAPPING_ISSUE` or `DETECTED_SUCCESSFULLY`. The per-reference descriptors it uses (the optional `vclass`, `rx`, `detector` and
+`recommend` fields of a ground-truth row) are diagnostic metadata read only by that tool; no production detector reads them.
 
 ## Dependencies: declared versus resolved, matched against advisories
 

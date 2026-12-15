@@ -75,7 +75,7 @@ def _is_templated_connection(match_text: str) -> bool:
 _NAME_LIKE = re.compile(r"^[A-Za-z]+(?:[_.:-][A-Za-z]+)+$")
 #: a *single* alphabetic word, no digits/symbols at all — real credentials are
 #: essentially never this (base64/hex/uuid-shaped tokens all mix case, digits
-#: and often punctuation). Confirmed live: `apiKey: "anythingllm"` — a repo
+#: and often punctuation). Confirmed live: `apiKey: "productname"` — a repo
 #: passing its own product name as a dummy value because an SDK's client
 #: constructor requires a non-empty string, with the real auth done via a
 #: different header entirely a few lines below. Same accepted trade-off
@@ -89,7 +89,7 @@ _WELL_KNOWN_EXAMPLE = re.compile(
 
 def _looks_like_a_name(value: str) -> bool:
     """A value that is words joined by separators and nothing else
-    (`anythingllm_authToken`, a localStorage key) or a well-known doc
+    (`myapp_authToken`, a localStorage key) or a well-known doc
     example (`hunter2`, `ENTER_API_KEY_HERE`) names a thing rather than
     being one. Trade-off, stated: a real secret that is *only* letters and
     separators (a diceware-style passphrase) is missed by the first check —

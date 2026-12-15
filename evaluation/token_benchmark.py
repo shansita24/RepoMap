@@ -1,6 +1,6 @@
-"""A clean, reproducible PromptMe token benchmark: one run, a fresh verdict cache, one consistent model layout, and the numbers that matter in one summary.
+"""A clean, reproducible token benchmark on a repository you choose: one run, a fresh verdict cache, one consistent model layout, and the numbers that matter in one summary.
 
-    python -m evaluation.token_benchmark --repo <PromptMe checkout> --out <dir> [--config evaluation/lean_benchmark.yaml] [--run-id promptme_bench]
+    python -m evaluation.token_benchmark --repo <checkout> --truth <ground-truth.json> --benchmark <name> --out <dir> [--config evaluation/lean_benchmark.yaml]
 
 It never reads or prints a credential: the provider keys are taken from the environment (or `D:/repomap/.env` through the same loader the CLI launcher uses) and only reach the
 provider clients. It starts the run in a NEW run id with an EMPTY verdict-cache directory (so no earlier verdict or hypothesis is reused), waits for it, and then writes
@@ -41,11 +41,11 @@ def load_env(path: Path) -> None:
                 os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-def summarize_run(run_dir: Path, benchmark: str = "promptme") -> dict:
+def summarize_run(run_dir: Path, benchmark: str, truth_path: Path) -> dict:
     findings, analyses, meta = load_run(run_dir)
     m = meta.get("final_metrics") or {}
     acc, usage, budget = m.get("accounting") or {}, m.get("usage") or {}, (m.get("accounting") or {}).get("budget") or {}
-    rows = score_findings(load_refs(benchmark), findings, analyses)
+    rows = score_findings(load_refs(benchmark, truth_path), findings, analyses)
     unresolved = {f.id: (analyses[f.id].failure or analyses[f.id].needs_review_reason or "genuinely undecided") for f in findings
                   if f.state in ("UNVERIFIED", "NEEDS_REVIEW") and f.id in analyses}
     incomplete = [i for i, why in unresolved.items() if "budget_exhausted" in why or "quota" in why.lower() or "provider error" in why.lower()]
@@ -80,7 +80,9 @@ def main() -> int:
     ap.add_argument("--repo", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--config", type=Path, default=ROOT / "evaluation" / "lean_benchmark.yaml")
-    ap.add_argument("--run-id", default="promptme_bench_" + time.strftime("%Y%m%d_%H%M"))
+    ap.add_argument("--truth", type=Path, required=True, help="ground-truth file (see repomap/sast/benchmark.py)")
+    ap.add_argument("--benchmark", required=True, help="the benchmark name inside --truth")
+    ap.add_argument("--run-id", default="token_bench_" + time.strftime("%Y%m%d_%H%M"))
     ap.add_argument("--env", type=Path, default=ROOT / ".env")
     ap.add_argument("--summarize-only", action="store_true", help="only summarize an existing run directory (--out/triage/<run-id>)")
     a = ap.parse_args()
@@ -94,7 +96,7 @@ def main() -> int:
         rc = subprocess.run(cmd, env=env, cwd=str(ROOT)).returncode
         if rc not in (0, 1):
             print(f"the run exited with {rc}", file=sys.stderr)
-    s = summarize_run(run_dir)
+    s = summarize_run(run_dir, a.benchmark, a.truth)
     (run_dir / "summary.json").write_text(json.dumps(s, indent=1, default=str), encoding="utf-8")
     (run_dir / "summary.md").write_text(to_markdown(s), encoding="utf-8")
     print(to_markdown(s))

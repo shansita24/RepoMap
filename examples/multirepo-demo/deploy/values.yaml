@@ -9,7 +9,7 @@ api:
     AI_SERVICE_URL: http://ai-services.platform.svc.cluster.local:8000
 ai-services:
   env:
-    EVERSTAGE_API_URL: http://api.platform.svc.cluster.local:8080
+    PLATFORM_API_URL: http://api.platform.svc.cluster.local:8080
 poc-agent:
   env:
     API_BASE_URL: http://api.platform.svc.cluster.local:8080

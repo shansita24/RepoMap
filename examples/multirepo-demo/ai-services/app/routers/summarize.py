@@ -8,7 +8,7 @@ router = APIRouter(prefix="/v1")
 
 @router.post("/summarize")
 def summarize(payload: dict):
-    quotas = requests.get(os.getenv("EVERSTAGE_API_URL") + "/api/quotas/" + payload["team"])
+    quotas = requests.get(os.getenv("PLATFORM_API_URL") + "/api/quotas/" + payload["team"])
     return {"summary": quotas.text}
 
 

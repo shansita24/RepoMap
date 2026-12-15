@@ -3,8 +3,8 @@ to a vulnerability *in* tracked source.
 
 Distinct from every other module in `security*.py`: this isn't a code-
 pattern or data-flow question, it's "what does `git ls-files` say is
-committed." A manual review of a real repo (OWASP PromptMe) flagged exactly
-this class of problem twice, independent of any code-level finding:
+committed." Manual reviews regularly flag exactly this class of problem,
+independent of any code-level finding:
 
 - **Compiled bytecode committed** (`.pyc`/`__pycache__`, `.class`, `.pyo`):
   GitHub renders it as an unreadable binary diff, so a reviewer can't

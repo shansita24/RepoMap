@@ -3,10 +3,10 @@
 Ordered by what most changes whether the tool can be trusted on production code. Each item says why, and what "done" means so it can be checked.
 
 ## 1. Measure false positives for real (highest priority)
-* **Why:** every accuracy statement so far rests on small labelled sets (nine reviewed PromptMe references, 42 synthetic fixtures, 15 PR cases). There is
+* **Why:** every accuracy statement so far rests on small labelled sets (nine reviewed references from one real repository, 42 synthetic fixtures, 15 PR cases). There is
   no corpus that can put a false-positive *rate* on real code, so "no false positives" cannot be claimed.
 * **Build:** a labelled corpus of at least 300 findings from 10+ unrelated repositories (web, CLI, library, infrastructure; at least four languages),
-  each labelled true/false by two reviewers, stored in `evaluation/benchmarks/`, re-run on every change to prompts, rules or models.
+  each labelled true/false by two reviewers, kept as ground-truth files the evaluation scripts read, re-run on every change to prompts, rules or models.
 * **Done when:** the report quotes precision and recall with confidence intervals, and a regression in either fails a test.
 
 ## 2. Run the GitHub workflow on GitHub

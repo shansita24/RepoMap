@@ -1,7 +1,7 @@
 """Score a RepoMap scan against a manual security review.
 
     python -m evaluation.benchmark path/to/security.json
-    python -m evaluation.benchmark path/to/security.json --labels evaluation/benchmarks/anything_llm.json
+    python -m evaluation.benchmark path/to/security.json --labels path/to/labels.json
     python -m evaluation.benchmark path/to/security.json --json
 
 `security.json` is the `security` block RepoMap writes (or a full model with a
@@ -34,7 +34,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_LABELS = Path(__file__).parent / "benchmarks" / "anything_llm.json"
+DEFAULT_LABELS = Path(__file__).parent / "benchmarks" / "labels.json"     # the made-up benchmark repository (benchmark_repo/)
 LINE_TOLERANCE = 30     # the review's line numbers drift against a newer checkout
 SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
 

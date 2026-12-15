@@ -1,5 +1,5 @@
 """Repository hygiene — files that shouldn't be tracked at all. Reproduces
-the exact PromptMe SR-06/SR-08 shape: committed `__pycache__`/`.pyc` files
+a shape seen in a real manual review: committed `__pycache__`/`.pyc` files
 and a populated `.db` file, both unreviewable as binary diffs in a PR.
 """
 from __future__ import annotations

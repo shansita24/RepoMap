@@ -66,8 +66,8 @@ class Thresholds:
                                             # minutes per finding on modest hardware, so it saves tokens but costs wall-clock time
     summary_min_tier: int = 2               # the local model summarises a finding's function only for tier >= this (a tier 0/1 finding is its own context)
     # Notices that carry no security consequence on their own. They are LOGGED (state LOW_PRIORITY, with the reason), never silently dropped, and
-    # never sent to the hosted models. Empty the tuple to investigate them anyway. Measured on the PromptMe baseline: 15 of 65 investigated findings
-    # were of these families and every one was refuted after about 57k tokens each.
+    # never sent to the hosted models. Empty the tuple to investigate them anyway. Measured on a reviewed benchmark repository: 15 of 65 investigated
+    # findings were of these families and every one was refuted after about 57k tokens each.
     low_value_families: tuple = ("assert-used", "dangerous-subprocess-import", "dangerous-import", "swallowed-exception")
     low_value_max_severity: str = "low"
     escalate_severities: tuple = ("critical",)   # a tier-0/1 finding of this severity goes straight to the hosted model

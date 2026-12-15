@@ -59,7 +59,7 @@ one repository re-analyses only that repository; linking is a join over the stor
 | `target_how` | evidence | confidence |
 |---|---|---|
 | `host-literal` | `https://analytics.example.com/...` matches a member name or alias | 0.92 |
-| `manifest-env` | `USER_AUTH_SERVICE_ADDRESS` is bound to `unguard-user-auth-service` in a helm/compose/k8s/`.env` file | 0.95 |
+| `manifest-env` | `USER_AUTH_SERVICE_ADDRESS` is bound to `shop-user-auth-service` in a helm/compose/k8s/`.env` file | 0.95 |
 | `env-convention` | the env var's *name* spells the service (`USER_AUTH_SERVICE_ADDRESS` → `user-auth-service`) | 0.80 |
 | `lexical` | a host *variable* named for a service (`likeServiceUrl`). Never used for relative URLs | 0.50 |
 
@@ -117,29 +117,13 @@ Every outbound call lands in exactly one bucket, and `workspace.md` lists them w
 `--security` additionally joins each reported finding that sits on an endpoint with the repos
 that call that endpoint (`reachability` in `workspace.json`).
 
-## Measured on Unguard
+## Measuring it on your own system
 
-[Unguard](https://github.com/dynatrace-oss/unguard): 16 services, 7 languages, dependencies declared in
-a helm chart. `python -m evaluation.multirepo <checkout>`:
-
-| | with the chart's env bindings | env-var names only |
-|---|---|---|
-| declared service edges found | 15 / 15 | 15 / 15 |
-| edges found that the chart does not declare | 0 | 0 |
-| hand-verified endpoint links correct | 33 / 33 | 33 / 33 |
-
-Of Unguard's 89 outbound calls, 79 resolve (43 to another service, 36 to the caller's own Next.js route
-handlers); the rest are the load generator's relative URLs (its host is a command-line argument) and one
-proxy that fetches a caller-supplied URL. Earlier in this work the same run found 14 of 15: the
-`frontend → ad-service` edge was missing because ASP.NET Razor Pages were not read. Writing the Razor,
-Go-group and Next.js producers closed it, and moved the status-service links from `/deployments` to their
-true `/status-service/deployments`.
-
-How much that proves: the chart is both the ground truth and (in the first column) the linker's
-source of env bindings, so the second column is the more independent number. The 30 endpoint links were
-selected from the tool's output and each checked by hand against the callee source, so that figure
-measures **precision of what was linked**, not recall of every endpoint-level call. Unguard also
-drove the fixes below, so it is not a held-out benchmark.
+`python -m evaluation.multirepo <checkout> --prefix <deployment prefix> [--golden links.json]` compares the
+service graph with a helm chart's declared `<NAME>_ADDRESS` bindings, once with the chart and once with env-var
+names only, and optionally checks endpoint links you verified by hand against the callee source. The second
+column (names only) is the more independent number, because with the chart the linker also reads the chart.
+Hand-verified links measure **precision of what was linked**, not recall of every endpoint-level call.
 
 ## Limitations
 
@@ -181,7 +165,7 @@ drove the fixes below, so it is not a held-out benchmark.
 ## Test coverage
 
 `python -m coverage run --branch --source=repomap -m pytest tests/test_httpcalls*.py tests/test_linker.py
-tests/test_mounts.py tests/test_multirepo_*.py tests/test_workspace.py tests/test_unguard_multirepo.py` then
+tests/test_mounts.py tests/test_multirepo_*.py tests/test_workspace.py` then
 `coverage report`, statement + branch, for the multi-repo modules:
 
 | module | covered |
@@ -194,8 +178,7 @@ tests/test_mounts.py tests/test_multirepo_*.py tests/test_workspace.py tests/tes
 | `httpcalls.py` | 93% |
 
 What is left in `httpcalls.py` is almost entirely defensive `return None` guards inside per-language matchers and
-two Java source-window fallbacks; it is not hiding untested logic, but it is also not exercised. The Unguard
-integration tests skip when no checkout is present (`UNGUARD_DIR`), so a machine without it measures lower.
+two Java source-window fallbacks; it is not hiding untested logic, but it is also not exercised.
 Tests that found bugs while being written (each is now a regression test): URI-template literals truncated by
 the query-string split, a `requests.Session()` under an arbitrary name, C# receivers not named like a client,
 a base-path variable read as a second host, protocol-relative `//host/path` read as a path, one-line route

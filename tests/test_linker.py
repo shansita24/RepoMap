@@ -44,7 +44,7 @@ def test_release_prefixed_deployment_name_resolves():
     """A helm release names the Deployment `<release>-<service>`."""
     web = svc("web", calls=[call("GET", "/x", host_envs=["USER_AUTH_URL"])])
     auth = svc("user-auth-service", [ep("GET", "/x")])
-    lk = one_link([web, auth], {"USER_AUTH_URL": {"unguard-user-auth-service"}})
+    lk = one_link([web, auth], {"USER_AUTH_URL": {"shop-user-auth-service"}})
     assert lk.callee == "user-auth-service"
 
 

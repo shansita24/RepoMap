@@ -1,6 +1,6 @@
 """Score a finished triage-pipeline run against a reviewed benchmark, and say which layer lost each miss.
 
-    python -m evaluation.triage_benchmark --run-dir <.../triage/run-id> --benchmark promptme --out <dir>
+    python -m evaluation.triage_benchmark --run-dir <.../triage/run-id> --truth <ground-truth.json> --benchmark <name> --out <dir>
 
 Matching is semantic (the judge in `repomap.sast.benchmark`, three votes, all recorded). The ground truth is read here, after the
 run: the pipeline never sees it. A reference finding is DETECTED when a CONFIRMED or DIRECT_REPORT pipeline finding describes the
@@ -191,7 +191,8 @@ def format_report(name: str, rows: list[dict], meta: dict, metrics: dict | None)
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", type=Path, required=True)
-    ap.add_argument("--benchmark", default="promptme")
+    ap.add_argument("--truth", type=Path, required=True, help="ground-truth file (see repomap/sast/benchmark.py)")
+    ap.add_argument("--benchmark", required=True, help="the benchmark name inside --truth")
     ap.add_argument("--judge-model", default="gpt-5.6-sol")
     ap.add_argument("--judge-provider", default="openai")
     ap.add_argument("--out", type=Path, default=None)
@@ -205,7 +206,7 @@ def main() -> int:
     from repomap.sast.providers import build_router
     router, _ = build_router(provider=a.judge_provider, model=a.judge_model)
     findings, analyses, meta = load_run(a.run_dir)
-    refs = [t for t in load_truth() if t["benchmark"] == a.benchmark]
+    refs = [t for t in load_truth(a.truth) if t["benchmark"] == a.benchmark]
     agent = to_agent_findings(findings, analyses)
     strict = {m.finding_id: m for m in evaluate(refs, agent, router, counted=(CONFIRMED,))}
     inclusive = {m.finding_id: m for m in evaluate(refs, agent, router, counted=(CONFIRMED, LIKELY))}

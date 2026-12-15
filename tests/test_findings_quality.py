@@ -1,5 +1,5 @@
 """Precision fixes found comparing repomap's output on a real Express repo
-(anything-llm) against a manual review: middleware-as-auth, route detection,
+against a manual review: middleware-as-auth, route detection,
 static SQL interpolations, operator-controlled sources, and non-production
 paths. Each test pins one behaviour and its counter-case, so a fix can't be
 a blanket suppression.
@@ -114,13 +114,13 @@ def test_secret_in_test_or_docs_path_is_demoted_but_production_secret_is_not(tmp
 def test_secret_placeholders_names_and_templated_urls_are_not_secrets():
     from repomap.secrets import scan_file
     not_secrets = [
-        "AUTH_TOKEN = 'anythingllm_authToken'",                    # a storage key's name
-        'apiKey: "ENTER_ANYTHINGLLM_API_KEY_HERE",',               # fill-me-in
+        "AUTH_TOKEN = 'myapp_authToken'",                          # a storage key's name
+        'apiKey: "ENTER_MYAPP_API_KEY_HERE",',                     # fill-me-in
         "<code>postgresql://username:password@host:port/db</code>",  # help text
         "return `postgres://${username}:${password}@${host}`;",    # built from variables
         '"password": "hunter2",',                                  # the canonical doc example
         'apiKey = "not-used"',
-        'apiKey: "anythingllm",',                                  # a bare dummy word an
+        'apiKey: "myappname",',                                    # a bare dummy word an
         'secret: "qwertyuiop"',                                    # SDK required non-empty
     ]
     for line in not_secrets:

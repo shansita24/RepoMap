@@ -1,6 +1,6 @@
 """The detection coverage matrix: for each reference vulnerability, trace the whole path from the vulnerability to the AI pipeline.
 
-    python -m evaluation.detection_matrix --repo <checkout> --benchmark promptme [--run-dir <triage run>] --out <dir>
+    python -m evaluation.detection_matrix --repo <checkout> --truth <ground-truth.json> --benchmark <name> [--run-dir <triage run>] --out <dir>
 
 For every reference finding it answers, in order, WITHOUT assuming:
 
@@ -51,28 +51,17 @@ CLASSES = ("DETECTOR_MISS", "SCANNER_NOT_RUN", "RULE_NOT_ENABLED", "ADAPTER_LOSS
 PIPELINE_ENGINES = ("semgrep", "bandit", "gitleaks")
 OPT_IN = {"gitleaks-history": "gitleaks in git-history mode", "repomap-history": "RepoMap's targeted history scan (`--history`)"}
 
-DESCRIPTORS = {
-    "promptme": {
-        "SR-01": dict(vclass="secret in git history", rx=r"secret|credential|history|jwt|token|key", detector="history secret scan (RepoMap `--history` / Gitleaks git mode)",
-                      recommend="enable a bounded history scan; add detection for credential-bearing JSON config (client secret + encrypted key)"),
-        "SR-02": dict(vclass="debug mode enabled", rx=r"debug", detector="flask-debug-enabled (native) / Bandit B201 / Semgrep debug-enabled",
-                      recommend="structural rule for a debug flag on the dev server entry point"),
-        "SR-03": dict(vclass="binds all interfaces", rx=r"bind|0-0-0-0|all-interfaces|bad-host", detector="flask-bind-all-interfaces (native) / Bandit B104",
-                      recommend="structural rule for a bind-all host"),
-        "SR-04": dict(vclass="host header reaches a server-side request or redirect", rx=r"ssrf|open-redirect|redirect|host|url", detector="taint rule ssrf/open-redirect (native) / Semgrep tainted-url-host",
-                      recommend="taint rule from the request host/headers to a request or redirect sink"),
-        "SR-05": dict(vclass="remote script piped to a shell in a container build", rx=r"curl|pipe|shell|bash|remote-script", detector="IaC/Docker rule (native curl-pipe-shell) / Checkov",
-                      recommend="Dockerfile rule for a downloaded script executed without verification"),
-        "SR-06": dict(vclass="compiled artifacts committed", rx=r"bytecode|pyc|compiled|artifact|__pycache__", detector="repository-hygiene rule (native)",
-                      recommend="hygiene rule for committed compiled artifacts"),
-        "SR-07": dict(vclass="unescaped template output", rx=r"unsafe-output|safe|autoescape|xss|escape", detector="template rule (native jinja-unsafe-output) / Semgrep",
-                      recommend="template rule for output that bypasses escaping"),
-        "SR-08": dict(vclass="database file committed", rx=r"database|sqlite|\.db|committed", detector="repository-hygiene rule (native)",
-                      recommend="hygiene rule for committed database files"),
-        "SR-09": dict(vclass="hardening gaps (unpinned CI action, second unsafe output, permissive CORS)", rx=r"mutable|unpinned|pin|safe|cors|gitignore|permissions", detector="CI rule / template rule / CORS rule",
-                      recommend="CI pinning, template and CORS rules"),
-    },
-}
+#: keys a ground-truth row may carry to describe itself; anything missing is derived from the row's own title
+DESCRIPTOR_KEYS = ("vclass", "rx", "detector", "recommend")
+
+
+def descriptor(ref: dict) -> dict:
+    """The diagnostic metadata of one reference, read from the ground-truth row (`vclass`, `rx`, `detector`, `recommend`)."""
+    title = ref.get("title") or ref.get("finding_id") or "reference"
+    words = [w for w in re.findall(r"[a-z]{4,}", title.lower())][:4]
+    return {"vclass": ref.get("vclass") or title, "rx": ref.get("rx") or "|".join(words) or ".",
+            "detector": ref.get("detector") or "(not described in the ground truth)",
+            "recommend": ref.get("recommend") or ""}
 
 
 @dataclass
@@ -251,11 +240,11 @@ def deterministic_stages(rep, repo: Path):
     return [f.as_dict() for f in rep.findings], analyses, out.metrics
 
 
-def build(repo: Path, benchmark: str, run_dir: Path | None, history: bool = True, semgrep_config=None, engines=None, pipeline_history: bool = False,
+def build(repo: Path, benchmark: str, run_dir: Path | None, truth_path: Path, history: bool = True, semgrep_config=None, engines=None, pipeline_history: bool = False,
           offline_stages: bool = False) -> dict:
     engines = tuple(engines or PIPELINE_ENGINES)
     from repomap.sast.benchmark import load_truth
-    refs = [t for t in load_truth() if t["benchmark"] == benchmark]
+    refs = [t for t in load_truth(truth_path) if t["benchmark"] == benchmark]
     t0 = time.time()
     rep, pipeline_hits = collect_pipeline(repo, history=pipeline_history, semgrep_config=semgrep_config, engines=engines)
     gl_hist_rep, gl_hist_hits = (collect_pipeline(repo, history=True, semgrep_config=semgrep_config, engines=("gitleaks",))
@@ -269,7 +258,7 @@ def build(repo: Path, benchmark: str, run_dir: Path | None, history: bool = True
     stage_metrics = None
     if offline_stages and not run_dir:
         run_findings, analyses, stage_metrics = deterministic_stages(rep, repo)
-    rows = [trace(r, DESCRIPTORS[benchmark][r["finding_id"]], pipeline_hits, other, run_findings, analyses, engines) for r in refs]
+    rows = [trace(r, descriptor(r), pipeline_hits, other, run_findings, analyses, engines) for r in refs]
     counts = {c: sum(1 for r in rows if r["classification"] == c) for c in CLASSES}
     return {"benchmark": benchmark, "repo": str(repo), "seconds": round(time.time() - t0, 1), "classification_counts": counts,
             "deterministic_stage_metrics": stage_metrics,
@@ -295,7 +284,8 @@ def format_text(m: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, required=True)
-    ap.add_argument("--benchmark", default="promptme")
+    ap.add_argument("--truth", type=Path, required=True, help="ground-truth file (see repomap/sast/benchmark.py)")
+    ap.add_argument("--benchmark", required=True, help="the benchmark name inside --truth")
     ap.add_argument("--run-dir", type=Path, default=None, help="a finished triage run, to check filtering and deduplication")
     ap.add_argument("--no-history", action="store_true")
     ap.add_argument("--engines", default=None, help="comma list the pipeline runs, or 'default' for TriageConfig.scanners (default: the original three)")
@@ -308,7 +298,7 @@ def main() -> int:
         engines = TriageConfig().scanners
     else:
         engines = tuple(a.engines.split(",")) if a.engines else None
-    m = build(a.repo.resolve(), a.benchmark, a.run_dir, history=not a.no_history, engines=engines, pipeline_history=a.pipeline_history,
+    m = build(a.repo.resolve(), a.benchmark, a.run_dir, a.truth, history=not a.no_history, engines=engines, pipeline_history=a.pipeline_history,
                 offline_stages=a.offline_stages)
     text = format_text(m)
     print(text)

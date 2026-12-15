@@ -408,9 +408,11 @@ def main(argv: list[str] | None = None) -> int:
 
     bm = sub.add_parser("benchmark", help="evaluate the agentic SAST engine against the reviewed benchmark findings")
     bsub = bm.add_subparsers(dest="bench_cmd", required=True)
-    bs = bsub.add_parser("sast", help="DonkAI 9 + PromptMe 9 + anything-llm 42 findings, scored semantically")
+    bs = bsub.add_parser("sast", help="score the agentic SAST engine against a ground-truth file you supply, semantically")
+    bs.add_argument("--truth", type=Path, required=True, metavar="FILE",
+                    help='ground truth: {"findings": [{"benchmark": NAME, ...}], "checkouts": {NAME: GLOB}} (docs/evaluation.md)')
     bs.add_argument("--blind", action="store_true", help="evaluation mode: the agent gets only the repository")
-    bs.add_argument("--repos", default="donkai,promptme,anything-llm")
+    bs.add_argument("--repos", default=None, help="comma-separated benchmark names (default: every benchmark in --truth)")
     bs.add_argument("--path", action="append", default=[], metavar="NAME=DIR", help="checkout location override")
     bs.add_argument("--checkouts", type=Path, default=None, help="folder holding the checkouts (default ~/.repomap/repos)")
     bs.add_argument("--provider", choices=["ollama", "openai", "anthropic"], default=None)
@@ -834,27 +836,31 @@ def _cmd_agentic(args, repo: Path, cache_dir: Path) -> int:
 def _cmd_benchmark(args) -> int:
     import json as _json
     from .sast.agent import Budget
-    from .sast.benchmark import BENCHMARKS, run_benchmark
+    from .sast.benchmark import benchmark_names, load_truth, run_benchmark
+    if not args.truth.is_file():
+        print(f"error: no ground-truth file at {args.truth}", file=sys.stderr)
+        return 2
+    known = benchmark_names(load_truth(args.truth))
     built = _build_router(args)
     if built is None:
         return 2
     router, notes = built
     paths = {k: Path(v) for k, v in (x.split("=", 1) for x in args.path)}
-    which = tuple(x.strip() for x in args.repos.split(",") if x.strip())
-    bad = [w for w in which if w not in BENCHMARKS]
+    which = tuple(x.strip() for x in (args.repos or ",".join(known)).split(",") if x.strip())
+    bad = [w for w in which if w not in known]
     if bad:
-        print(f"error: unknown benchmark(s) {bad}; choose from {', '.join(BENCHMARKS)}", file=sys.stderr)
+        print(f"error: unknown benchmark(s) {bad}; {args.truth} defines {', '.join(known) or 'none'}", file=sys.stderr)
         return 2
-    runs, text = run_benchmark(router, which=which, blind=args.blind,
+    runs, text = run_benchmark(router, truth_path=args.truth, which=which, blind=args.blind,
                                budget=Budget(max_steps=args.max_steps, coverage_rounds=args.rounds,
                                              max_tool_calls=args.max_tool_calls, max_seconds=args.max_seconds),
                                parallel=args.parallel, paths=paths, checkout_root=args.checkouts,
                                progress=lambda m: print(f"[benchmark] {m}", file=sys.stderr),
                                coverage=not args.no_coverage, checkpoint_dir=args.out)
-    from .sast.benchmark import evaluate, format_comparison, load_findings, load_truth
+    from .sast.benchmark import evaluate, format_comparison, load_findings
     from .sast.schema import CONFIRMED as _C
     blind_files = {k: Path(v) for k, v in (x.split("=", 1) for x in args.blind_findings)}
-    truth = load_truth()
+    truth = load_truth(args.truth)
     comparisons = []
     for r in runs:
         if r.error:

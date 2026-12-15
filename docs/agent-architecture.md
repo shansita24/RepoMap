@@ -105,8 +105,8 @@ mid-loop, per hypothesis, without an LLM call — so it never touches the
 loop's own conversational turn budget. The LLM tier runs once, in a batch,
 over every hypothesis still `confirmed`, after the loop ends.
 
-Verified live against a real repo (OWASP PromptMe) with a real fallback
-chain (`ollama:qwen2.5:0.5b,portkey:<model>`): two `path-traversal`
+Verified live against a real repo (a deliberately vulnerable LLM training
+application) with a real fallback chain (`ollama:qwen2.5:0.5b,portkey:<model>`): two `path-traversal`
 hypotheses survived both tiers (correctly — no compensating control exists)
 and stayed `confirmed`; the evidence trail shows exactly which provider in
 the chain answered and why each one survived.

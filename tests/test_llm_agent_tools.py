@@ -1,7 +1,7 @@
 """LLM-agent tool detection + the llm-excessive-agency rule.
 
 Reproduces the shape of a real prompt-injection CTF ("Damn Vulnerable LLM
-Agent"): a LangChain `Tool` wraps a function that takes a `userId` argument
+Agent"): a LangChain `Tool` wraps a function that takes a `customerId` argument
 and uses it to fetch data, with nothing checking it against the caller's own
 identity — a prompt-injection attacker who influences the agent's tool-call
 arguments can read another user's data without ever touching an HTTP endpoint.
@@ -20,9 +20,9 @@ def _scan(tmp_path):
 def test_langchain_tool_detected_as_endpoint(tmp_path):
     model = _scan(tmp_path)
     tools = {e["path"]: e for e in model["endpoints"] if e["framework"] == "langchain-tool"}
-    assert set(tools) == {"GetUserTransactions", "GetUserTransactionsSafe"}
-    assert tools["GetUserTransactions"]["handler"] == "get_transactions"
-    assert tools["GetUserTransactions"]["method"] == "TOOL"
+    assert set(tools) == {"FetchCustomerNotes", "FetchCustomerNotesChecked"}
+    assert tools["FetchCustomerNotes"]["handler"] == "fetch_notes"
+    assert tools["FetchCustomerNotes"]["method"] == "TOOL"
 
 
 def test_excessive_agency_flags_unchecked_tool_only(tmp_path):
@@ -34,10 +34,10 @@ def test_excessive_agency_flags_unchecked_tool_only(tmp_path):
     assert f["cwe"] == "CWE-862"
     assert f["owasp"] == "LLM08:2025-Excessive Agency"
     assert f["severity"] == "high"
-    assert "GetUserTransactions" in f["endpoint"] or "GetUserTransactions" in f["message"]
-    assert "userId" in f["message"]
+    assert "FetchCustomerNotes" in f["endpoint"] or "FetchCustomerNotes" in f["message"]
+    assert "customerId" in f["message"]
     # the safe variant (calls verify_owner) must NOT be flagged
-    assert "GetUserTransactionsSafe" not in f["message"]
+    assert "FetchCustomerNotesChecked" not in f["message"]
 
 
 def test_sqli_still_detected_in_the_shared_db_layer(tmp_path):
@@ -46,7 +46,7 @@ def test_sqli_still_detected_in_the_shared_db_layer(tmp_path):
     rules = {f["rule_id"] for f in sec["findings"] if f["status"] == "reported"}
     assert "sqli" in rules
     sqli = next(f for f in sec["findings"] if f["rule_id"] == "sqli")
-    assert "transaction_db.py" in sqli["file"]
+    assert "notes_store.py" in sqli["file"]
 
 
 def test_prompt_injection_surface_flags_the_agent_executor(tmp_path):
@@ -59,7 +59,7 @@ def test_prompt_injection_surface_flags_the_agent_executor(tmp_path):
     assert f["cwe"] is None
     assert f["severity"] == "high"
     assert "main.py" in f["file"]
-    assert "GetUserTransactions" in f["message"] and "GetUserTransactionsSafe" in f["message"]
+    assert "FetchCustomerNotes" in f["message"] and "FetchCustomerNotesChecked" in f["message"]
 
 
 def test_prompt_injection_surface_absent_without_an_agent_executor(tmp_path):

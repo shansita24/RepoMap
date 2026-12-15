@@ -1,7 +1,7 @@
 """How services are *named* across the places a cross-repo link has to read.
 
 The same service shows up as a directory (`user-auth-service`), a Kubernetes
-Deployment (`unguard-user-auth-service`), an environment variable
+Deployment (`shop-user-auth-service`), an environment variable
 (`USER_AUTH_SERVICE_ADDRESS`), a class (`UserAuthServiceClient`) and a field
 (`userAuthServiceHost`). None of those spell it identically, so every layer of
 the linker reduces a name to the same thing — its *core tokens* — and compares
@@ -33,7 +33,7 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docke
 
 def split_words(name: str) -> list[str]:
     """`RAGServiceClient` -> [rag, service, client]; `USER_AUTH_SERVICE_ADDRESS` ->
-    [user, auth, service, address]; `unguard-user-auth-service` -> [unguard, user, ...]."""
+    [user, auth, service, address]; `shop-user-auth-service` -> [shop, user, ...]."""
     spaced = re.sub(r"[^A-Za-z0-9]+", " ", name or "")
     return [w.lower() for w in _WORD.findall(spaced)]
 
@@ -59,8 +59,8 @@ def host_labels(host: str) -> tuple[str, str]:
     """(normalised full host, first DNS label) of a host-ish string — scheme,
     credentials, port, path and Kubernetes cluster suffixes removed.
 
-    `http://unguard-user-auth-service.ns.svc.cluster.local:9091/x` ->
-    (`unguard-user-auth-service.ns`, `unguard-user-auth-service`)."""
+    `http://shop-user-auth-service.ns.svc.cluster.local:9091/x` ->
+    (`shop-user-auth-service.ns`, `shop-user-auth-service`)."""
     h = (host or "").strip().lower()
     h = re.sub(r"^[a-z][a-z0-9+.-]*://", "", h)
     h = h.split("/", 1)[0].split("?", 1)[0]

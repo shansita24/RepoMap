@@ -68,9 +68,8 @@ vulnerable query never references. Most SQL engines permit a `UNION SELECT`
 additional privilege check, so an unparameterised SQL sink anywhere in a
 database that has *any* credential column is a lead worth naming explicitly,
 not left implicit in the paired `sqli` finding's impact text. This is exactly
-the "extract DocBrown's password via the vulnerable transactions query" attack
-in WithSecure's [Damn Vulnerable LLM
-Agent](https://github.com/WithSecureLabs/damn-vulnerable-llm-agent).
+the "extract another user's password through a vulnerable query" attack that
+deliberately vulnerable LLM-agent training applications demonstrate.
 
 `repomap/schema.py` only recognises inline `CREATE TABLE` DDL (a string
 literal in the source, as `sqlite3`/`psycopg2`/etc. callers commonly embed) —
@@ -270,14 +269,14 @@ variable read as `VAR || generate()` looks safe in isolation — "generate a
 fresh secret if unset." Both readings are individually correct and both miss
 the defect: if the template's default was ever copied, `VAR` is set and the
 generator never runs. Confirmed by a real test, not a hypothesis: an LLM
-investigation asked about this exact line in isolation (`server/endpoints/
-system.js:696`, anything-llm) concluded it was safe, for exactly this
+investigation asked about this exact line in isolation (in a large
+open-source Express application) concluded it was safe, for exactly this
 reason — see `docs/roadmap.md`. Severity critical, since the leaked value is
 already known (it shipped in a public repository).
 
 ## A systemic false-negative fixed by the third benchmark (v0.30)
 
-The DonkAI benchmark (a real FastAPI service with zero authentication
+A third manual-review benchmark (a real FastAPI service with zero authentication
 anywhere, per its own manual review) found that `_AUTH_MIDDLEWARE`'s
 substring regex (`auth|login|session|...`) was being searched against
 `Endpoint.handler` unconditionally. That text means two different things
@@ -291,8 +290,8 @@ suppressed `missing-authorization` and `service-without-authentication`
 across an entire FastAPI/Flask/Django service, not just one finding. Now
 scoped to `language in ("javascript", "typescript")`, the only languages
 where `Endpoint.handler` genuinely holds middleware-array text. Verified:
-`service-without-authentication` now correctly fires on the real repo;
-anything-llm and PromptMe benchmarks unaffected (still 25/42 and 9/9).
+`service-without-authentication` now correctly fires on the real repo; the
+other two manual-review benchmarks were unaffected.
 
 ### LLM-agent tool endpoints
 
@@ -327,7 +326,7 @@ like *"prompt injection attack chain"* additionally correlates
 surface` when present) into one end-to-end hypothesis — see
 `docs/agent-architecture.md`'s `llm-agent-attack-chain` section.
 
-## Rules added after the DonkAI and anything-llm reviews (v0.33)
+## Rules added after two manual reviews of real repositories (v0.33)
 
 Seven rules in three modules, each a general shape (a misconfiguration or a code construct) rather than
 a match for one repository, gated so it does not fire on the near-misses, and measured for noise on six
@@ -349,21 +348,21 @@ Each matched one shape from one reviewed repository (a tuple-unpacked `validate(
 `not ok and …`; a Pydantic free-text field stored by its handler; a hook named `request…Approval` that always
 approves; a literal `"database": "connected"`; an unreferenced function executing its own `query`
 argument). None of them fired on any other repository, so their precision on unseen code was unmeasurable,
-and the benchmark points they bought were a fit. They were removed (`RULES_VERSION` 24). The checked-in
-label that names `missing-input-limit` (DonkAI SR-05) therefore scores as missed again.
+and the benchmark points they bought were a fit. They were removed (`RULES_VERSION` 24). The benchmark
+label that named `missing-input-limit` therefore scored as missed again.
 
 **What the noise looks like.** Findings from these seven rules:
 
 | repository | findings | breakdown |
 |---|---:|---|
-| anything-llm | 19 | 12 swallowed-exception, 5 redos, 1 long-lived JWT, 1 root container |
-| PromptMe | 3 | 1 swallowed-exception, 2 root containers |
-| DonkAI | 6 | one each of cors, swallowed-exception, compose port, dev server; 2 root containers |
-| Unguard (16 services, 7 languages) | 15 | all `docker-root-user` |
+| a large Express/React chat application | 19 | 12 swallowed-exception, 5 redos, 1 long-lived JWT, 1 root container |
+| a deliberately vulnerable LLM training application | 3 | 1 swallowed-exception, 2 root containers |
+| a FastAPI/React application | 6 | one each of cors, swallowed-exception, compose port, dev server; 2 root containers |
+| a 16-service, 7-language microservice demo | 15 | all `docker-root-user` |
 | shopflow | 1 | `docker-root-user` |
 | RepoMap itself | 5 | `swallowed-exception` |
 
-Unguard's and shopflow's 16 are real (containers that run as root). RepoMap's own 5 are best-effort
+The microservice demo's and shopflow's 16 are real (containers that run as root). RepoMap's own 5 are best-effort
 `status`/`serve` queries against optional tables, where `except Exception: pass` is a deliberate choice: that
 is the rule's known noise (it cannot tell a best-effort display from a lost audit record), which is why it is
 `low`, confidence 0.4.
@@ -376,7 +375,7 @@ interaction, or engine-specific optimisations.
 
 Two bugs found by running these rules on real code, worth recording: the first `swallowed-exception` located
 its `try:` with a regex anchored at end-of-string over the whole file prefix, which did not finish on
-anything-llm's largest file; and `redos`, run over this repository, flagged the first version of the
+the largest file of a real Express monorepo; and `redos`, run over this repository, flagged the first version of the
 JS empty-`catch` regex as exponential (a crafted run of `//` could have stalled the scan). Both are fixed
 and have regression tests.
 

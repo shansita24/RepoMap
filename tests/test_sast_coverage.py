@@ -108,9 +108,10 @@ def test_candidates_come_from_the_rule_engine_and_none_in_blind_mode(tmp_path):
 def test_no_enumeration_code_names_a_benchmark():
     root = Path(S.__file__).parent
     for name in ("surfaces.py", "coverage.py", "knowledge.py", "tools.py", "agent.py", "lead.py"):
-        text = (root / name).read_text(encoding="utf-8").lower()
-        for banned in ("donkai", "anything-llm", "anythingllm", "promptme", "sr-0"):
-            assert banned not in text, (name, banned)
+        text = (root / name).read_text(encoding="utf-8")
+        from repomap.banned_names import scan_text
+        assert scan_text(text, path=name) == [], name           # no repository or organisation name (repomap/banned_names.py)
+        assert "sr-0" not in text.lower(), name
 
 
 # ---------------------------------------------------------------------------

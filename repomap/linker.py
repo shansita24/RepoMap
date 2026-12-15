@@ -157,7 +157,7 @@ class ServiceIndex:
 
     def match_host(self, host: str) -> list[ServiceFacts]:
         """A host / DNS name -> the service it names: exact, then `<release>-<name>`
-        (a Deployment named `unguard-user-auth-service`), then by core tokens. A *public*
+        (a Deployment named `shop-user-auth-service`), then by core tokens. A *public*
         name (`api.stripe.com`) matches only a full-host alias or a first-label alias the
         user chose: its first label belongs to whoever owns the domain."""
         full, first = host_labels(host)

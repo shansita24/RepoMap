@@ -160,26 +160,27 @@ def test_multi_repo_tools_expose_the_service_graph():
 # benchmark ground truth
 # ---------------------------------------------------------------------------
 
-def test_ground_truth_has_all_sixty_findings_with_the_required_fields():
-    rows = B.load_truth()
-    from collections import Counter
-    assert Counter(r["benchmark"] for r in rows) == {"donkai": 9, "promptme": 9, "anything-llm": 42} and len(rows) == 60
-    need = {"benchmark", "finding_id", "title", "description", "severity", "files", "lines", "security_category",
-            "known_evidence", "current_detection"}
-    for r in rows:
-        assert need <= set(r), r["finding_id"]
-        assert r["files"] and len(r["description"]) > 30 and isinstance(r["current_detection"], bool)
-    ids = {(r["benchmark"], r["finding_id"]) for r in rows}
-    assert len(ids) == 60
+def _truth_file(tmp_path, rows=None, checkouts=None):
+    rows = rows if rows is not None else [
+        {"benchmark": "demo-app", "finding_id": f"F-{i}", "title": f"t{i}", "files": ["app.py"]} for i in range(9)]
+    path = tmp_path / "truth.json"
+    path.write_text(json.dumps({"findings": rows, **({"checkouts": checkouts} if checkouts else {})}), "utf-8")
+    return path
 
 
-def test_ground_truth_agrees_with_the_frozen_label_files():
-    rows = B.load_truth()
-    labels = Path(B.__file__).resolve().parents[2] / "evaluation" / "benchmarks"
-    for bench, fn in (("donkai", "donkai.json"), ("promptme", "promptme.json"), ("anything-llm", "anything_llm.json")):
-        lab = {f["id"]: f for f in json.loads((labels / fn).read_text("utf-8"))["findings"]}
-        for r in (x for x in rows if x["benchmark"] == bench):
-            assert r["title"] == lab[r["finding_id"]]["title"] and r["files"] == [l["file"] for l in lab[r["finding_id"]]["locations"]]
+def test_benchmark_names_and_checkouts_come_only_from_the_supplied_truth_file(tmp_path):
+    rows = [{"benchmark": "beta", "finding_id": "1"}, {"benchmark": "alpha", "finding_id": "2"},
+            {"benchmark": "beta", "finding_id": "3"}]
+    path = _truth_file(tmp_path, rows, checkouts={"alpha": "alpha-*"})
+    assert B.benchmark_names(B.load_truth(path)) == ("beta", "alpha")
+    root = tmp_path / "repos"
+    (root / "alpha-1.2").mkdir(parents=True)
+    (root / "beta").mkdir()
+    globs = B.checkout_globs(path)
+    assert B.find_checkout("alpha", root, globs) == root / "alpha-1.2"      # the file's glob
+    assert B.find_checkout("beta", root, globs) == root / "beta"            # default: a folder named after the benchmark
+    assert B.find_checkout("gamma", root, globs) is None
+    assert not hasattr(B, "BENCHMARKS") and not hasattr(B, "DEFAULT_TRUTH")  # nothing about a real repository is built in
 
 
 def test_the_agent_package_never_imports_the_ground_truth():
@@ -248,14 +249,14 @@ def test_only_confirmed_findings_count_unless_likely_is_requested():
 # ---------------------------------------------------------------------------
 
 def test_blind_scan_receives_nothing_from_the_ground_truth(tmp_path):
-    repo = tmp_path / "donk"
+    repo = tmp_path / "demo"
     from _sast_support import build
     build(repo, IDOR)
-    truth = [dict(TRUTH, benchmark="donkai", files=["app/routers/orders.py"], title="Zebra-unique-title-9000",
+    truth = [dict(TRUTH, benchmark="demo-app", files=["app/routers/orders.py"], title="Zebra-unique-title-9000",
                   description="quokka-unique-description-7000 about orders.py")]
     no = {"match": False, "reason": "x"}
     model = Scripted(investigator=[PLAN, act("list_endpoints"), FINISH] * 80, fast=[no] * 20)
-    runs = B.run_repo("donkai", repo, truth, router_for(model), blind=True, budget=Budget(require_answers=False, max_steps=5), parallel=1,
+    runs = B.run_repo("demo-app", repo, truth, router_for(model), blind=True, budget=Budget(require_answers=False, max_steps=5), parallel=1,
                       cache_dir=tmp_path / "c", progress=lambda m: None)
     # the scoring judge runs after the scan and must see the reviewer's finding to compare with; the scan must not
     scan_calls = [c for c in model.calls if "REVIEWER FINDING" not in c[-1]["content"]]
@@ -267,17 +268,18 @@ def test_blind_scan_receives_nothing_from_the_ground_truth(tmp_path):
 
 
 def test_run_benchmark_reports_a_missing_checkout_instead_of_inventing_a_score(tmp_path):
-    runs, text = B.run_benchmark(router_for(Scripted()), which=("donkai",), checkout_root=tmp_path / "none", paths={})
+    runs, text = B.run_benchmark(router_for(Scripted()), truth_path=_truth_file(tmp_path), which=("demo-app",),
+                                 checkout_root=tmp_path / "none", paths={})
     assert runs[0].error and "no checkout found" in text and "AI findings: 0/9" in text
 
 
 def test_report_layout_matches_the_specified_shape(tmp_path):
-    r = B.RepoRun("donkai", 9, ScanResult(metrics={"confirmed": 5, "likely": 1, "uncertain": 1, "rejected": 2, "steps": 40,
+    r = B.RepoRun("demo-app", 9, ScanResult(metrics={"confirmed": 5, "likely": 1, "uncertain": 1, "rejected": 2, "steps": 40,
                                                    "tool_calls": 30, "tokens_in": 1000, "tokens_out": 200}), native="5/9")
     r.matches["confirmed"] = [B.Match(f"SR-0{i}", "t", "id" if i < 7 else None) for i in range(9)]
     r.matches["likely_or_better"] = r.matches["confirmed"]
     text = B.format_report([r], blind=True, router_desc={"reasoning": "m", "fast": "m"}, judge="model")
-    for needle in ("RepoMap Agentic SAST", "donkai", "Native context: 5/9", "AI findings: 7/9", "Coverage: 77%", "TOTAL",
+    for needle in ("RepoMap Agentic SAST", "demo-app", "Native context: 5/9", "AI findings: 7/9", "Coverage: 77%", "TOTAL",
                    "Detected: 7/9", "BLIND evaluation"):
         assert needle in text, needle
 
@@ -298,11 +300,13 @@ def test_cli_agentic_without_any_provider_is_a_clear_error_not_a_fake_scan(tmp_p
     assert not (tmp_path / ".repomap" / "agentic-sast.txt").exists()
 
 
-def test_cli_benchmark_rejects_unknown_repos(capsys, monkeypatch):
+def test_cli_benchmark_rejects_unknown_repos(capsys, monkeypatch, tmp_path):
     from repomap.sast import providers as P
     monkeypatch.setattr(P.OllamaProvider, "installed_models", staticmethod(lambda base_url=None: [{"name": "m:7b", "details": {"parameter_size": "7B"}}]))
-    assert main(["benchmark", "sast", "--repos", "nope"]) == 2
+    assert main(["benchmark", "sast", "--truth", str(_truth_file(tmp_path)), "--repos", "nope"]) == 2
     assert "unknown benchmark" in capsys.readouterr().err
+    assert main(["benchmark", "sast", "--truth", str(tmp_path / "missing.json")]) == 2
+    assert "no ground-truth file" in capsys.readouterr().err
 
 
 def test_load_findings_reads_the_saved_report_shape_and_judges_it_like_a_live_run(tmp_path):
@@ -317,7 +321,7 @@ def test_load_findings_reads_the_saved_report_shape_and_judges_it_like_a_live_ru
 
 
 def test_comparison_table_lists_each_reviewed_finding_for_native_blind_and_agentic():
-    r = B.RepoRun("donkai", 3, ScanResult())
+    r = B.RepoRun("demo-app", 3, ScanResult())
     r.matches["confirmed"] = [B.Match("SR-01", "a", "x"), B.Match("SR-02", "b", None), B.Match("SR-03", "c", "y")]
     r.native_matches = [B.Match("SR-01", "a", "n"), B.Match("SR-02", "b", None), B.Match("SR-03", "c", None)]
     blind = [B.Match("SR-01", "a", "q"), B.Match("SR-02", "b", None), B.Match("SR-03", "c", None)]

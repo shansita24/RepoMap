@@ -261,8 +261,8 @@ scenarios (new flaw, untouched old flaw, shifted lines, new caller of an
 unchanged sink, removed sanitizer, fix) the two modes agree exactly
 (`tests/test_prslice.py`).
 
-**Replayed on a real history:** every commit of OWASP PromptMe (49 with a
-parent) as a pull request against its parent, `--scope new` vs `--scope
+**Replayed on a real history:** every commit of a small, deliberately
+vulnerable open-source application (49 with a parent) as a pull request against its parent, `--scope new` vs `--scope
 slice`: 48 identical new/worsened verdicts, 1 differing only by a
 whole-repository rule (`compiled-bytecode-committed`, left to the full scan by
 design), 0 real differences; 392 s vs 124 s in total. The first replay found
@@ -272,13 +272,12 @@ out, so their own checks never ran. Every changed file is now in the slice, and
 the slice trees are git repositories, so "is this file committed?" checks see
 them.
 
-**At scale:** the 30 most recent commits of anything-llm (5,697 tracked
-files) replayed the same way: 30 identical new/worsened verdicts, 0
-differences, including the 3 commits that introduced findings (one an SSRF
-at `server/utils/agents/aibitat/plugins/web-browsing.js:1841`, with a slice of
-130 files). Slices held 1 to 130 files, median 14. 6,216 s vs 627 s in total: about 3.5 minutes against 21 seconds per
-pull request, 9.9x faster. Result:
-`docs/known_answer_runs/replay_anything_llm_new_vs_slice.json`.
+**At scale:** the 30 most recent commits of a large open-source JavaScript
+application (several thousand tracked files) replayed the same way: 30 identical
+new/worsened verdicts, 0 differences, including the 3 commits that introduced
+findings (one an SSRF, with a slice of 130 files). Slices held 1 to 130 files,
+median 14. 6,216 s vs 627 s in total: about 3.5 minutes against 21 seconds per
+pull request, 9.9x faster. The harness is `evaluation/replay/`.
 
 Not followed by the slice (so left to the full scan): middleware registered in
 another file that protects routes the change did not touch, values read from

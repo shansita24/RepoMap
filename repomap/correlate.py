@@ -2,7 +2,7 @@
 finding this scan already produces, only from combining two independently-
 true facts.
 
-The motivating case (SR-01 from a manual review of anything-llm):
+The motivating case (a defect found in a manual review of an open-source application):
 `env_templates.py` already flags `JWT_SECRET` as a secret shipped with a
 literal default in `.env.example` — a real finding on its own. Separately,
 `JWTSecret: process.env.JWT_SECRET || v4()` reads, in isolation, as *safe*:

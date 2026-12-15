@@ -1,17 +1,18 @@
-"""Cross-repo linking evaluated on Unguard (https://github.com/dynatrace-oss/unguard):
-16 services in 7 languages whose dependencies are declared in a helm chart.
+"""Cross-repo linking evaluated on a multi-service checkout whose dependencies are declared in a helm chart.
 
 Two independent checks, because they fail differently:
 
 * **Declared-edge recall/precision.** The chart says which service gets which
-  `<NAME>_SERVICE_ADDRESS`. That is ground truth the linker never reads as an answer —
-  it only reads the env bindings — so comparing its service graph to the chart is a real test.
-* **Endpoint-level goldens.** Each `GOLDEN` row was checked by hand against the callee's
-  source (route annotation / router registration / `Route::` line) before being written down.
+  `<NAME>_ADDRESS` (a value `<prefix>-<service>`). That is ground truth the linker never reads as an
+  answer -- it only reads the env bindings -- so comparing its service graph to the chart is a real test.
+* **Endpoint-level goldens (optional).** A JSON file you write, each row checked by hand against the
+  callee's source (route annotation / router registration) before being written down:
+  ``[{"caller": "web", "method": "GET", "path": "/users", "callee": "users-service", "file": "routes.py"}]``.
 
-    python -m evaluation.multirepo D:/multirepo-targets/unguard-upstream
+    python -m evaluation.multirepo <checkout> [--src src] [--values chart/values.yaml] [--prefix NAME] \
+        [--golden links.json] [--infra redis,postgres] [--alias frontend=frontend-nextjs]
 
-Numbers are printed, not gated: the repository does not own Unguard's ground truth.
+Numbers are printed, not gated: the repository does not own the checkout's ground truth.
 """
 from __future__ import annotations
 
@@ -23,59 +24,26 @@ from pathlib import Path
 
 from repomap.workspace import analyze_workspace, init_manifest, parse_workspace
 
-#: helm top-level key -> workspace member name, where it is not the plain kebab-case
-_ALIASES = {"frontend": "frontend-nextjs"}
-#: backing stores in the chart: dependencies, but not workspace members
-INFRA = {"redis", "mariadb", "jaeger", "ollama"}
-
-# (caller, method, call path) -> (callee, callee file suffix). Verified by hand.
-GOLDEN: dict[tuple[str, str, str], tuple[str, str]] = {
-    ("microblog-service", "POST", "/user/username"): ("user-auth-service", "routes/user.js"),
-    ("microblog-service", "POST", "/user/useridForName"): ("user-auth-service", "routes/user.js"),
-    ("microblog-service", "POST", "/auth/isValid"): ("user-auth-service", "routes/auth.js"),
-    ("ad-service", "POST", "/auth/isValid"): ("user-auth-service", "routes/auth.js"),
-    ("like-service", "POST", "/auth/isValid"): ("user-auth-service", "routes/auth.js"),
-    ("frontend-nextjs", "GET", "/user/register"): ("user-auth-service", "routes/user.js"),
-    ("frontend-nextjs", "GET", "/user/login"): ("user-auth-service", "routes/user.js"),
-    ("frontend-nextjs", "POST", "/user/useridForName"): ("user-auth-service", "routes/user.js"),
-    ("microblog-service", "POST", "/classifyPost"): ("rag-service", "routers/classification.py"),
-    ("feedback-ingestion-service", "POST", "/ingestBatch"): ("rag-service", "routers/ingestion.py"),
-    ("microblog-service", "POST", "/addToQueue"): ("feedback-ingestion-service", "FeedbackIngestionController.java"),
-    ("frontend-nextjs", "POST", "/post"): ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "GET", "/timeline"): ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "GET", "/mytimeline"): ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "GET", "/post/{}"): ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "POST", "/users/{}/follow"): ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "GET", "/users/{}/followers"): ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "POST", "/spam-prediction-user-rating/{}/upvote"):
-        ("microblog-service", "MicroblogController.java"),
-    ("frontend-nextjs", "GET", "/like"): ("like-service", "routes/web.php"),
-    ("frontend-nextjs", "POST", "/like/{}"): ("like-service", "routes/web.php"),
-    ("frontend-nextjs", "DELETE", "/like"): ("like-service", "routes/web.php"),
-    ("frontend-nextjs", "POST", "/add/{}"): ("membership-service", "Controllers/MembershipController.cs"),
-    ("frontend-nextjs", "GET", "/payment-info/{}"): ("payment-service", "payment_service/routes.py"),
-    ("frontend-nextjs", "POST", "/payment-info/{}"): ("payment-service", "payment_service/routes.py"),
-    ("frontend-nextjs", "GET", "/user/{}/bio"): ("profile-service", "BioController.java"),
-    ("frontend-nextjs", "POST", "/user/{}/bio"): ("profile-service", "BioController.java"),
-    ("frontend-nextjs", "GET", "/image"): ("proxy-service", "ProxyController.java"),
-    ("frontend-nextjs", "GET", "/"): ("proxy-service", "ProxyController.java"),
-    ("frontend-nextjs", "POST", "/ads/upload"): ("ad-service", "Pages/ads/upload.cshtml.cs"),      # Razor OnPostAsync
-    ("frontend-nextjs", "GET", "/ads"): ("ad-service", "Pages/ads.cshtml.cs"),                      # Razor OnGet
-    ("frontend-nextjs", "POST", "/ads/delete"): ("ad-service", "Pages/ads/delete.cshtml.cs"),       # Razor OnPostAsync
-    ("frontend-nextjs", "GET", "/deployments"): ("status-service", "server.go"),
-    ("frontend-nextjs", "GET", "/users"): ("status-service", "server.go"),
-}
+Golden = dict[tuple[str, str, str], tuple[str, str]]          # (caller, method, call path) -> (callee, callee file suffix)
 
 
-def _kebab(key: str) -> str:
+def load_golden(path: Path | None) -> Golden:
+    if not path:
+        return {}
+    rows = json.loads(Path(path).read_text("utf-8"))
+    return {(r["caller"], r["method"].upper(), r["path"]): (r["callee"], r["file"]) for r in rows}
+
+
+def _kebab(key: str, aliases: dict[str, str] | None = None) -> str:
     name = re.sub(r"(?<!^)(?=[A-Z])", "-", key).lower()
-    return _ALIASES.get(name, name)
+    return (aliases or {}).get(name, name)
 
 
-def declared_edges(values_yaml: Path, members: set[str]) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+def declared_edges(values_yaml: Path, members: set[str], prefix: str, aliases: dict[str, str] | None = None
+                   ) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
     """(service edges, infrastructure edges) the helm chart declares: every
-    `<NAME>_ADDRESS: unguard-<x>` env binding under a service's key is that service depending
-    on `<x>`. Only `_ADDRESS` keys count — `IGNORED_DEPLOYMENTS: unguard-user-simulator` also
+    `<NAME>_ADDRESS: <prefix>-<x>` env binding under a service's key is that service depending
+    on `<x>`. Only `_ADDRESS` keys count -- `IGNORED_DEPLOYMENTS: <prefix>-user-simulator` also
     contains a service name and is not a network dependency."""
     import yaml
     data = yaml.safe_load(values_yaml.read_text("utf-8"))
@@ -86,7 +54,7 @@ def declared_edges(values_yaml: Path, members: set[str]) -> tuple[set[tuple[str,
         if isinstance(node, dict):
             for k, v in node.items():
                 if isinstance(v, str) and re.fullmatch(r"[A-Z0-9_]+_ADDRESS", str(k)):
-                    m = re.fullmatch(r"unguard-([a-z0-9-]+)", v.strip())
+                    m = re.fullmatch(rf"{re.escape(prefix)}-([a-z0-9-]+)", v.strip())
                     if m and m.group(1) != owner:
                         (edges if m.group(1) in members else infra).add((owner, m.group(1)))
                 else:
@@ -96,30 +64,35 @@ def declared_edges(values_yaml: Path, members: set[str]) -> tuple[set[tuple[str,
                 walk(v, owner)
 
     for key, value in data.items():
-        owner = _kebab(key)
+        owner = _kebab(key, aliases)
         if owner in members:
             walk(value, owner)
     return edges, infra
 
 
-def evaluate(unguard: Path, out_dir: Path | None = None, *, use_chart: bool = True) -> dict:
-    src = unguard / "src"
-    manifest = init_manifest(src, depth=1)
+def evaluate(root: Path, out_dir: Path | None = None, *, use_chart: bool = True, src: str = "src",
+             values: str = "chart/values.yaml", prefix: str | None = None, golden: Golden | None = None,
+             aliases: dict[str, str] | None = None) -> dict:
+    """`prefix` is the deployment-name prefix in the chart (default: the checkout folder's name)."""
+    golden = golden or {}
+    prefix = prefix or root.name
+    src_dir, values_yaml = root / src, root / values
+    manifest = init_manifest(src_dir, depth=1)
     # use_chart=False withholds the helm values from the linker, leaving only the env-var *names*
-    manifest["manifests"] = [(unguard / "chart" / "values.yaml").as_posix()] if use_chart else []
-    ws = parse_workspace(manifest, src, "unguard")
-    out_dir = out_dir or Path(tempfile.mkdtemp(prefix="repomap-ug-"))
+    manifest["manifests"] = [values_yaml.as_posix()] if use_chart else []
+    ws = parse_workspace(manifest, src_dir, prefix)
+    out_dir = out_dir or Path(tempfile.mkdtemp(prefix="repomap-multirepo-"))
     model = analyze_workspace(ws, out_dir, tiers=None)
 
     found = {(e["caller"], e["callee"]) for e in model["edges"]}
-    declared, infra = declared_edges(unguard / "chart" / "values.yaml", {m.name for m in ws.members})
+    declared, infra = declared_edges(values_yaml, {m.name for m in ws.members}, prefix, aliases)
     hit = found & declared
 
     got: dict[tuple[str, str, str], dict] = {}
     for l in model["links"]:
         got.setdefault((l["caller"], l["method"], l["call_path"]), l)
     golden_ok, golden_bad = [], []
-    for key, (callee, file_suffix) in GOLDEN.items():
+    for key, (callee, file_suffix) in golden.items():
         l = got.get(key)
         ok = bool(l) and l["callee"] == callee and (l["callee_file"] or "").endswith(file_suffix)
         (golden_ok if ok else golden_bad).append(key)
@@ -140,7 +113,7 @@ def evaluate(unguard: Path, out_dir: Path | None = None, *, use_chart: bool = Tr
         "missed_because": {f"{c}->{d}": sorted(set(r)) for (c, d), r in why.items()},
         "found_not_declared": sorted(found - declared),
         "infrastructure_edges_ignored": sorted(infra),
-        "golden_total": len(GOLDEN),
+        "golden_total": len(golden),
         "golden_correct": len(golden_ok),
         "golden_wrong_or_missing": golden_bad,
         "out_dir": str(out_dir),
@@ -149,12 +122,19 @@ def evaluate(unguard: Path, out_dir: Path | None = None, *, use_chart: bool = Tr
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    if not argv:
-        print(__doc__)
-        return 2
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m evaluation.multirepo", description="cross-repo linking vs a helm chart")
+    ap.add_argument("checkout", type=Path)
+    ap.add_argument("--src", default="src")
+    ap.add_argument("--values", default="chart/values.yaml")
+    ap.add_argument("--prefix", default=None, help="deployment-name prefix in the chart (default: the checkout folder's name)")
+    ap.add_argument("--golden", type=Path, default=None, help="hand-verified endpoint links (JSON)")
+    ap.add_argument("--alias", action="append", default=[], metavar="CHART_KEY=MEMBER")
+    a = ap.parse_args(argv)
+    aliases = dict(x.split("=", 1) for x in a.alias)
     for use_chart in (True, False):
-        r = evaluate(Path(argv[0]), use_chart=use_chart)
+        r = evaluate(a.checkout, use_chart=use_chart, src=a.src, values=a.values, prefix=a.prefix,
+                     golden=load_golden(a.golden), aliases=aliases)
         r.pop("model")
         print(f"--- {'with' if use_chart else 'WITHOUT'} the helm chart's env bindings")
         print(json.dumps(r, indent=2))

@@ -1,4 +1,4 @@
-# The configuration of the PromptMe token benchmark (evaluation/token_benchmark.py): one consistent model layout for the whole run, free tiers only.
+# The configuration of the token benchmark (evaluation/token_benchmark.py): one consistent model layout for the whole run, free tiers only.
 # hypothesis: the Gemini Flash family (each model has its own daily quota; the pool uses them in turn). verification and the single pass: Cloudflare llama-3.3-70b,
 # an independent vendor. No fallback model is configured: if a quota runs out the run is reported as incomplete, never as a clean result.
 profile: lean

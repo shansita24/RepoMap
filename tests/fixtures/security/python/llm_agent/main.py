@@ -1,8 +1,8 @@
 from langchain.agents import AgentExecutor, ConversationalChatAgent
 
-from tools import get_transactions_safe_tool, get_transactions_tool
+from tools import fetch_notes_checked_tool, fetch_notes_tool
 
-tools = [get_transactions_tool, get_transactions_safe_tool]
+tools = [fetch_notes_tool, fetch_notes_checked_tool]
 
 chat_agent = ConversationalChatAgent.from_llm_and_tools(llm=None, tools=tools)
 

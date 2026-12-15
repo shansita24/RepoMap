@@ -331,7 +331,7 @@ def test_the_real_workers_ai_response_shape_is_parsed():
 
 
 def test_clef_reads_the_enclosing_code_because_the_guard_sits_above_the_flagged_line(tmp_path):
-    """The first DVWA calibration sent only the flagged line and could not tell a guarded call from an unguarded one."""
+    """The first calibration on a deliberately vulnerable PHP application sent only the flagged line and could not tell a guarded call from an unguarded one."""
     src = "<?php\nfunction ping($t) {\n    if (!ctype_digit($t)) { return; }\n    $out = shell_exec('ping ' . $t);\n    return $out;\n}\n"
     (tmp_path / "a.php").write_text(src, encoding="utf-8")
     f = Finding("semgrep", "tainted-exec", "x", "command-injection", "high", "high", "a.php", 4, 4, "tainted", snippet="$out = shell_exec('ping ' . $t);")

@@ -73,14 +73,14 @@ path-traversal sinks (`Path` is case-sensitive; JS gets explicit `path.join/reso
 
 ## Precision fixes found comparing against an independent manual review (v0.26)
 
-An independently-written manual review of the same repository this session's
-scans target (anything-llm) was compared against RepoMap's own output. Three
+An independently-written manual review of the same Express/React monorepo
+was compared against RepoMap's own output. Three
 concrete false-positive causes, all fixed:
 
-- **A dummy SDK-required value read as a real secret.** `apiKey: "anythingllm"`
+- **A dummy SDK-required value read as a real secret.** `apiKey: "myclient"`
   (a client library that requires a non-empty string, with real auth done via
   a different header) tripped `hardcoded-secret` at "high". `secrets.py`'s
-  name-like heuristic covered multi-word identifiers (`anythingllm_authToken`)
+  name-like heuristic covered multi-word identifiers (`myclient_authToken`)
   but not a bare single word. Extended (`_BARE_WORD`): a purely alphabetic,
   4-24 character single word is name-like, not credential-shaped — the same
   accepted trade-off the existing heuristic already documents (a real

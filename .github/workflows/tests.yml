@@ -1,0 +1,49 @@
+name: tests
+
+# RepoMap's own checks: no repository- or organisation-specific name anywhere in the repository, then the test suite.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  banned-names:
+    name: no repository-specific names
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - name: check rules, prompts, tests, fixtures and docs for banned names
+        env:
+          # extra names, comma-separated, kept out of the repository (Settings > Secrets > Actions)
+          REPOMAP_BANNED_NAMES: ${{ secrets.REPOMAP_BANNED_NAMES }}
+        run: python -m repomap.banned_names --root .
+
+  pytest:
+    name: test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - name: install RepoMap with test, triage and workspace extras (versions pinned by constraints.txt)
+        run: pip install -c constraints.txt -e ".[dev,triage,workspace]"
+      - name: load every parser grammar now (a grammar that cannot load fails here, not as a scattered test failure)
+        run: repomap preflight --scanners "" --grammars
+      - name: pytest
+        run: python -m pytest -q

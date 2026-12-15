@@ -149,7 +149,7 @@ def test_categories_come_from_rule_id_cwe_and_message_not_a_single_word():
 
 
 def test_real_semgrep_rule_ids_are_categorized_from_the_rule_not_from_stray_words_in_the_message():
-    """Four real misses from a live DonkAI run: each was filed under the wrong category by matching free text."""
+    """Four real misses from a live run: each was filed under the wrong category by matching free text."""
     cases = [("yaml.github-actions.security.github-actions-mutable-action-tag", "CWE-1357 CWE-353", "Pin the action to a commit SHA, "
              "an attacker could execute code", "dependency"),
              ("python.fastapi.security.wildcard-cors.wildcard-cors", "CWE-942", "Wildcard origin allows any site; may allow injection of requests", "configuration"),

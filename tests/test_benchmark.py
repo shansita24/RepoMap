@@ -48,9 +48,14 @@ def test_rule_match_needs_the_right_file_and_suppressed_findings_do_not_count(tm
 def test_shipped_labels_are_well_formed():
     labels = json.loads(benchmark.DEFAULT_LABELS.read_text("utf-8"))
     ids = [f["id"] for f in labels["findings"]]
-    assert ids == [f"SR-{i:02d}" for i in range(1, 43)]
+    assert ids == [f"B-{i:02d}" for i in range(1, 6)]
     kinds = {"pattern", "config", "absence", "sibling", "logic"}
     assert all(f["kind"] in kinds and f["locations"] for f in labels["findings"])
+    repo = benchmark.DEFAULT_LABELS.parents[2] / labels["repo"]          # every cited line exists in the made-up repository
+    for f in labels["findings"]:
+        for loc in f["locations"]:
+            n = len((repo / loc["file"]).read_text("utf-8").splitlines())
+            assert all(1 <= x <= n for x in loc["lines"]), (f["id"], loc)
 
 
 def test_capability_split_and_compare(tmp_path: Path):

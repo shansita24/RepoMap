@@ -225,7 +225,7 @@ def test_dedup_external_only_never_gets_native_confidence_boost():
 
 def test_dedup_never_collapses_two_same_engine_findings_at_the_same_line():
     # reproduces a real bug found comparing repomap against a full manual
-    # review of OWASP PromptMe: Checkov reports both CKV_DOCKER_2 (missing
+    # review of a deliberately vulnerable application: Checkov reports both CKV_DOCKER_2 (missing
     # HEALTHCHECK) and CKV_DOCKER_3 (runs as root) on the same Dockerfile at
     # the same line range. Neither check_type is in checkov.py's category
     # table, so both fall back to the same generic category -- before this

@@ -78,13 +78,13 @@ def test_pipeline_findings_become_judgeable_findings_with_their_verdict_class():
 
 def test_the_report_lists_every_reference_with_its_layer_and_candidates():
     rows = run([REF, DIR_REF], [F("challenges/a/app2.py", 44, state="REFUTED")])
-    text = TB.format_report("promptme", rows, {"models": {"hypothesis": "luna"}}, None)
+    text = TB.format_report("demo-app", rows, {"models": {"hypothesis": "luna"}}, None)
     assert "detected: 0/2" in text and "SR-02" in text and "VERIFICATION" in text and "SR-06" in text and "SCANNER" in text
     assert "misses by layer:" in text and "semgrep r challenges/a/app2.py:44-44" in text
 
 
 # ---------------------------------------------------------------------------
-# relevance: a nearby finding about a DIFFERENT issue is not progress (this mislabelled SR-07 in the first PromptMe diagnosis)
+# relevance: a nearby finding about a DIFFERENT issue is not progress (this mislabelled a reference in an early diagnosis)
 # ---------------------------------------------------------------------------
 
 def test_a_nearby_finding_about_a_different_defect_is_a_scanner_miss_not_a_verification_miss():

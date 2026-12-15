@@ -51,17 +51,16 @@ backed, but evidence-backed is not the same as proven.
   name), still fires — the taint engine sees "dynamic SQL construction," not
   whether that specific value is ever attacker-reachable (no inter-procedural
   resolution that deep). Confirmed live scanning a real public repo
-  (`server/utils/vectorDbProviders/pgvector/index.js` in
-  github.com/Mintplex-Labs/anything-llm): a query built from
-  `` `SELECT COUNT(id) FROM "${PGVector.tableName()}"` `` fires as `sqli`,
+  (a vector-store helper in a large Express application): a query built from
+  `` `SELECT COUNT(id) FROM "${VectorStore.tableName()}"` `` fires as `sqli`,
   and `tableName()` is almost certainly an admin-configured value, not
   per-request user input. A real finding to review, not a proven exploit.
 
 ## Hardcoded-secret scanning (`repomap/secrets.py`)
 
 - Regex + Shannon-entropy over raw file bytes, with two filename/path skips
-  added this session after real false positives were found scanning
-  github.com/Mintplex-Labs/anything-llm: an `.env.example`-shaped filename,
+  added after real false positives were found scanning a large open-source
+  chat application: an `.env.example`-shaped filename,
   and a file under a `locales/`/`i18n/`/`lang/`/`translations/` directory
   (a translated UI field label containing "password" was matching the
   `password-assignment` pattern). **Both skips are filename/path-based, not
@@ -74,11 +73,12 @@ backed, but evidence-backed is not the same as proven.
   a test fixture is still a real leak, so unlike the two skips above,
   `secrets.py` does not special-case `__tests__`/`tests/` paths even though
   they're a common source of intentionally-fake-but-secret-shaped values
-  (confirmed as real false-positive noise in the same anything-llm scan —
+  (confirmed as real false-positive noise in the same scan —
   left unfixed on purpose, reviewed by a human instead).
 - **The 600-char line cap only exempts the `private-key` pattern**, added
-  after a real Box JWT config (found comparing RepoMap against a manual
-  review of OWASP PromptMe) that embeds a full PEM block as one JSON string
+  after a real JWT service-account config (found comparing RepoMap against a
+  manual review of a deliberately vulnerable LLM training application) that
+  embeds a full PEM block as one JSON string
   value with escaped `\n` sequences — a genuine ~1900-character single
   "line". Every other pattern still skips a line over the cap, so an
   equally long line carrying, say, an AWS key instead of a PEM block is
@@ -132,7 +132,7 @@ backed, but evidence-backed is not the same as proven.
   a plain local directory copy (no `.git`) produces no findings and no
   error, just `ran=False`.
 
-## Precision heuristics added after the anything-llm comparison
+## Precision heuristics added after a manual-review comparison on a large Express monorepo
 
 Each trades a little recall for a lot of precision; all are stated so a
 reviewer knows what they hide:
@@ -146,9 +146,9 @@ reviewer knows what they hide:
 - **Test/fixture/example/docs paths and basenames (`*.test.*`, `*-test-*`,
   `demo.*`) are demoted to low**, not skipped — but a real vulnerability in a
   file that merely *looks* like a test (a production `example.js`) is demoted too.
-- **A value made only of letters joined by `_ . : -` (`anythingllm_authToken`)
+- **A value made only of letters joined by `_ . : -` (`myclient_authToken`)
   is treated as a name, not a secret.** A diceware-style passphrase is missed.
-  A dummy value that is a bare word (`apiKey: "anythingllm"`) is still flagged —
+  A dummy value that is a bare word (`apiKey: "myclient"`) is still flagged —
   nothing generic tells it from a weak real one.
 - **Interpolations count as static only if they're a no-arg call, an UPPER_CASE
   constant or `this.<prop>`.** `${someLocalVar}` is still treated as dynamic.
@@ -446,9 +446,10 @@ triggers none of them, ever:
 - **Not achievable this way:** business-logic defects (a `||` fallback that keeps
   a public secret, an approval gate that binds only a tool name), cross-file
   "this sibling lacks the check its neighbours have", and ReDoS through a
-  dynamically assembled `RegExp`. On the anything-llm benchmark (see
-  `docs/evaluation.md`) these are the 22 findings still missed; the honest
-  deterministic ceiling for a rule engine on that review is roughly 40-50%.
+  dynamically assembled `RegExp`. On the manual-review benchmark these rules
+  were tuned on (see `docs/evaluation.md`) these were the 22 findings still
+  missed; the honest deterministic ceiling for a rule engine on that review is
+  roughly 40-50%.
 - Node/Express/Prisma knowledge is hard-coded in the rules. There is no
   framework-knowledge layer (Nest, Fastify, Django, Rails, Spring) yet.
 

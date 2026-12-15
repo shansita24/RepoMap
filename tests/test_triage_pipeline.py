@@ -461,7 +461,7 @@ def test_findings_skipped_by_the_cap_are_counted_separately_from_genuinely_incon
 
 
 # ---------------------------------------------------------------------------
-# verifier failures are infrastructure failures, not verdicts (found in the first live PromptMe run)
+# verifier failures are infrastructure failures, not verdicts (found in the first live run)
 # ---------------------------------------------------------------------------
 
 class FlakyVerifier(Model):

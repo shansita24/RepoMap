@@ -37,7 +37,7 @@ def test_attack_chain_hypothesis_confirmed_deterministically(tmp_path):
     assert h["status"] == "confirmed"
     assert h["confidence"] > 0
     # deterministic (NullLLM) narrative names the real files, not invented ones
-    assert "transaction_db.py" in h["statement"] or "tools.py" in h["statement"]
+    assert "notes_store.py" in h["statement"] or "tools.py" in h["statement"]
     # both constituent findings were re-verified against the store, not just asserted
     assert any(e.startswith("chain link: finding") for e in h["evidence"])
     assert sum(1 for e in h["evidence"] if "confirmed present" in e) >= 2
@@ -48,14 +48,14 @@ def test_no_attack_chain_without_both_ingredients(tmp_path):
     a chain hypothesis — there is nothing to chain it to."""
     sub = tmp_path / "agency_only_src"
     shutil.copytree(FX, sub)
-    (sub / "transaction_db.py").write_text(
+    (sub / "notes_store.py").write_text(
         "import sqlite3\n\n"
-        "class TransactionDb:\n"
+        "class NotesStore:\n"
         "    def __init__(self):\n"
         "        self.conn = sqlite3.connect('t.db')\n\n"
-        "    def get_user_transactions(self, userId):\n"
+        "    def notes_for_customer(self, customerId):\n"
         "        cursor = self.conn.cursor()\n"
-        "        cursor.execute('SELECT * FROM Transactions WHERE userId = ?', (userId,))\n"
+        "        cursor.execute('SELECT * FROM Notes WHERE customerId = ?', (customerId,))\n"
         "        return cursor.fetchall()\n\n"
         "    def close(self):\n"
         "        self.conn.close()\n")

@@ -392,7 +392,9 @@ def test_every_persona_has_general_questions_and_none_names_a_benchmark():
     from repomap.sast.prompts import PERSONAS, QUESTIONS
     assert set(QUESTIONS) == set(PERSONAS) and all(len(v) >= 3 for v in QUESTIONS.values())
     text = json.dumps(QUESTIONS).lower()
-    for banned in ("donkai", "anything-llm", "anythingllm", "promptme", "request_counts", "sr-0"):
+    from repomap.banned_names import scan_text
+    assert scan_text(json.dumps(QUESTIONS)) == []              # no repository or organisation name (repomap/banned_names.py)
+    for banned in ("request_counts", "sr-0"):                   # nor a detail of one reviewed finding
         assert banned not in text
 
 

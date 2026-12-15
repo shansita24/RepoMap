@@ -128,20 +128,20 @@ case flagged and no pre-existing finding, as the whole-repository comparison doe
 reported the injection; the paired `sqli-credential-exposure` (which reads every table schema in the repository) is a
 whole-repository rule left to the scheduled full scan.
 
-## 3. Compared with Week 1
+## 3. Cost per candidate and what is not claimed
 
-"Week 1" is the baseline recorded before the optimization work (`docs/token-optimization-benchmark.md`, PromptMe, 4,388 lines). The workloads differ: PromptMe is a
-dense intentionally vulnerable lab; this test is 15 tiny files. Per-candidate figures are the comparable ones; totals are not.
+| | This test (lean profile, PR check) |
+|---|---|
+| Hosted tokens per candidate sent to a model | **about 4,300** (56,119 / 13, run 4) |
+| One pull request, hosted tokens | 56,119 for 13 candidates (run 4); hard cap 150,000 |
+| Run 7 (Groq qwen3.8-27b) | 7 of 8 confirmed, 1 held, 0 dismissed, 0 of 7 safe confirmed or flagged, 47,453 tokens, 425 s |
+| Wrongly dismissed real weaknesses | 1 of 8 per run in each of the three valid runs 1, 2 and 4 |
+| False alarms | 0 of 7 safe fixtures confirmed or flagged (all runs); 0 of 14 in the model-free detection test |
+| Cost in money | 0 (free tiers); the limit that matters on free tiers is the daily quota, which stopped runs 3 and 5 |
 
-| | Week 1, original pipeline | Week 1, standard pipeline | Now (lean, PR check) |
-|---|---|---|---|
-| Hosted tokens per candidate sent to a model | about 57,000 (3.7M / 65) | about 22,600 | PromptMe lean full run 8,700 (312,492 / 36); this PR test **about 4,300** (56,119 / 13, run 4) |
-| One pull request, hosted tokens | not measured | 96,779 for 5 candidates | 11,979 for 5 candidates (PromptMe PR); 56,119 for 13 candidates (this test); hard cap 150,000 |
-| Real weaknesses reviewed as true: confirmed or reported | PromptMe: 1 of 9 settled, 6 held, **2 wrongly dismissed** | | PromptMe lean: 6 of 9 settled, 1 held, **2 wrongly dismissed** (two later safeguards are unit-tested, not re-run); fixtures: 0 to 1 of 8 confirmed, 6 to 7 held, 1 dismissed |
-| Run 7 (Groq qwen3.8-27b), fixtures | | | 7 of 8 confirmed, 1 held, 0 dismissed, 0 of 7 safe confirmed or flagged, 47,453 tokens, 425 s |
-| Wrongly dismissed real weaknesses | 2 of 9 | | 2 of 9 (PromptMe); 1 of 8 per run (fixtures, in each of the three valid runs) |
-| False alarms | documented false-positive candidates refuted with evidence; no labelled set | | 0 of 7 safe fixtures confirmed or flagged (all five runs); 0 of 14 in the model-free detection test; one documented false positive in the first lean PromptMe run (`os.execv`) was fixed |
-| Cost in money | 0 (free tiers) | 0 | 0; the limit that matters on free tiers is the daily quota, which stopped runs 3 and 5 |
+Before the optimization work, the standard pipeline spent several times as many hosted tokens per candidate on a dense, intentionally
+vulnerable application, mostly the same system prompt and code re-sent on every turn of a tool loop. Per-candidate figures are the
+comparable ones; totals depend on how many findings reach a model.
 
 The Groq free tier has its own limits (tokens per minute; one request was refused as too large), so a busy repository would need a paid tier or a smaller per-call context.
 

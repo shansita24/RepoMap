@@ -65,7 +65,7 @@ repomap security ./repo --agentic                                   # Ollama if 
 repomap security ./repo --agentic --provider openai --model gpt-6-sol
 repomap security ./repo --agentic --provider anthropic --model claude-opus --sarif --html
 repomap security ./repo --agentic --multi-repo repomap.workspace.json
-repomap benchmark sast --blind --provider openai --model gpt-5.6-luna
+repomap benchmark sast --truth ground-truth.json --checkouts ~/checkouts --blind --provider openai --model gpt-5.6-luna
 ```
 
 Options: `--provider ollama|openai|anthropic`, `--model`, `--fast-model`, `--reasoning-model`, `--max-steps N`
@@ -164,11 +164,12 @@ become one finding with the combined evidence.
 
 ## Benchmark (`repomap benchmark sast`)
 
-`evaluation/benchmarks/sast_ground_truth.json` holds the 60 reviewed findings (DonkAI 9, PromptMe 9,
-anything-llm 42) as structured records (files, lines, category, description, evidence, whether the
-deterministic engine already detects it). It is read by the evaluator after a scan finishes and never by the
-agent: a test asserts that no agent module references it, and another that a blind scan sends none of the
-ground-truth text to the model. In `--blind` mode the agent receives only the repository: no labels, no
+RepoMap ships no ground truth. You supply it: `--truth <ground-truth.json>` holds the reviewed findings of
+one or more repositories as structured records (benchmark name, files, lines, category, description,
+evidence, whether the deterministic engine already detects it; format in `docs/evaluation.md`), and
+`--checkouts <dir>` is the folder that holds a checkout of each benchmark repository. The ground truth is
+read by the evaluator after a scan finishes and never by the agent: a test asserts that no agent module
+references it, and another that a blind scan sends none of the ground-truth text to the model. In `--blind` mode the agent receives only the repository: no labels, no
 rule-engine hints (`get_existing_findings` is empty), no files highlighted.
 
 Matching is semantic. For each reviewed finding the evaluator shortlists agent findings by shared files and

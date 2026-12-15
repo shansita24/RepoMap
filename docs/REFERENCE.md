@@ -310,8 +310,8 @@ flowchart LR
 - The slice reuses the content-addressed parse cache, and unchanged files are mirrored byte-for-byte into the base tree,
   so the base scan is mostly cache hits.
 
-Validation: on 79 real PRs replayed from history (PromptMe, 49 commits; anything-llm, 30), slice mode produced the same new
-and worsened findings as the whole-repository comparison and ran **9.9× faster** on anything-llm (§14).
+Validation: on 79 real PRs replayed from the history of two open-source repositories (49 and 30 commits), slice mode produced
+the same new and worsened findings as the whole-repository comparison and ran **9.9× faster** on the larger one (§14).
 
 ---
 
@@ -579,9 +579,9 @@ models per stage, thresholds and limits; see [triage.md](triage.md).
 |---|---|---|
 | Test suite | 1547 passed, 5 skipped (optional binaries, opt-in smoke) | `pytest` |
 | CLI smoke test (every command, editable and installed package) | all pass | `evaluation/smoke_cli.py` |
-| Slice vs whole-repository comparison | same new and worsened findings on 79 replayed PRs (PromptMe 49, anything-llm 30) | `docs/known_answer_runs/replay_*_new_vs_slice.json` |
-| Slice speed-up | 9.9× faster on anything-llm | same |
-| Known-answer PR benchmark | PromptMe 9/9 planted issues found | [known-answer-benchmark.md](known-answer-benchmark.md) runs 12–16 |
+| Slice vs whole-repository comparison | same new and worsened findings on 79 replayed PRs from two open-source repositories | `evaluation/replay/`, [ci-integration.md](ci-integration.md) |
+| Slice speed-up | 9.9× faster on the larger repository (several thousand tracked files) | same |
+| Known-answer PR benchmark | 0 planted weaknesses missed and 0 safe fixtures flagged on the synthetic fixtures (some held as unverified by rate limits) | [known-answer-benchmark.md](known-answer-benchmark.md) runs 12–16 |
 | Live GitHub PRs | PR #2: *Action required · review incomplete* (6 open; provider 429s listed as unresolved). PR #3: *No new issues detected* (2 fixed, deduplicated) | this repository's PRs #2 and #3 |
 | Mutation checks | breaking the cross-tool dedup key or dropping a MANIFEST rule makes its test fail | `tests/test_pr_summary.py`, `tests/test_release.py` |
 

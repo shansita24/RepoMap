@@ -136,7 +136,7 @@ reported usage, so the end-of-run summary (`repomap security --agentic` prints i
 
 ## Precision: fewer findings that are not real
 
-A manual review of PromptMe found the first report's problems were mostly *context*, not code: rules for a framework the project does not use,
+A manual review of a deliberately vulnerable LLM training application found the first report's problems were mostly *context*, not code: rules for a framework the project does not use,
 forms that do render their token, the same flag listed ten times, and exercises of an intentionally vulnerable project presented as defects.
 What is done about each (`precision.py`, `report.py`):
 
@@ -232,7 +232,8 @@ probability per option in one forward pass. Here it answers `exploitable` and `n
 ## Validation before thresholds are chosen
 
 Two experiments exist so that nothing in the routing is a guess. Both take a labelled corpus (format in
-`triage/evaluation.py`; DVWA or Juice Shop findings are the intended source):
+`triage/evaluation.py`; findings from a deliberately vulnerable application whose answers are known are the intended source, and you
+build the corpus yourself):
 
 ```bash
 repomap triage eval-clef  --corpus corpus.json --out clef.json     # precision, recall, FP/FN, calibration per threshold
@@ -264,7 +265,7 @@ different question (what can an AI find unaided) and must not be compared with t
 
 ## Verification logic v2 (`VERIFICATION_LOGIC_VERSION = "2"`)
 
-A review of a saved PromptMe run found four wrong verdicts: a credential in git history "refuted" because the file is not in the
+A review of a saved run on a deliberately vulnerable application found four wrong verdicts: a credential in git history "refuted" because the file is not in the
 working tree, a debug console accepted but waved through as "by design", a bind-all listener "refuted" because the project is a lab,
 and a `curl | bash` in a Dockerfile "refuted" by generic reasoning. The fixes:
 
@@ -307,7 +308,7 @@ else as `NOT_SELECTED` at no cost.
 
 ### The lean profile (`--profile lean`, or `profile: lean` in the YAML)
 
-The standard pipeline gives every candidate a tool-using hypothesis agent and an adversarial verifier. Measured on PromptMe, that is about 22,600 tokens per candidate,
+The standard pipeline gives every candidate a tool-using hypothesis agent and an adversarial verifier. Measured on a finding-dense, intentionally vulnerable application, that is about 22,600 tokens per candidate,
 and most of it is the same system prompt and code re-sent on every turn of a tool loop. `lean` changes how much work a candidate gets, in four ways, and says so in the report:
 
 * **Batched single pass for findings that are their own evidence (tier 0).** A debug flag, a root container, an unpinned action, a committed database: the finding and
@@ -353,15 +354,16 @@ A scoped run (`--changed-since`) reports the findings in the changed files and a
 ### Recall check against a reviewed benchmark
 
 ```bash
-python -m evaluation.reference_recall --run-dir <.../triage/run-id> [--run-dir ...] [--benchmark promptme]
+python -m evaluation.reference_recall --run-dir <.../triage/run-id> [--run-dir ...] --truth <ground-truth.json> --benchmark <name>
 ```
 
-Matches each reviewed reference finding by location and rule family (no model) and reports SETTLED / HELD / WRONGLY_DISMISSED / FILTERED / NOT_REPORTED, plus what a Clef cutoff
+`--truth` is a ground-truth file you supply with the reviewed findings of the repository the run scanned (format in `docs/evaluation.md`);
+`<name>` is the benchmark inside it. Matches each reviewed reference finding by location and rule family (no model) and reports SETTLED / HELD / WRONGLY_DISMISSED / FILTERED / NOT_REPORTED, plus what a Clef cutoff
 at each threshold would have lost. No confidence cutoff is applied by default: Clef thresholds stay uncalibrated until there is enough labelled data.
 
 ### Token efficiency (second round)
 
-Measured on PromptMe: input is about 93% of hosted tokens, and the first message of every investigation was re-sent on every turn. These controls act on that.
+Measured on a full-repository run: input is about 93% of hosted tokens, and the first message of every investigation was re-sent on every turn. These controls act on that.
 
 * **Compact first message** (`compact_prompts`, on in `lean`): a one-line-per-tool catalogue, a shorter repository-purpose paragraph that keeps the by-design rule, and only the scanner metadata an
   investigation uses (the advisory prose of native rules stays in the report). Measured on the investigated findings: the hypothesis first turn about 37% smaller, the verifier's about 33%.
@@ -376,5 +378,5 @@ Measured on PromptMe: input is about 93% of hosted tokens, and the first message
 * **Tier-1 flows in `lean`:** the single pass proposes a verdict (with RepoMap's caller/callee facts in the prompt) but a confirmation always goes to the tool-using adversarial verifier and a refutation is never
   accepted without tracing (`lean.tool_verified_tiers`).
 * **Accounting:** `usage_calls.jsonl` also records each request's reservation and the run's tokens used and in flight; `metrics["accounting"]` adds the budget block and the unresolved findings counted by reason.
-* **Benchmark:** `python -m evaluation.token_benchmark --repo <PromptMe> --out <dir>` runs one clean benchmark (new run id, empty cache directory, one model layout) and writes `summary.json` and `summary.md`,
-  including whether the run is COMPLETE (no finding left unverified by a quota or the budget) and the nine reference outcomes.
+* **Benchmark:** `python -m evaluation.token_benchmark --repo <checkout> --truth <ground-truth.json> --benchmark <name> --out <dir>` runs one clean benchmark (new run id, empty cache directory, one model layout) and writes `summary.json` and `summary.md`,
+  including whether the run is COMPLETE (no finding left unverified by a quota or the budget) and the outcome for each reference finding in your ground-truth file.

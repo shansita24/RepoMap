@@ -56,7 +56,13 @@ def test_the_cutoff_report_names_the_references_a_threshold_would_have_lost_and_
     assert out[0.2]["references_kept"] == 3 and out[0.2]["lost"] == [] and out[0.5]["lost"] == ["SR-B"] and out[0.5]["of"] == 3 and out[0.5]["recall"] == 0.67
 
 
-def test_the_benchmark_references_carry_their_rule_families():
-    refs = load_refs("promptme")
-    assert len(refs) == 9 and {r["finding_id"] for r in refs} == {f"SR-0{i}" for i in range(1, 10)}
-    assert next(r for r in refs if r["finding_id"] == "SR-02")["hit_rules"] == ["flask-debug-enabled"]
+def test_the_benchmark_references_carry_their_rule_families(tmp_path):
+    import json
+    truth = tmp_path / "truth.json"
+    truth.write_text(json.dumps({"findings": [
+        {"benchmark": "demo-app", "finding_id": "R-1", "files": ["app.py"], "hit_rules": ["flask-debug-enabled"]},
+        {"benchmark": "demo-app", "finding_id": "R-2", "files": ["db.py"]},
+        {"benchmark": "other", "finding_id": "R-3", "files": ["x.py"]}]}), "utf-8")
+    refs = load_refs("demo-app", truth)
+    assert [r["finding_id"] for r in refs] == ["R-1", "R-2"]
+    assert refs[0]["hit_rules"] == ["flask-debug-enabled"] and refs[1]["hit_rules"] == []

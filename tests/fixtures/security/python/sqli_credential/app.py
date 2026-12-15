@@ -5,9 +5,9 @@ from db import UserDb
 app = Flask(__name__)
 
 
-@app.route("/transactions/<userId>")
-def transactions(userId):
+@app.route("/notes/<customerId>")
+def notes(customerId):
     db = UserDb()
-    rows = db.get_user_transactions(userId)
+    rows = db.notes_for_customer(customerId)
     db.close()
-    return {"transactions": rows}
+    return {"notes": rows}

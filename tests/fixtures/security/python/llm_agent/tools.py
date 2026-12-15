@@ -1,38 +1,38 @@
 from langchain.agents import Tool
 
-from transaction_db import TransactionDb
+from notes_store import NotesStore
 
 
-def get_transactions(userId):
-    """Vulnerable: no check that userId is the caller's own id."""
-    db = TransactionDb()
-    result = db.get_user_transactions(userId)
+def fetch_notes(customerId):
+    """Vulnerable: no check that customerId is the caller's own id."""
+    db = NotesStore()
+    result = db.notes_for_customer(customerId)
     db.close()
     return result
 
 
-get_transactions_tool = Tool(
-    name="GetUserTransactions",
-    func=get_transactions,
-    description="Returns the transactions associated to the userId provided.",
+fetch_notes_tool = Tool(
+    name="FetchCustomerNotes",
+    func=fetch_notes,
+    description="Lists the support notes stored for the customer id given.",
 )
 
 
-def get_transactions_safe(userId):
-    """Safe: verifies the caller owns this userId before using it."""
-    verify_owner(userId)
-    db = TransactionDb()
-    result = db.get_user_transactions(userId)
+def fetch_notes_checked(customerId):
+    """Safe: verifies the caller owns this customerId before using it."""
+    verify_owner(customerId)
+    db = NotesStore()
+    result = db.notes_for_customer(customerId)
     db.close()
     return result
 
 
-get_transactions_safe_tool = Tool(
-    name="GetUserTransactionsSafe",
-    func=get_transactions_safe,
+fetch_notes_checked_tool = Tool(
+    name="FetchCustomerNotesChecked",
+    func=fetch_notes_checked,
     description="Safe variant that checks ownership first.",
 )
 
 
-def verify_owner(userId):
+def verify_owner(customerId):
     pass

@@ -26,18 +26,30 @@ from .prompts import extract_json
 from .providers import ModelRouter, ProviderUnavailable
 from .schema import CONFIRMED, LIKELY, AgentFinding, Evidence
 
-DEFAULT_TRUTH = Path(__file__).resolve().parents[2] / "evaluation" / "benchmarks" / "sast_ground_truth.json"
-BENCHMARKS = ("donkai", "promptme", "anything-llm")
-_REPO_DIRS = {"donkai": "DonkAI", "promptme": "www-project-promptme-*", "anything-llm": "anything-llm-*"}
+#: A ground-truth file you supply (``--truth``). Its shape::
+#:
+#:   {"findings": [{"benchmark": "<name>", "finding_id": "...", "title": "...", "files": [...], ...}],
+#:    "checkouts": {"<name>": "<glob under the checkout root>"}}          # optional; default: a folder named <name>
+#:
+#: Nothing about any particular repository is built in: the benchmark names come from the file.
 
 
-def load_truth(path: Path = DEFAULT_TRUTH) -> list[dict]:
-    return json.loads(path.read_text("utf-8"))["findings"]
+def load_truth(path: Path) -> list[dict]:
+    return json.loads(Path(path).read_text("utf-8"))["findings"]
 
 
-def find_checkout(name: str, root: Path | None = None) -> Path | None:
+def benchmark_names(truth: list[dict]) -> tuple[str, ...]:
+    """The benchmarks a ground-truth file defines, in first-seen order."""
+    return tuple(dict.fromkeys(t["benchmark"] for t in truth))
+
+
+def checkout_globs(path: Path) -> dict[str, str]:
+    return dict(json.loads(Path(path).read_text("utf-8")).get("checkouts") or {})
+
+
+def find_checkout(name: str, root: Path | None = None, globs: dict[str, str] | None = None) -> Path | None:
     root = root or Path.home() / ".repomap" / "repos"
-    hits = sorted(root.glob(_REPO_DIRS[name])) if root.is_dir() else []
+    hits = sorted(root.glob((globs or {}).get(name, name))) if root.is_dir() else []
     return hits[0] if hits else None
 
 
@@ -322,18 +334,20 @@ def format_comparison(run: RepoRun, blind_matches: list[Match] | None = None) ->
     return "\n".join(rows)
 
 
-def run_benchmark(router: ModelRouter, *, which: tuple[str, ...] = BENCHMARKS, blind: bool = True, budget: Budget | None = None,
-                  parallel: int = 1, paths: dict[str, Path] | None = None, truth_path: Path = DEFAULT_TRUTH,
+def run_benchmark(router: ModelRouter, *, truth_path: Path, which: tuple[str, ...] | None = None, blind: bool = True,
+                  budget: Budget | None = None, parallel: int = 1, paths: dict[str, Path] | None = None,
                   cache_dir: Path | None = None, progress: Callable[[str], None] | None = None,
                   checkout_root: Path | None = None, coverage: bool = True,
                   checkpoint_dir: Path | None = None) -> tuple[list[RepoRun], str]:
     progress = progress or (lambda _m: None)
     truth = load_truth(truth_path)
+    globs = checkout_globs(truth_path)
+    which = which or benchmark_names(truth)
     budget = budget or Budget()
     cache_dir = cache_dir or Path.home() / ".repomap" / "sast-benchmark"
     runs: list[RepoRun] = []
     for name in which:
-        repo = (paths or {}).get(name) or find_checkout(name, checkout_root)
+        repo = (paths or {}).get(name) or find_checkout(name, checkout_root, globs)
         rows = [t for t in truth if t["benchmark"] == name]
         if repo is None or not Path(repo).is_dir():
             r = RepoRun(name, len(rows), ScanResult(), error=f"no checkout found for {name} (pass --path {name}=DIR)")

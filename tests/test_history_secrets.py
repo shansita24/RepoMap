@@ -1,4 +1,4 @@
-"""Git-history secret scanning — reproduces the exact PromptMe SR-01 shape:
+"""Git-history secret scanning — reproduces a shape seen in a real manual review:
 a real credential committed once, then deleted from a later commit. The
 working tree has nothing left to find; history_secrets.py must find it
 anyway, and must not re-report a secret that's still live at HEAD (that's

@@ -167,8 +167,8 @@ PERSONAS: dict[str, dict] = {
 #: General review questions per analyst, at the level of the OWASP Top 10 / API Top 10 / LLM Top 10 categories.
 #: An analyst must answer each one (issue / no_issue / unknown, with reasons) before it may finish, so breadth
 #: is enforced and the coverage ledger shows what was and was not examined. NOTE: this list was written after
-#: its author had read the DonkAI / PromptMe / anything-llm reviews; questions that encoded a single finding
-#: were removed, but benchmark scores obtained with it are development results, not a clean held-out test.
+#: its author had read several manual security reviews; questions that encoded a single finding were removed,
+#: but benchmark scores obtained with it are development results, not a clean held-out test.
 QUESTIONS: dict[str, list[str]] = {
     "authentication": [
         "Which entry points (HTTP routes, sockets, jobs, CLI) can be reached with no credentials, and is each meant to be public?",

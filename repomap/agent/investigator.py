@@ -171,7 +171,7 @@ class Investigation:
 
         The correlation is repo-level co-occurrence, not a proven call-graph
         path — RepoMap's static call resolution has no local-variable type
-        inference (`db = TransactionDb(); db.method()` is an unresolved
+        inference (`db = NotesStore(); db.method()` is an unresolved
         qualified call), so that link genuinely isn't provable today. This is
         stated plainly in the hypothesis's reasoning rather than overclaimed;
         the LLM narrative step (when a real provider is configured) is what

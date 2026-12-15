@@ -7,8 +7,8 @@ whether a configured acceptance bar was met. A person decides.
 
 Corpus format (JSON):
     {"repo": "path/to/checkout",
-     "findings": [{"id": "dvwa-1", "scanner": "semgrep", "rule_id": "...", "category": "sql-injection", "severity": "high",
-                   "file": "vulnerabilities/sqli/source/low.php", "line_start": 12, "line_end": 12, "message": "...",
+     "findings": [{"id": "demo-1", "scanner": "semgrep", "rule_id": "...", "category": "sql-injection", "severity": "high",
+                   "file": "app/search.py", "line_start": 12, "line_end": 12, "message": "...",
                    "label": "exploitable" | "false_positive" | "ambiguous", "complexity": "simple" | "cross_file" | "dataflow"}]}
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ COMPLEXITY = ("simple", "cross_file", "dataflow")
 
 def load_corpus(path: Path) -> tuple[Path, list[tuple[Finding, dict]]]:
     doc = json.loads(Path(path).read_text("utf-8"))
-    repo = Path(os.path.expandvars(doc["repo"]))              # "$DVWA_DIR" keeps a corpus portable across machines
+    repo = Path(os.path.expandvars(doc["repo"]))              # "$CORPUS_REPO" keeps a corpus portable across machines
     if "$" in str(repo) or "%" in str(repo):
         raise ValueError(f"corpus repo {doc['repo']!r} refers to an environment variable that is not set")
     if not repo.is_absolute():

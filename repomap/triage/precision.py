@@ -116,7 +116,7 @@ _PURPOSE = re.compile(
     r"capture[\s-]+the[\s-]+flag|\bctf\b|damn\s+vulnerable|security\s+(?:training|education|lab|playground)|educational\s+(?:purposes|application|platform)|"
     r"hands[\s-]on\s+(?:lab|labs|challenges)|wargame|learn(?:ing)?\s+(?:about\s+)?(?:application\s+|web\s+)?security\s+by\s+exploiting|"
     r"purposely\s+(?:vulnerable|insecure)|designed\s+to\s+be\s+(?:exploited|vulnerable)")
-_NAME = re.compile(r"(?i)(dvwa|webgoat|juice[-_ ]?shop|vulnerable|vuln|ctf|goat|bwapp|mutillidae|hackme|wargame|insecure|promptme)")
+_NAME = re.compile(r"(?i)(vulnerable|vuln|ctf|goat|hackme|wargame|insecure|damn|training|security[-_ ]?lab)")
 _LAB_DIRS = {"challenges", "challenge", "labs", "lab", "exercises", "levels", "ctf", "vulnerable", "wargames"}
 _DOCS = ("README.md", "README.rst", "README.txt", "README", "docs/README.md", "CONTRIBUTING.md", "project.owasp.yaml", "index.md")
 
