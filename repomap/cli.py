@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="when resuming a run: re-queue findings that ended INCONCLUSIVE because of an infrastructure failure "
                          "(no verdict obtained, an outage); genuine verdicts and cost-capped findings are left as they are")
     ag.add_argument("--no-resume", action="store_true", help="start the named run over instead of resuming its saved state")
-    ag.add_argument("--scanners", default=None, metavar="LIST", help="pipeline scanners, comma list of semgrep,bandit,gitleaks")
+    ag.add_argument("--scanners", default=None, metavar="LIST", help="pipeline scanners, comma list of semgrep,bandit,gitleaks; 'none' runs no scanner (AI discovery alone)")
     ag.add_argument("--ruleset", action="append", default=[], metavar="RULESET",
                     help="Semgrep rules (repeatable): 'registry' (default: p/default, p/secrets, p/security-audit and the packs for the "
                          "repo's languages, cached in ~/.repomap/semgrep-cache), 'local' (bundled pack, no network), a registry id such as "
@@ -597,7 +597,8 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     if args.scanners:
-        cfg.scanners = tuple(x.strip() for x in args.scanners.split(",") if x.strip())
+        # 'none': no scanner at all (AI discovery alone), e.g. to measure what discovery finds by itself
+        cfg.scanners = () if args.scanners.strip().lower() == "none" else tuple(x.strip() for x in args.scanners.split(",") if x.strip())
         cfg.scanners_explicit = True
     if getattr(args, "osv", False) and "osv" not in cfg.scanners:
         cfg.scanners = (*cfg.scanners, "osv")                 # opt-in, as everywhere else: it is the one scanner that calls the network

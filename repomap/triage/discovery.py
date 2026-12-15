@@ -41,7 +41,7 @@ from .schema import ORIGIN_DISCOVERY, Finding, FindingAnalysis, State
 
 
 DISCOVERY_SCANNER = ORIGIN_DISCOVERY
-CHECKLIST_VERSION = "discovery-checklist-1"
+CHECKLIST_VERSION = "discovery-checklist-2"
 PROMPT_VERSION = "discovery-prompt-1"
 
 # -- the checklist -------------------------------------------------------------------------------------------------------------
@@ -99,6 +99,7 @@ _APPLIES = {
     "tenant-scoped":   ["A01:2021", "CWE-639", "CWE-863", "LLM08:2025"],
     "declared-read-only": ["LLM06:2025", "CWE-269"],
     "logs":            ["A09:2021", "CWE-532"],
+    "regex":           ["CWE-185", "A04:2021"],
     "config":          ["A05:2021", "CWE-1188", "CWE-798"],
 }
 
@@ -137,10 +138,11 @@ _TENANT_PARAM = re.compile(r"(?i)^(tenant|org|organi[sz]ation|workspace|account|
 _SQL_BODY = re.compile(r"\b(SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b|sqlglot|parse_one|sqlparse|\.raw\(|text\(\s*f?[\"']", re.S)
 _READONLY = re.compile(r"(?i)readOnlyHint|read_only\s*=\s*True|read[- ]only|destructiveHint\s*[=:]\s*False")
 _LOG = re.compile(r"\b(log(ger)?|logging)\.(debug|info|warning|warn)\(|console\.log\(")
+_REGEX = re.compile(r"\bre\.(compile|match|fullmatch|search|findall|finditer|sub)\(|\.(findall|finditer|fullmatch)\(|new RegExp\(|regexp\.(MustCompile|Compile)\(")
 _ENV = re.compile(r"os\.(environ|getenv)|process\.env|settings\.\w*(DEBUG|SECRET|VERIFY)")
 _WEBHOOK_PATH = re.compile(r"(?i)(web-?hooks?\b|/hooks?/|/callbacks?\b|/events?/?$)")
 
-_WEIGHTS = {"entry": 4, "trust-boundary": 3, "sink": 3, "reaches-sink": 2, "tenant-scoped": 2, "declared-read-only": 2, "sql": 1, "logs": 0, "config": 0}
+_WEIGHTS = {"entry": 4, "trust-boundary": 3, "sink": 3, "reaches-sink": 2, "tenant-scoped": 2, "declared-read-only": 2, "sql": 1, "regex": 1, "logs": 0, "config": 0}
 MAX_UNIT_LINES = 160
 MAX_CALLEE_LINES = 40
 
@@ -270,6 +272,9 @@ def build_units(repo: Path, model: dict, *, include_non_prod: bool = False) -> l
             signals.append("logs")
         if _ENV.search(body):
             signals.append("config")
+        if _REGEX.search(body) or any(_REGEX.search("\n".join(_read_lines(repo, c["file"], texts)[c["line"] - 1:c["end_line"]]))
+                                      for c in callees.get(k, [])[:6]):
+            signals.append("regex")                         # a check written as a regex (an allowlist, a validator) can be bypassed
         signals = list(dict.fromkeys(signals))
         kinds = {x.split(":", 1)[0] for x in signals}
         risk = sum(_WEIGHTS.get(kd, 0) for kd in kinds)
@@ -526,7 +531,7 @@ class DiscoveryOutcome:
 
 def run_discovery(repo: Path, units: list[AuditUnit], client, findings: list[Finding], *, progress_path: Path, cache: DiscoveryCache | None,
                   max_units: int | None = None, token_cap: int | None = None, say: Callable[[str], None] = lambda _m: None,
-                  should_stop: Callable[[], str] | None = None) -> DiscoveryOutcome:
+                  should_stop: Callable[[], str] | None = None, retry_failed: bool = False) -> DiscoveryOutcome:
     """Audit `units` in order with `client` (a StageClient), resuming from `progress_path`. Returns the new findings; the caller saves them."""
     repo = Path(repo)
     out = DiscoveryOutcome()
@@ -535,6 +540,9 @@ def run_discovery(repo: Path, units: list[AuditUnit], client, findings: list[Fin
     except (OSError, ValueError):
         prog = {"done": {}, "tokens": 0}
     done: dict = prog.setdefault("done", {})
+    if retry_failed:                                    # --retry-failed: a unit whose call failed (an outage, a bad reply) is asked again
+        for uid in [k for k, v in done.items() if (v or {}).get("status") == "failed"]:
+            del done[uid]
     todo = units if max_units is None else units[:max_units]
     skipped_cap = len(units) - len(todo)
     texts: dict = {}
@@ -587,7 +595,10 @@ def run_discovery(repo: Path, units: list[AuditUnit], client, findings: list[Fin
             m["tokens_out"] += int(res.tokens_out or 0)
             m["cached_in"] += int(res.cached_in or 0)
             prog["tokens"] = int(prog.get("tokens", 0)) + tokens
-            if res.stopped:
+            if res.stopped or (not res.ok and getattr(client, "exhausted", "")):
+                # the run budget, the usage share or a quota stopped the call: the unit was not audited, so it is not recorded as done
+                if not res.stopped:
+                    res.error = f"the discovery model has no quota left: {client.exhausted}"
                 out.complete, out.stop_reason = False, f"the run budget stopped discovery ({res.error or res.stopped})"
                 m["not_audited"] = sum(1 for x in todo[i:] if x.id not in done)
                 save()

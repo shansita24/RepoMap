@@ -147,6 +147,18 @@ def test_a_stopped_run_resumes_without_paying_again_for_finished_units(bench, mo
     assert out2.complete and out2.metrics["resumed"] == 2 and len(m2.calls) == 2
 
 
+def test_a_failed_unit_is_kept_as_failed_and_asked_again_only_with_retry_failed(bench, model, tmp_path):
+    units = D.build_units(bench, model)[:2]
+    cl, m = client(fn=lambda msgs: {"not": "a valid reply"})
+    out = D.run_discovery(bench, units, cl, [], progress_path=tmp_path / "p.json", cache=None)
+    assert out.metrics["failed"] == 2
+    cl2, m2 = client()
+    D.run_discovery(bench, units, cl2, [], progress_path=tmp_path / "p.json", cache=None)
+    assert len(m2.calls) == 0                                         # a plain resume does not pay again for a failed unit
+    out3 = D.run_discovery(bench, units, cl2, [], progress_path=tmp_path / "p.json", cache=None, retry_failed=True)
+    assert len(m2.calls) == 2 and out3.metrics["audited"] == 2
+
+
 def test_the_discovery_share_of_the_budget_stops_it(bench, model, tmp_path):
     units = D.build_units(bench, model)[:5]
     cl, m = client()

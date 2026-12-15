@@ -12,6 +12,7 @@ rounds; after that `inconclusive` is a reportable status, not an error.
 """
 from __future__ import annotations
 
+import json
 import time
 import re
 import threading
@@ -153,11 +154,14 @@ class Pipeline:
             if retry_failed:
                 n = requeue_failed(findings, analyses, store)
                 self.say(f"re-queued {n} finding(s) that failed for infrastructure reasons")
+                if store.stage_done("discovery") and _discovery_failures(store.dir / "discovery.json"):
+                    store.unmark_stage("discovery")              # AI discovery asks its failed units again
             self.say(f"resuming {run_id}: stages done {store.meta.get('stages_done')}, {len(findings)} findings")
         else:
             store.init(repo, self.cfg)
             findings, analyses = [], {}
         res = PipelineResult(run_id, store.dir, resumed=resumed, notes=notes)
+        self._retry_failed = retry_failed
         self._t_run, self._repo = time.time(), repo
         self.calls = CallLog(store.dir / "usage_calls.jsonl")
         for cl in (self.clients.prefilter, self.clients.hypothesis, self.clients.hypothesis_fallback, self.clients.hypothesis_simple, self.clients.verifier):
@@ -960,7 +964,8 @@ class Pipeline:
                                   should_stop=(lambda: (self.budget.reason if self.budget.exhausted else "")
                                                or (f"the discovery model has no quota left: {self.clients.hypothesis.exhausted}"
                                                    if self.clients.hypothesis is not None and getattr(self.clients.hypothesis, "exhausted", "") else "")
-                                               or (stop() if stop else "")))
+                                               or (stop() if stop else "")),
+                                  retry_failed=getattr(self, "_retry_failed", False))
         findings = findings + out.findings
         analyses.update(out.analyses)
         store.save_findings(findings)
@@ -1249,6 +1254,14 @@ def invalidate(findings: list[Finding], analyses: dict, store: RunStore, selecto
 
 def _surface_only(f: Finding) -> bool:
     return ORIGIN_SURFACE in f.origins and ORIGIN_SCANNER not in f.origins
+
+
+def _discovery_failures(path: Path) -> int:
+    try:
+        done = (json.loads(path.read_text(encoding="utf-8")) or {}).get("done") or {}
+    except (OSError, ValueError):
+        return 0
+    return sum(1 for v in done.values() if (v or {}).get("status") == "failed")
 
 
 def requeue_failed(findings: list[Finding], analyses: dict, store: RunStore, include_budget: bool = True) -> int:
