@@ -216,19 +216,7 @@ def test_a_scanner_that_crashes_without_output_is_an_error_not_an_empty_scan(rep
     assert "boom" in rep.errors["bandit"] and "bandit" not in rep.raw_counts
 
 
-def test_semgrep_rules_come_from_arguments_then_environment_then_the_default(repo, monkeypatch):
-    seen = []
-
-    def runner(argv, timeout, cwd=None):
-        seen.append(argv)
-        return 0, json.dumps({"results": []}), ""
-    S.run_scanners(repo, which=("semgrep",), runner=runner)
-    assert "p/default" in seen[-1] and "p/owasp-top-ten" in seen[-1]
-    monkeypatch.setenv("REPOMAP_SEMGREP_CONFIG", "p/a, p/b")
-    S.run_scanners(repo, which=("semgrep",), runner=runner)
-    assert "p/a" in seen[-1] and "p/b" in seen[-1] and "p/default" not in seen[-1]
-    S.run_scanners(repo, which=("semgrep",), semgrep_config=("rules/",), runner=runner)
-    assert "rules/" in seen[-1] and "p/a" not in seen[-1]
+# Where Semgrep's rules come from (argument, environment, registry default) is tested in test_semgrep_packs.py.
 
 
 def test_enrichment_names_the_enclosing_function_from_repomap(repo, tmp_path):

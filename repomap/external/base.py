@@ -33,6 +33,9 @@ class ScanDiagnostic:
     #: <absolute path>` + matching `cwd=` bug returned this signature with
     #: no error at all). None-valued resources_scanned never trips this.
     suspicious: bool = False
+    #: what the engine ran with when that is not obvious (Semgrep: which rule packs, from the registry, the cache or the bundled pack)
+    rulesets: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 class ExternalScanner(ABC):
@@ -57,6 +60,7 @@ class ExternalScanner(ABC):
             diag.error = f"'{self.binary}' not found on PATH"
             return [], diag
         started = time.time()
+        self.rulesets, self.notes = [], []
         try:
             findings, diag.exit_code, diag.resources_scanned = self._invoke(
                 repo, timeout=timeout, config=config)
@@ -69,6 +73,7 @@ class ExternalScanner(ABC):
             return [], diag
         finally:
             diag.duration_sec = round(time.time() - started, 3)
+            diag.rulesets, diag.notes = list(self.rulesets), list(self.notes)
 
     @abstractmethod
     def _invoke(self, repo: Path, *, timeout: int,

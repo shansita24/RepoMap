@@ -240,7 +240,8 @@ repomap/
   scip.py  _scip_proto.py   Tier-C precise overlay: run indexers, decode index.scip, ingest
   memory.py          semantic memory: sqlite-vec vec0 + local embedder, hash-gated
   external/          opt-in local-scanner ingestion: base · normalize · dedup · runner ·
-                     semgrep · bandit · gitleaks · rules/local.yml (bundled offline pack)
+                     semgrep · semgrep_packs (registry packs, cache) · bandit · gitleaks ·
+                     rules/local.yml (bundled offline pack)
   graph.py           import graph · call resolution · cycles
   catalog.py         Source/Sink/Sanitizer patterns
   taint.py           data-flow / taint engine

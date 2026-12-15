@@ -21,3 +21,11 @@ def _no_real_scanner_preflight(request, monkeypatch):
         return
     import repomap.preflight as P
     monkeypatch.setattr(P, "run_preflight", lambda *a, **k: [P.Health(n, True, n in P.REQUIRED, "test", "stand-in", 0.0, "probe") for n in P.ALL])
+
+
+@pytest.fixture(autouse=True)
+def _no_semgrep_registry(request, monkeypatch, tmp_path_factory):
+    """Registry mode is Semgrep's default, and it downloads rule packs. Tests never reach the network: each test gets an empty pack cache and
+    offline mode, so registry mode falls back to the bundled pack. Tests of the pack cache pass their own fetcher and environment."""
+    monkeypatch.setenv("REPOMAP_SEMGREP_CACHE", str(tmp_path_factory.mktemp("semgrep-cache")))
+    monkeypatch.setenv("REPOMAP_SEMGREP_OFFLINE", "1")

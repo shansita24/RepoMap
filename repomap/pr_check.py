@@ -32,6 +32,8 @@ def _argv(args, out: Path, run_id: str, no_ai: bool) -> list[str]:
         a += ["--pr-scope", "slice"]
     if args.scanners:
         a += ["--scanners", args.scanners]
+    if getattr(args, "semgrep_config", None):
+        a += ["--ruleset", args.semgrep_config]
     if no_ai:
         a.append("--no-ai")
     return a
@@ -115,7 +117,9 @@ def run(args, main) -> int:
     gaps: list[str] = []
     try:                                                # scanner preflight: a scanner that cannot run is a stated gap, not a quiet review
         from .preflight import failing, run_preflight
-        health = run_preflight()
+        from .external.semgrep_packs import repo_languages
+        health = run_preflight(semgrep_config=getattr(args, "semgrep_config", None),
+                               languages=tuple(sorted(repo_languages(Path(args.path).resolve()))))
         gaps = [f"{h.name} ({h.detail})" for h in failing(health)]
         reporter.send("stage", stage="scanner preflight: " + ("all required scanners run" if not gaps else "FAILED for " + ", ".join(h.name for h in failing(health))))
         for h in health:

@@ -83,9 +83,10 @@ def main(argv: list[str] | None = None) -> int:
                         "if its binary isn't installed.")
     s.add_argument("--external-timeout", type=int, default=120, metavar="SEC",
                    help="per-engine subprocess timeout (default 120s)")
-    s.add_argument("--semgrep-config", default=None, metavar="PATH",
-                   help="local Semgrep rule file/dir to use instead of the bundled "
-                        "offline pack (never a registry ref — kept local by design)")
+    s.add_argument("--semgrep-config", default=None, metavar="CONFIG",
+                   help="Semgrep rules: 'registry' (default: registry packs for the repo's languages, "
+                        "downloaded and cached in ~/.repomap/semgrep-cache), 'local' (the bundled pack, "
+                        "no network) or a rule file/dir. Always run with --metrics=off")
     s.add_argument("--osv", action="store_true",
                    help="look up declared dependencies against osv.dev for known "
                         "CVE/GHSA/PYSEC advisories. Sends {ecosystem, name, version} "
@@ -156,7 +157,9 @@ def main(argv: list[str] | None = None) -> int:
     ag.add_argument("--no-resume", action="store_true", help="start the named run over instead of resuming its saved state")
     ag.add_argument("--scanners", default=None, metavar="LIST", help="pipeline scanners, comma list of semgrep,bandit,gitleaks")
     ag.add_argument("--ruleset", action="append", default=[], metavar="RULESET",
-                    help="Semgrep ruleset (repeatable); default p/default and p/owasp-top-ten, fetched by semgrep at run time")
+                    help="Semgrep rules (repeatable): 'registry' (default: p/default, p/secrets, p/security-audit and the packs for the "
+                         "repo's languages, cached in ~/.repomap/semgrep-cache), 'local' (bundled pack, no network), a registry id such as "
+                         "p/flask, or a rule file/dir. Semgrep always runs with --metrics=off")
     ag.add_argument("--provider", choices=["ollama", "openai", "anthropic"], default=None,
                     help="default: REPO_MAP_AI_PROVIDER, else Ollama if reachable, else a configured cloud key")
     ag.add_argument("--model", default=None, help="e.g. gpt-5.6-sol, gpt-6-sol, claude-opus, or an Ollama model "
@@ -302,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="write the Markdown summary here instead of $GITHUB_STEP_SUMMARY")
     ci.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES")
     ci.add_argument("--external-timeout", type=int, default=120, metavar="SEC")
-    ci.add_argument("--semgrep-config", default=None, metavar="PATH")
+    ci.add_argument("--semgrep-config", default=None, metavar="CONFIG", help="registry (default), local, or a rule file/dir")
     ci.add_argument("--post-comment", action="store_true",
                     help="also post the step summary as a PR comment via the GitHub API, updating the comment an earlier run left "
                          "instead of adding another. "
@@ -333,6 +336,8 @@ def main(argv: list[str] | None = None) -> int:
                          "(callers up to entry points, callees down to sinks), at the head and the merge base")
     pc.add_argument("--triage-config", type=Path, default=None, metavar="FILE")
     pc.add_argument("--scanners", default=None, metavar="LIST")
+    pc.add_argument("--semgrep-config", default=None, metavar="CONFIG",
+                    help="Semgrep rules: registry (default, cached in ~/.repomap/semgrep-cache), local (bundled pack), or a rule file/dir")
     pc.add_argument("--dashboard-dir", default=None, metavar="DIR",
                     help="also record this review (stage, tokens, findings, report) in a dashboard registry on this machine (env REPOMAP_DASHBOARD_DIR)")
     pc.add_argument("--dashboard-url", default=None, metavar="URL",
@@ -345,6 +350,10 @@ def main(argv: list[str] | None = None) -> int:
     pf.add_argument("--scanners", default=",".join(("semgrep", "bandit", "gitleaks", "checkov")), help="comma list to check")
     pf.add_argument("--json", action="store_true", help="print the result as JSON")
     pf.add_argument("--timeout", type=int, default=90, help="seconds allowed per scanner")
+    pf.add_argument("--semgrep-config", default=None, metavar="CONFIG",
+                    help="also check the Semgrep rule packs this config needs: registry (default), local, or a rule file/dir")
+    pf.add_argument("--path", default=None, metavar="REPO", help="pick the registry packs by this repository's languages (default: the base packs only)")
+    pf.add_argument("--no-registry", action="store_true", help="skip the Semgrep registry check (no network)")
     pf.add_argument("--grammars", action="store_true", help="also load every tree-sitter grammar (downloading any missing one); exit 1 "
                     "if one cannot load. Run in CI setup so a scan never silently skips a language")
 
@@ -467,7 +476,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "preflight":
         from . import preflight as _pf
-        res = _pf.run_preflight(tuple(x.strip() for x in args.scanners.split(",") if x.strip()), timeout=args.timeout)
+        langs = ()
+        if args.path:
+            from .external.semgrep_packs import repo_languages
+            langs = tuple(sorted(repo_languages(Path(args.path))))
+        res = _pf.run_preflight(tuple(x.strip() for x in args.scanners.split(",") if x.strip()), timeout=args.timeout,
+                                semgrep_config=args.semgrep_config, languages=langs, registry=not args.no_registry)
         bad_grammars: dict = {}
         if args.grammars:
             from .analyzers.treesitter import check_grammars
@@ -573,8 +587,8 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
         cfg.scanners_explicit = True
     if getattr(args, "osv", False) and "osv" not in cfg.scanners:
         cfg.scanners = (*cfg.scanners, "osv")                 # opt-in, as everywhere else: it is the one scanner that calls the network
-    if args.ruleset:
-        cfg.semgrep_config = tuple(args.ruleset)
+    if args.ruleset or getattr(args, "semgrep_config", None):          # --semgrep-config means the same in the agentic pipeline
+        cfg.semgrep_config = tuple(args.ruleset or [args.semgrep_config])
     if args.max_investigations is not None:
         cfg.thresholds.max_investigations = args.max_investigations
     if getattr(args, "history", False):

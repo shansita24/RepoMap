@@ -24,7 +24,8 @@ from .redact import redact_span, redact_text, secret_shape, span_text
 from .schema import Finding
 
 SCANNERS = ("semgrep", "bandit", "gitleaks", "checkov", "repomap", "osv")      # osv is opt-in (network): not in TriageConfig.scanners
-DEFAULT_SEMGREP_CONFIG = ("p/default", "p/owasp-top-ten")      # registry rulesets, fetched by semgrep at run time (metrics off)
+#: `semgrep-config` default: registry packs picked by the repository's languages, downloaded and cached by RepoMap (external/semgrep_packs.py)
+DEFAULT_SEMGREP_CONFIG = ("registry",)
 
 #: runner(argv, timeout, cwd) -> (returncode, stdout, stderr); injectable so tests never spawn a scanner
 Runner = Callable[[list[str], int, "Path | None"], tuple[int, str, str]]
@@ -49,6 +50,7 @@ class ScannerDiagnostic:
     status: str = "not_run"            # ok | failed | not_installed | timed_out | not_run
     mode: str = ""                     # e.g. "working-tree", "git-history"
     rulesets: list = field(default_factory=list)
+    packs: dict = field(default_factory=dict)        # semgrep: how each rule pack was obtained (registry, cache, stale cache, local, path)
     exit_code: int | None = None
     seconds: float = 0.0
     findings_raw: int = 0              # what the engine itself reported
@@ -285,8 +287,11 @@ def _bandit_files(doc: dict) -> int | None:
 
 def run_scanners(repo: Path, which: tuple[str, ...] = SCANNERS, *, semgrep_config: tuple[str, ...] | None = None,
                  timeout: int = 900, runner: Runner = subprocess_runner, repository: str = "", history: bool = False,
-                 native_model: dict | None = None) -> ScanReport:
-    """Run each scanner, normalize its output, and record a diagnostic for every one. `history=True` also scans git history with Gitleaks."""
+                 native_model: dict | None = None, languages=None, semgrep_fetcher=None) -> ScanReport:
+    """Run each scanner, normalize its output, and record a diagnostic for every one. `history=True` also scans git history with Gitleaks.
+
+    Semgrep's rules come from `semgrep_config` (then REPOMAP_SEMGREP_CONFIG, then the registry default): see external/semgrep_packs.py.
+    `languages` picks the registry packs; when not given they are read from `native_model` or the file names."""
     repo = Path(repo).resolve()
     rep = ScanReport()
     cfg = tuple(semgrep_config or [c.strip() for c in os.environ.get("REPOMAP_SEMGREP_CONFIG", "").split(",") if c.strip()]
@@ -330,14 +335,17 @@ def run_scanners(repo: Path, which: tuple[str, ...] = SCANNERS, *, semgrep_confi
         found: list[Finding] = []
         try:
             if name == "semgrep":
-                diag.mode, diag.rulesets = "working-tree", list(cfg)
-                rc, out, err = runner(semgrep_command(repo, cfg), timeout, None)
+                from ..external import semgrep_packs
+                langs = languages if languages is not None else semgrep_packs.repo_languages(repo, native_model)
+                resolved = semgrep_packs.resolve(cfg, languages=langs, fetcher=semgrep_fetcher)
+                diag.mode, diag.rulesets, diag.packs = "working-tree", resolved.names, resolved.as_dict()
+                rc, out, err = runner(semgrep_command(repo, tuple(resolved.configs)), timeout, None)
                 diag.exit_code, diag.stderr_tail = rc, _tail(err)
                 if rc not in (0, 1) and not out.strip():
                     raise ScannerError(f"semgrep exited {rc}: {_tail(err)}")
                 doc = _json(out, name)
                 diag.files_scanned = len((doc.get("paths") or {}).get("scanned") or []) or None
-                diag.notes = [str(e.get("message") or e)[:200] for e in (doc.get("errors") or [])][:10]
+                diag.notes = list(resolved.notes) + [str(e.get("message") or e)[:200] for e in (doc.get("errors") or [])][:10]
                 rep.raw[name] = {"results": doc.get("results", []), "errors": doc.get("errors", []), "files_scanned": diag.files_scanned}
                 diag.findings_raw = len(doc.get("results", []))
                 found = parse_semgrep(repo, doc)

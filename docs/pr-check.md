@@ -78,6 +78,12 @@ IaC files). `repomap pr-check` runs it first; a scanner that fails is named in t
 `repomap preflight` itself exits 1 when a required scanner is broken, so a pipeline can gate on it. The workflow pins `semgrep`, `bandit` and `checkov`, installs Gitleaks from a pinned
 release with a verified checksum (it was not installed in CI before, which would have been a silent coverage gap) and prints the preflight in the job summary.
 
+The preflight also checks the Semgrep registry (`semgrep-registry` line): whether semgrep.dev answered, which packs the repository's languages
+need, where each came from (`registry`, `cache`, `stale-cache`, `missing`) and how old the cache is. It warms the cache the scan then uses and
+never fails the check. If Semgrep fails on the head or the merge base, it is dropped from both sides and its findings on the change are left
+out (`SCANNER_FAILED_ON_BASE`), so a pre-existing Semgrep finding is never sent to the models as new. See
+[external-scanners.md](external-scanners.md#semgrep-rule-packs).
+
 ## Never blocks a merge
 
 * `repomap pr-check` always exits 0: a crash, a missing model, a scanner failure or a pipeline error is caught and turned into a comment saying the

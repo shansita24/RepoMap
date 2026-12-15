@@ -174,8 +174,9 @@ flowchart LR
   certainty and test presence. Certainty is `likely` or `possible`, never `proven`.
 - **A flow through a detected sanitiser is `suppressed`, not deleted,** so a PR that removes the sanitiser shows up as
   *worsened* (§5).
-- **External scanners** run locally with telemetry and network off. Semgrep runs with the bundled offline rule pack
-  (`repomap/external/rules/local.yml`) unless `REPOMAP_SEMGREP_CONFIG` names another. Their findings join the native ones
+- **External scanners** run locally with telemetry off. Semgrep's rules come from `semgrep-config`
+  ([external-scanners.md](external-scanners.md#semgrep-rule-packs)): `registry` (default: registry packs for the repo's languages,
+  downloaded by RepoMap into `~/.repomap/semgrep-cache`), `local` (the bundled pack, no network) or a rule file/dir. Their findings join the native ones
   in one schema, attributed per engine and deduplicated by rule family and CWE.
 
 Details: [security-engine.md](security-engine.md), [taint-analysis.md](taint-analysis.md),
@@ -481,7 +482,7 @@ flowchart LR
 | `security <repo>` | deterministic SAST. `--external semgrep,bandit,gitleaks,checkov` · `--osv` (network) · `--history` · `--since REF` · `--agentic` (AI pipeline) · `--llm` (narrated summary) | optional | 0 |
 | `ci <repo>` | CI mode: `--base`, `--scope new\|slice\|files`, `--sarif`, `--fail-on`, `--post-comment`, `--slice-max-files 200`, `--slice-max-depth 12`; step summary + annotations + `ci.json` | no | 0, or 1 on `--fail-on` |
 | `pr-check <repo>` | agentic PR review: `--base`, `--scope new\|slice`, `--token-budget`, `--max-seconds`, `-o`, `--scanners`, dashboard options | optional | always 0 |
-| `preflight` | each scanner runs on a probe with a known finding; `--grammars` loads every parser grammar; `--json` | no | 1 if a required scanner or a grammar fails |
+| `preflight` | each scanner runs on a probe with a known finding; the Semgrep registry check (reachable, packs loaded, cache age; `--path` picks packs by language, `--semgrep-config`, `--no-registry`); `--grammars` loads every parser grammar; `--json` | the registry check downloads packs | 1 if a required scanner or a grammar fails (the registry check is informational) |
 | `plan <repo>` | read/skip/stub decision per file, without reading contents | no | 0 |
 | `findings <repo>` | query the last security run (`--severity`, ...) | no | 0 |
 | `attack-surface <repo>` | endpoints, guards, unguarded routes | no | 0 |
@@ -525,7 +526,8 @@ release gate (§16).
 - Per-stage model overrides: `REPOMAP_PREFILTER_{PROVIDER,MODEL}`, `REPOMAP_CONFIDENCE_{…}`, `REPOMAP_HYPOTHESIS_{…}`,
   `REPOMAP_HYPOTHESIS_FALLBACK_{…}` and `REPOMAP_VERIFICATION_{…}`.
 - Interactive agent: `REPOMAP_LLM_{BASE_URL,API_KEY,MODEL}`.
-- Others: `REPOMAP_SEMGREP_CONFIG`, `REPOMAP_DEFAULT_BRANCH`, `REPOMAP_VERDICT_CACHE` / `_DIR`, `REPOMAP_DASHBOARD_DIR`.
+- Others: `REPOMAP_SEMGREP_CONFIG` (`registry` | `local` | rule paths), `REPOMAP_SEMGREP_CACHE`, `REPOMAP_SEMGREP_MAX_AGE_HOURS`,
+  `REPOMAP_SEMGREP_OFFLINE`, `REPOMAP_SEMGREP_REGISTRY`, `REPOMAP_DEFAULT_BRANCH`, `REPOMAP_VERDICT_CACHE` / `_DIR`, `REPOMAP_DASHBOARD_DIR`.
 
 **Triage config file:** `repomap.triage.yaml` (repository root), `~/.repomap/triage.yaml`, or `--triage-config`. It sets
 models per stage, thresholds and limits; see [triage.md](triage.md).

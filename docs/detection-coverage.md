@@ -20,7 +20,7 @@ how to tell a miss in the detectors from a loss somewhere later. Nothing here is
 
 | Engine | Runs by default in `--agentic` | Sees | Does not see | Failure visibility |
 |---|---|---|---|---|
-| Semgrep | yes (`p/default`, `p/owasp-top-ten`; `--ruleset` overrides) | source files in languages its rules cover; `--no-git-ignore`, so ignored-but-present files are scanned | files in languages with no rule; hygiene; history | status, files scanned, raw/normalised counts, `suspicious` when it ran but scanned nothing |
+| Semgrep | yes (`registry`: `p/default`, `p/secrets`, `p/security-audit` + language packs, cached; `--ruleset` / `--semgrep-config` overrides) | source files in languages its rules cover; `--no-git-ignore`, so ignored-but-present files are scanned | files in languages with no rule; hygiene; history | status, files scanned, raw/normalised counts, `suspicious` when it ran but scanned nothing |
 | Bandit | yes | Python source (`-r`) | every other language; configuration | same |
 | Gitleaks | yes (working tree, `gitleaks dir`); `--history` adds `gitleaks git` over every commit | credential-shaped text in files, and (history) in past commits | secrets that no rule shape matches | same; always `--redact=100` |
 | Checkov | yes | Terraform, CloudFormation, Kubernetes, Dockerfile, GitHub Actions and the other frameworks Checkov supports | application code | through RepoMap's adapter (Windows path workaround, silent-failure detection) |

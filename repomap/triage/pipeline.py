@@ -458,21 +458,39 @@ class Pipeline:
         (`baseline.classify`). Deterministic: no model is called."""
         from ..core import analyze_repo
         from .baseline import classify as classify_against_base
-        which = tuple((store.meta.get("scanner_plan") or {}).get("run") or self.cfg.scanners)
+        scan_meta = store.meta.get("scanner_report") or {}
+        failed_head = set(scan_meta.get("errors") or {})
+        # A scanner that failed on the head is not run on the base: it has no head findings to compare.
+        which = tuple(n for n in ((store.meta.get("scanner_plan") or {}).get("run") or self.cfg.scanners) if n not in failed_head)
         cache = store.dir / "cache"
+        # The base is scanned with exactly the rule files the head used (already downloaded or cached), never a fresh registry lookup.
+        sg_configs = tuple(((scan_meta.get("diagnostics") or {}).get("semgrep") or {}).get("packs", {}).get("configs") or ()) \
+            or (self.cfg.semgrep_config or None)
+        failed_base: dict[str, str] = {}
 
         def scan_tree(tree: Path):
             model = analyze_repo(tree, cache, security=True, history=self.cfg.history)
-            rep = run_scanners(tree, which, semgrep_config=self.cfg.semgrep_config or None, history=self.cfg.history, native_model=model,
+            rep = run_scanners(tree, which, semgrep_config=sg_configs, history=self.cfg.history, native_model=model,
                                **({"runner": self._runner} if self._runner else {}))
-            if rep.errors:
-                raise RuntimeError("scanner(s) failed on the merge base: " + ", ".join(sorted(rep.errors)))
-            return model, list(rep.findings)
+            failed_base.update(rep.errors)
+            if rep.errors and len(rep.errors) == len(which):
+                raise RuntimeError("every scanner failed on the merge base: " + ", ".join(sorted(rep.errors)))
+            return model, [f for f in rep.findings if f.scanner not in rep.errors]
 
-        head = [f for f in findings if f.state != State.DROPPED.value and ORIGIN_SCANNER in f.origins]
+        head = [f for f in findings if f.state != State.DROPPED.value and ORIGIN_SCANNER in f.origins and f.scanner not in failed_head]
         self.say(f"pr baseline: scanning the merge base {pr_base[:12]} with {', '.join(which) or 'no scanners'} to tell new findings from pre-existing ones")
-        return classify_against_base(repo, pr_base, head, ctx.model, scan_tree, cache_root=cache,
-                                     base_tree=self._pr_base_tree, diff=self._pr_diff)
+        tiers = classify_against_base(repo, pr_base, head, ctx.model, scan_tree, cache_root=cache,
+                                      base_tree=self._pr_base_tree, diff=self._pr_diff)
+        # A scanner that failed on the base cannot tell its new findings from old ones. Its head findings are taken out of every tier and
+        # left out of the review, so an old finding is never sent to the models as if this change introduced it.
+        if failed_base:
+            gone = {f.id for f in head if f.scanner in failed_base}
+            for k in ("new", "worsened", "touched", "backlog"):
+                if isinstance(tiers.get(k), list):
+                    tiers[k] = [t for t in tiers[k] if t.get("id") not in gone]
+            tiers["scanner_failed_on_base"] = {name: {"why": why, "ids": sorted(f.id for f in head if f.scanner == name)}
+                                               for name, why in failed_base.items()}
+        return tiers
 
     def _apply_baseline(self, tiers: dict, findings: list[Finding], analyses: dict, scope_files: set[str], pr_base: str, store: RunStore,
                         notes: list[str]) -> None:
@@ -480,6 +498,20 @@ class Pipeline:
         recorded with their reason and cost no model call. Attack-surface candidates have no base counterpart to compare with, so they keep the
         changed-file rule. Where the analysis of the change was incomplete, the run says so (a note per gap), so no comment reads it as clean."""
         verdict: dict[str, tuple[str, str]] = {}
+        unavailable = tiers.get("scanner_failed_on_base") or {}
+        for name, info in unavailable.items():
+            ids = set(info.get("ids") or ())
+            for f in findings:
+                if f.id in ids and f.state != State.DROPPED.value:
+                    f.state, f.drop_reason = State.DROPPED.value, "SCANNER_FAILED_ON_BASE"
+                    a = analyses.setdefault(f.id, FindingAnalysis(f.id))
+                    a.prefilter = {"keep": False, "reason": f"{name} did not run on the merge base {pr_base[:12]}, so a new finding could not be told "
+                                   "from a pre-existing one; left out rather than sent to the models", "decided_by": "deterministic",
+                                   "classification": "scanner_failed_on_base"}
+                    a.state = State.DROPPED.value
+            notes.append(f"scanner {name} DID NOT RUN: it failed on the merge base {pr_base[:12]} ({str(info.get('why') or '')[:120]}), so its "
+                         f"{len(ids)} finding(s) on this change were left out: new ones could not be told from pre-existing ones")
+            self.say(notes[-1])
         for f in tiers["new"]:
             verdict[f["id"]] = ("new", f"not present at the merge base {pr_base[:12]}")
         for f in tiers["worsened"]:

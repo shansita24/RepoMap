@@ -1,9 +1,9 @@
-"""Semgrep adapter — multi-language pattern-based static analysis.
+"""Semgrep adapter: multi-language pattern-based static analysis.
 
-Always invoked with a **local** rule file/dir and ``--metrics=off``: no
-registry lookup, no telemetry, no network. Point ``config=`` at a different
-local path (e.g. a bigger pack you've vetted and downloaded once) to widen
-coverage; the default is the small bundled pack in ``external/rules/local.yml``.
+`config` is a `semgrep-config` value (external/semgrep_packs.py): "registry" (the default) uses the public registry packs for the
+repository's languages, downloaded and cached by RepoMap; "local" uses the small bundled pack in ``external/rules/local.yml`` with no network;
+anything else is a rule file, directory or list of them. Semgrep is always given local files and ``--metrics=off``: it never contacts the
+registry itself and never sends telemetry.
 """
 from __future__ import annotations
 
@@ -24,9 +24,13 @@ class SemgrepScanner(ExternalScanner):
 
     def _invoke(self, repo: Path, *, timeout: int,
                config: str | None) -> tuple[list[Finding], int | None, int | None]:
-        cfg = config or str(DEFAULT_RULES)
-        cmd = [self.binary, "--config", cfg, "--json", "--metrics=off",
-               "--quiet", "--timeout", str(max(1, timeout - 5)), str(repo)]
+        from . import semgrep_packs
+        resolved = semgrep_packs.resolve(config or "registry", languages=semgrep_packs.repo_languages(repo))
+        self.rulesets, self.notes = resolved.names, list(resolved.notes)
+        cmd = [self.binary]
+        for c in resolved.configs:
+            cmd += ["--config", c]
+        cmd += ["--json", "--metrics=off", "--quiet", "--timeout", str(max(1, timeout - 5)), str(repo)]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         try:
             data = json.loads(proc.stdout)

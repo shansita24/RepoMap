@@ -21,10 +21,11 @@ repo files
 
 ## Principles
 
-1. **Local only, by design.** Semgrep always runs against a local rule
-   file/dir with `--metrics=off` — never a registry ref. Gitleaks runs
-   `--no-git` against the working tree, not a network-fetched database. No
-   adapter here ever uploads source, findings, or paths anywhere.
+1. **Nothing leaves the machine but a rule download.** Semgrep always runs
+   against local rule files with `--metrics=off`; in `registry` mode RepoMap
+   itself downloads the rule packs (below) and hands Semgrep the cached files.
+   Gitleaks runs `--no-git` against the working tree. No adapter here ever
+   uploads source, findings, or paths anywhere.
 2. **Never fatal.** A missing binary, a timeout, or a non-JSON crash is
    recorded as a `ScanDiagnostic` (`repomap/external/base.py`) and skipped.
    `repomap security` never aborts because an external tool isn't installed.
@@ -44,7 +45,7 @@ repo files
 
 | Engine | Binary | Install | Scope | Network? |
 |---|---|---|---|---|
-| **Semgrep** | `semgrep` | `pip install semgrep` | multi-language patterns; bundled offline rule pack (`external/rules/local.yml`), or point `--semgrep-config` at your own local pack | none (`--metrics=off`, local config) |
+| **Semgrep** | `semgrep` | `pip install semgrep` | multi-language patterns; registry packs for the repo's languages (default), the bundled pack (`--semgrep-config local`), or your own rules | `registry` mode: one GET per pack to semgrep.dev, cached; Semgrep itself none (`--metrics=off`, local files) |
 | **Bandit** | `bandit` | `pip install bandit` | Python-specific | none |
 | **Gitleaks** | `gitleaks` | not a Python package — [releases](https://github.com/gitleaks/gitleaks) / `brew install gitleaks` / `choco install gitleaks` | secret patterns, working tree only (`--no-git`) | none |
 | **Checkov** | `checkov` | `pip install checkov` | infrastructure-as-code misconfigurations (Dockerfile, Terraform, Kubernetes, CloudFormation, Helm, ...) + its own embedded-secret scan | none |
@@ -58,8 +59,41 @@ reported as `skipped` in diagnostics, not an error.
 repomap security ./repo --external                       # all four (skips what's missing)
 repomap security ./repo --external semgrep,bandit         # just these
 repomap security ./repo --external --external-timeout 60  # per-engine subprocess timeout
+repomap security ./repo --external semgrep --semgrep-config local        # bundled pack, no network
 repomap security ./repo --external semgrep --semgrep-config ./my-rules/   # your own local pack
 ```
+
+## Semgrep rule packs
+
+`semgrep-config` (CLI `--semgrep-config` / `--ruleset`, config `semgrep_config:`, env `REPOMAP_SEMGREP_CONFIG`, Action input
+`semgrep-config`) takes one of three values:
+
+| Value | Rules | Network |
+|---|---|---|
+| `registry` (default) | `p/default`, `p/secrets`, `p/security-audit`, plus `p/python`, `p/javascript`, `p/typescript`, `p/java`, `p/go` for each of those languages the repository contains | one HTTPS GET per pack to `semgrep.dev/c/<pack>`, by RepoMap; nothing about the repository is sent |
+| `local` | the bundled pack, `repomap/external/rules/local.yml` (11 rules) | none |
+| a path or a list | rule files or directories as given; registry ids in the list (`p/flask`) go through the same cache | only for registry ids |
+
+How it behaves (`repomap/external/semgrep_packs.py`):
+
+- **Metrics are always off.** Semgrep is given the downloaded files, never a registry id, and always `--metrics=off`. `--config auto`
+  is not offered, because Semgrep needs metrics on for it (it sends project metadata to choose the rules); `auto` is replaced with the
+  registry packs and the run says so.
+- **Cache.** Packs live in `~/.repomap/semgrep-cache` (`REPOMAP_SEMGREP_CACHE`), one JSON file per pack plus a `.meta.json` with the
+  download time, rule count and SHA-256. A pack younger than 24 hours (`REPOMAP_SEMGREP_MAX_AGE_HOURS`) is used without a download.
+  The GitHub Action keeps this folder between runs with `actions/cache`.
+- **Offline fallback.** When the registry cannot be reached, the cached copy is used whatever its age and the run's notes give its age.
+  An answer that is not a rule pack (an error page) never replaces a cached copy. A pack with no cached copy is listed as missing; if
+  every pack is missing, the bundled pack runs and the run states that coverage is far below normal. `REPOMAP_SEMGREP_OFFLINE=1` never
+  downloads. `REPOMAP_SEMGREP_REGISTRY` points at a mirror.
+- **Same rules on both sides of a pull request.** `pr-check` scans the merge base with exactly the rule files the head scan used.
+  If Semgrep (or any scanner) fails on the head or the merge base, it is dropped from both: its findings on the change are left out
+  with the reason `SCANNER_FAILED_ON_BASE` and a `scanner … DID NOT RUN` note, so an old finding is never sent to the models as new.
+- **Preflight.** `repomap preflight [--path REPO] [--semgrep-config …]` adds a `semgrep-registry` line: whether the registry answered,
+  each pack's source (`registry`, `cache`, `stale-cache`, `missing`), its rule count and the cache age. It is informational: a degraded
+  registry never fails the preflight, because the run falls back and says so.
+- **Licence.** Registry rules are under the Semgrep Rules License. They are cached for your own scans; do not commit the cache folder
+  or ship it with RepoMap.
 
 Output — CLI summary, `security.md`'s Appendix "External scanners", and
 `security.json`'s `security.external` block — always shows what ran, what was

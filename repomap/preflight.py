@@ -8,6 +8,7 @@ version command) and requires a parseable answer. A scanner that fails is report
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -34,9 +35,12 @@ class Health:
     detail: str = ""
     seconds: float = 0.0
     how: str = ""                 # "probe" (ran on a file with a known finding) or "version" (only proved it starts)
+    extra: dict = field(default_factory=dict)       # semgrep-registry: the packs, where each came from and how old the cache is
 
     def line(self) -> str:
         state = "ok" if self.ok else ("MISSING/BROKEN" if self.required else "unavailable (optional)")
+        if self.name == "semgrep-registry":
+            state = "ok" if self.ok else "DEGRADED (optional)"
         return f"{self.name:<9} {state:<22} {self.version or '-':<12} {self.how or '-':<8} {self.detail}"
 
 
@@ -103,8 +107,40 @@ def check_scanner(name: str, runner=_run, which=shutil.which, timeout: int = 90)
     return h
 
 
-def run_preflight(names=ALL, runner=_run, which=shutil.which, timeout: int = 90) -> list[Health]:
-    return [check_scanner(n, runner, which, timeout) for n in names]
+def check_semgrep_registry(semgrep_config=None, languages=(), fetcher=None, env=None) -> Health:
+    """Can the Semgrep rule packs a scan needs be had here: is the registry reachable, which packs loaded (and from where), how old is the
+    cache. Never required: a run without the registry falls back to the cache, then to the bundled pack, and says so."""
+    from .external import semgrep_packs as SP
+    t0 = time.time()
+    h = Health("semgrep-registry", False, False, how="fetch")
+    try:
+        res = SP.resolve(semgrep_config or "registry", languages=languages, fetcher=fetcher, env=env)
+    except Exception as e:                                        # noqa: BLE001 - a preflight reports, it never raises
+        h.detail = f"{type(e).__name__}: {str(e)[:120]}"
+        h.seconds = round(time.time() - t0, 2)
+        return h
+    h.extra = res.as_dict()
+    h.seconds = round(time.time() - t0, 2)
+    if res.mode == "local":
+        h.ok, h.how, h.detail = True, "-", "not used: semgrep-config is local (the bundled pack, no network)"
+        return h
+    reach = {True: "registry reachable", False: "registry NOT reachable", None: "registry not asked (every pack is cached and fresh)"}[res.reachable]
+    if SP._offline(os.environ if env is None else env):
+        reach = "offline mode (REPOMAP_SEMGREP_OFFLINE): cache only"
+    regs = [p for p in res.packs if p.source not in ("path",)]
+    h.version = f"{sum(1 for p in regs if p.usable and p.source != 'local')}/{len([p for p in regs if p.source != 'local'])} packs"
+    h.ok = bool(regs) and all(p.usable for p in regs) and not any(p.source == "local" for p in regs)
+    h.detail = f"{reach}; " + "; ".join(p.line() for p in res.packs) + f"; cache {res.cache}"
+    return h
+
+
+def run_preflight(names=ALL, runner=_run, which=shutil.which, timeout: int = 90, *, semgrep_config=None, languages=(), registry: bool = True,
+                  fetcher=None) -> list[Health]:
+    out = [check_scanner(n, runner, which, timeout) for n in names]
+    sg = semgrep_config if isinstance(semgrep_config, (list, tuple)) else ([semgrep_config] if semgrep_config else [])
+    if registry and "semgrep" in names and sg != ["local"]:
+        out.append(check_semgrep_registry(semgrep_config, languages, fetcher))
+    return out
 
 
 def failing(results: list[Health]) -> list[Health]:

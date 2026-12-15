@@ -77,8 +77,10 @@ Environment overrides: `REPOMAP_{PREFILTER,CONFIDENCE,HYPOTHESIS,HYPOTHESIS_FALL
 `anthropic`, `clef`, `claude-code` (see below) and `none` (the stage is off). Terra, Claude Opus and others are a config change, not a code change. A run is tied to its configuration:
 resuming with a different model layout is refused rather than mixed.
 
-Semgrep rules default to the registry sets `p/default` and `p/owasp-top-ten`, which Semgrep fetches at run time (metrics are off
-and no source is uploaded); override with `--ruleset` or `semgrep_config`.
+Semgrep rules default to `registry`: `p/default`, `p/secrets`, `p/security-audit` and the packs for the repository's languages,
+downloaded by RepoMap into `~/.repomap/semgrep-cache` and given to Semgrep as local files with metrics off. `local` uses the bundled
+pack; a path uses your rules. Override with `--ruleset` / `--semgrep-config` or `semgrep_config`. See
+[external-scanners.md](external-scanners.md#semgrep-rule-packs) for the cache and the offline fallback.
 
 ### On a Claude subscription (`provider: claude-code`)
 

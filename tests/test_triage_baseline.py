@@ -123,6 +123,31 @@ def test_a_failed_baseline_falls_back_to_the_changed_files_and_says_so(tmp_path,
     assert next(f for f in res.findings if f.rule_id == "B608").drop_reason == "OUT_OF_SCOPE"   # the old changed-file rule
 
 
+def test_a_scanner_that_fails_on_the_merge_base_is_dropped_from_both_sides_and_no_old_finding_reaches_the_models(tmp_path, monkeypatch):
+    """Bandit runs on the head but fails on the merge base: its findings cannot be told new from old, so they are all left out (not sent to
+    the models), the run says so in the incomplete-analysis form pr-check lists, and the other scanners are still compared as usual."""
+    root, base = pr_repo(tmp_path)
+
+    def scanner(repo, which=(), **kw):
+        rep = content_scanner(repo, which, **kw)
+        if Path(repo).resolve() != root.resolve():
+            rep.findings = [f for f in rep.findings if f.scanner != "bandit"]
+            rep.errors = {"bandit": "bandit exited 2: boom"}
+        return rep
+
+    monkeypatch.setattr(PL, "run_scanners", scanner)
+    luna, sol = Model([], name="luna"), Model([], name="sol")
+    cl, *_ = clients(luna=luna, sol=sol)
+    res = PL.Pipeline(cfg(), cl, tmp_path / "runs").run(root, run_id="b4", scope_files={"app/admin.py", "app/routes.py"}, pr_base=base)
+    by_rule = {f.rule_id: f for f in res.findings}
+    assert by_rule["B605"].drop_reason == "SCANNER_FAILED_ON_BASE" and by_rule["B608"].drop_reason == "SCANNER_FAILED_ON_BASE"
+    assert by_rule["generic-api-key"].drop_reason == "PRE_EXISTING"            # gitleaks ran on both sides: compared as usual
+    assert luna.calls == [] and sol.calls == []
+    note = next(n for n in res.notes if n.startswith("scanner bandit DID NOT RUN:"))
+    assert "merge base" in note and "2 finding(s)" in note
+    assert not any(n.startswith("PR BASELINE UNAVAILABLE") for n in res.notes)
+
+
 def test_slice_mode_scans_only_the_impact_slice(tmp_path, monkeypatch):
     """`security --agentic --changed-since <base> --pr-scope slice`: the pipeline runs on a tree holding only the files the change can
     affect. app/config.py (the secret) is outside the slice and never scanned; app/repo.py is reached from the edited routes.py, so its

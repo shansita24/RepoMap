@@ -256,7 +256,8 @@ def load_config(path: Path | str | None = None, env=None) -> TriageConfig:
             setattr(cfg.thresholds, f.name, _float(v, f"thresholds.{f.name}"))
         else:
             setattr(cfg.thresholds, f.name, int(v))
-    cfg.semgrep_config = tuple(doc.get("semgrep_config") or ())
+    sg = doc.get("semgrep_config") or ()
+    cfg.semgrep_config = tuple(c.strip() for c in sg.split(",") if c.strip()) if isinstance(sg, str) else tuple(sg)   # registry | local | path(s)
     cfg.scanners = tuple(doc.get("scanners") or cfg.scanners)
     cfg.scanners_explicit = bool(doc.get("scanners"))
     cfg.scanner_selection = str(doc.get("scanner_selection", cfg.scanner_selection)).lower()
