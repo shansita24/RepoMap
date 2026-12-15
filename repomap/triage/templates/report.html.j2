@@ -42,7 +42,17 @@ ul{margin:6px 0;padding-left:1.2rem}
 <li><b>Needs review:</b> a model tried to dismiss it but its evidence did not hold up; a person should decide. It is not cleared.</li>
 <li><b>Inconclusive:</b> the verifier could not decide and says what is missing.</li>
 <li><b>Unverified:</b> no verdict was obtained (a quota, a budget or an outage). This is not a statement about the code.</li>
+<li><b>Confirmed, no action:</b> the verifier confirmed the behaviour and found it needs no change; the reason is given.</li>
 </ul></details>
+{% set rs = run_summary_data %}{% if rs and rs.code %}<details><summary>Run summary: code reviewed, tokens by stage and model, time</summary>
+<div class="tablewrap"><table class="num"><tr><th>Code</th><th>Files</th><th>Lines</th><th>Code lines</th></tr>
+{% for k, label in [('repository', 'Repository (analysed)'), ('pull_request_slice', 'Pull request (changed files)')] %}{% if rs.code.get(k) %}<tr><td>{{ label }}</td><td>{{ rs.code[k].files }}</td><td>{{ rs.code[k].lines }}</td><td>{{ rs.code[k].code_lines }}</td></tr>{% endif %}{% endfor %}
+</table></div>
+{% if rs.tokens %}<div class="tablewrap"><table class="num"><tr><th>Stage</th><th>Model</th><th>Calls</th><th>Input tokens</th><th>Cached</th><th>Output tokens</th><th>Failed or retried</th><th>Seconds</th></tr>
+{% for r in rs.tokens %}<tr><td>{{ r.stage }}{% if r.local %} (local){% endif %}</td><td>{{ r.model }}</td><td>{{ r.calls }}</td><td>{{ r.tokens_in }}</td><td>{{ 'n/a' if r.cached_in is none else r.cached_in }}</td><td>{{ r.tokens_out }}</td><td>{{ r.failed_or_retried }}</td><td>{{ r.seconds }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% if rs.time %}<p class="m">Wall-clock time: {{ rs.time.wall_seconds }}s</p>{% endif %}
+</details>{% endif %}
 {% if findings %}
 <h2>Overview ({{ findings | length }})</h2>
 <div class="tablewrap"><table>

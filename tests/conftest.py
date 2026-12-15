@@ -29,4 +29,5 @@ def _no_semgrep_registry(request, monkeypatch, tmp_path_factory):
     offline mode, so registry mode falls back to the bundled pack. Tests of the pack cache pass their own fetcher and environment."""
     monkeypatch.setenv("REPOMAP_SEMGREP_CACHE", str(tmp_path_factory.mktemp("semgrep-cache")))
     monkeypatch.setenv("REPOMAP_SEMGREP_OFFLINE", "1")
+    monkeypatch.setenv("REPOMAP_USAGE_STATE", str(tmp_path_factory.mktemp("usage") / "usage-window.json"))   # never the real ~/.repomap state
     monkeypatch.setenv("REPOMAP_DISCOVERY_CACHE", str(tmp_path_factory.mktemp("discovery-cache")))   # AI discovery answers never leak between tests

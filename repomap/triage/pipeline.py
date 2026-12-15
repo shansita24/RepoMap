@@ -455,6 +455,18 @@ class Pipeline:
         res.metrics["funnel"] = candidate_funnel(findings, analyses, store.meta)
         res.metrics["accounting"]["budget"] = self.budget.as_dict()
         res.metrics["accounting"]["unresolved"] = unresolved_reasons(findings, analyses)
+        from . import run_summary as RS
+        try:
+            res.metrics["run_summary"] = RS.build(repo, getattr(ctx, "model", None), RS.load_events(store.dir / "usage_calls.jsonl") or self.calls.events,
+                                                  store.meta, time.time() - self._t_run, scope_files)
+        except Exception as e:  # noqa: BLE001 - a summary must never cost the run its report
+            res.metrics["run_summary"] = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
+        from ..usage_guard import get_guard
+        g = get_guard()
+        if g.observations or g.stopped:
+            res.metrics["usage_guard"] = g.as_dict()                          # the subscription windows seen during this run
+            if g.stopped and g.stopped not in notes:
+                notes.append("STOPPED AT THE USAGE SHARE: " + g.stopped)
         store.update_meta(final_metrics=res.metrics)
         store.mark_stage("report", 0.0)
         return res
@@ -942,9 +954,13 @@ class Pipeline:
             units = D.scope_units(units, set(scope_files), lines)
         cap = int(self.budget.limit * dc.max_share) if self.budget.limit else None
         stop = getattr(self, "stop_check", None)
-        out = D.run_discovery(repo, units, self.clients.hypothesis, findings, progress_path=store.dir / "discovery.json",
-                              cache=D.DiscoveryCache(enabled=dc.cache), max_units=dc.max_units, token_cap=cap, say=self.say,
-                              should_stop=(lambda: (self.budget.reason if self.budget.exhausted else "") or (stop() if stop else "")))
+        with call_context("discovery"):
+            out = D.run_discovery(repo, units, self.clients.hypothesis, findings, progress_path=store.dir / "discovery.json",
+                                  cache=D.DiscoveryCache(enabled=dc.cache), max_units=dc.max_units, token_cap=cap, say=self.say,
+                                  should_stop=(lambda: (self.budget.reason if self.budget.exhausted else "")
+                                               or (f"the discovery model has no quota left: {self.clients.hypothesis.exhausted}"
+                                                   if self.clients.hypothesis is not None and getattr(self.clients.hypothesis, "exhausted", "") else "")
+                                               or (stop() if stop else "")))
         findings = findings + out.findings
         analyses.update(out.analyses)
         store.save_findings(findings)

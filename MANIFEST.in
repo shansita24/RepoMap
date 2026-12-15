@@ -3,5 +3,5 @@
 include README.md constraints.txt
 recursive-include repomap/triage/templates *.j2
 recursive-include repomap/external/rules *.yml
-recursive-include repomap/web *.html *.css *.js
-global-exclude *.pyc __pycache__
+recursive-include repomap/web *.html
+prune **/__pycache__

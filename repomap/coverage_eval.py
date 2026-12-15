@@ -50,9 +50,22 @@ def _git(repo: Path, *args: str) -> None:
 
 def materialise(fixture: Path, case: dict, dest: Path) -> Path:
     repo = dest / case["id"]
-    shutil.copytree(fixture / case["id"], repo)
+    src = fixture / case["id"]
+    if src.is_dir():
+        shutil.copytree(src, repo)
+    else:
+        repo.mkdir(parents=True)
+    # Files a .gitignore keeps out of this repository (a committed .env, bytecode, a compiled class) are what some cases are about.
+    # They are written here from the manifest instead of being committed to RepoMap, and force-added so no ignore rule hides them.
+    for g in case.get("generate") or []:
+        p = repo / g["path"]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if "hex" in g:
+            p.write_bytes(bytes.fromhex(g["hex"]))
+        else:
+            p.write_text(g["content"], encoding="utf-8")
     _git(repo, "init", "-q")
-    _git(repo, "add", "-A")
+    _git(repo, "add", "-A", "-f")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "fixture")
     for step in case.get("history") or []:
         if "write" in step:

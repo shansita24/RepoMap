@@ -200,12 +200,16 @@ looks removed, which is why the finding says to check the route.
 ### Scheduled full scan + `REPOMAP_PR_SCOPE`
 
 `.github/workflows/full-scan.yml` (copy: `docs/ci/repomap-full-scan.yml`) scans
-the whole repository on the 1st of every month and on demand: `repomap security
---history --external semgrep,bandit,checkov`, every reported finding to code
-scanning (category `repomap-full-scan`) and the report as an artifact for 90
-days. Deterministic, no secret, advisory. It owns the backlog.
+the whole repository and its git history on the 1st of every month and on demand,
+with AI: `repomap security --agentic --history --discovery --run-id
+monthly-<year>-<month> --retry-failed`. It stops at its time limit, its token
+budget or 80% of a Claude subscription window. The run state is cached, so
+dispatching again with the same run id resumes it without paying again for
+finished findings. Verified findings go to code scanning (category
+`repomap-full-scan`) and the report is kept as an artifact for 90 days. It is
+advisory, and it owns the backlog.
 
-The pull-request jobs in `security.yml` analyse only the change's impact slice
+The pull-request review in `security.yml` analyses only the change's impact slice
 (below) by default: no whole-repository security scan per pull request. The
 repository variable `REPOMAP_PR_SCOPE=new` switches back to the merge-base
 comparison of the whole repository (two whole-repository scans per pull

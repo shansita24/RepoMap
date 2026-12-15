@@ -125,8 +125,10 @@ def test_the_workflow_pins_every_scanner_installs_gitleaks_with_a_checksum_and_r
 
 def test_the_sarif_upload_has_the_permissions_a_private_repo_needs_and_can_never_fail_the_check():
     import yaml
-    d = yaml.safe_load((ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8"))
+    d = yaml.safe_load((ROOT / ".github" / "workflows" / "full-scan.yml").read_text(encoding="utf-8"))
     assert d["permissions"]["actions"] == "read" and d["permissions"]["security-events"] == "write"
-    step = next(s for s in d["jobs"]["repomap-ci"]["steps"] if "upload-sarif" in s.get("uses", ""))
+    step = next(s for s in d["jobs"]["full-scan"]["steps"] if "upload-sarif" in s.get("uses", ""))
+    review = yaml.safe_load((ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8"))
+    assert "security-events" not in review["permissions"] and "repomap-ci" not in review["jobs"]   # the review job needs no code-scanning write
     import re
     assert step["continue-on-error"] is True and re.fullmatch(r"github/codeql-action/upload-sarif@[0-9a-f]{40}", step["uses"])

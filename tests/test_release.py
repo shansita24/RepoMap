@@ -65,11 +65,36 @@ def test_the_action_passes_inputs_to_scripts_only_through_the_environment():
     assert '-c "$GITHUB_ACTION_PATH/constraints.txt"' in install and '"$GITHUB_ACTION_PATH[' in install   # never from a package index
 
 
-def test_the_consumer_workflow_pins_the_action_to_a_tag():
+def test_the_consumer_workflow_pins_the_action_to_a_commit():
     import re
     text = (ROOT / "docs" / "ci" / "consumer" / "repomap.yml").read_text(encoding="utf-8")
     uses = re.findall(r"uses: shansita24/RepoMap@(\S+)", text)
-    assert uses and all(re.fullmatch(r"v\d+\.\d+\.\d+|[0-9a-f]{40}", u) for u in uses), uses
+    assert uses and all(re.fullmatch(r"[0-9a-f]{40}", u) for u in uses), uses
+
+
+def test_the_action_has_only_review_and_full_scan_and_never_unsets_the_token():
+    import yaml
+    d = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+    text = (ROOT / "action.yml").read_text(encoding="utf-8")
+    assert "review|full-scan" in text and "mode: ci" not in text and "unset CLAUDE_CODE_OAUTH_TOKEN" not in text
+    for name in ("token-budget", "time-limit", "run-id", "scanners", "semgrep-config", "max-usage"):
+        assert name in d["inputs"], name
+    run = next(s for s in d["runs"]["steps"] if s.get("id") == "run")["run"]
+    assert "--agentic --history" in run and "--retry-failed" in run and "--run-id" in run
+    save = [s for s in d["runs"]["steps"] if "actions/cache/save@" in s.get("uses", "")]
+    assert save and save[0]["if"].startswith("always()") and "~/.repomap" in save[0]["with"]["path"]
+
+
+def test_the_consumer_workflow_is_least_privilege_and_skips_drafts():
+    import yaml
+    d = yaml.safe_load((ROOT / "docs" / "ci" / "consumer" / "repomap.yml").read_text(encoding="utf-8"))
+    assert d["permissions"] == {}
+    review, full = d["jobs"]["review"], d["jobs"]["full-scan"]
+    assert "draft == false" in review["if"]
+    assert review["permissions"] == {"contents": "read", "pull-requests": "write"}
+    assert full["permissions"] == {"contents": "read", "security-events": "write"}
+    on = d[True] if True in d else d["on"]
+    assert "schedule" in on and "workflow_dispatch" in on
 
 
 def test_workflows_read_only_outputs_the_action_declares():

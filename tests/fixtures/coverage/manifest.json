@@ -26,7 +26,13 @@
    "match": "env-file|hardcoded-secret|committed-env",
    "detector": "committed environment file (hygiene) / secrets scan",
    "note": "",
-   "file": ".env"
+   "file": ".env",
+   "generate": [
+    {
+     "path": ".env",
+     "content": "APP_ENV=production\nDATABASE_PASSWORD=fixture-only-not-a-real-value-9f3a\n"
+    }
+   ]
   },
   {
    "id": "SEC-004",
@@ -363,7 +369,13 @@
    "match": "bytecode|committed-bytecode|pyc",
    "detector": "repository-hygiene: committed bytecode",
    "note": "",
-   "file": "pkg/__pycache__/mod.cpython-311.pyc"
+   "file": "pkg/__pycache__/mod.cpython-311.pyc",
+   "generate": [
+    {
+     "path": "pkg/__pycache__/mod.cpython-311.pyc",
+     "hex": "a70d0d0a000000000000000000000000e3000000"
+    }
+   ]
   },
   {
    "id": "HYG-003",
@@ -372,7 +384,13 @@
    "match": "bytecode|committed-bytecode|class",
    "detector": "repository-hygiene: committed compiled Java",
    "note": "",
-   "file": "build/App.class"
+   "file": "build/App.class",
+   "generate": [
+    {
+     "path": "build/App.class",
+     "hex": "cafebabe0000003d000a"
+    }
+   ]
   },
   {
    "id": "HYG-004",

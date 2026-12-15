@@ -118,6 +118,7 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
                     f" Version conflicts: {len(inv.get('version_conflicts') or [])}." if inv.get("version_conflicts") else "") if inv else "")
     return {"findings": main, "dependency_line": dep_line, "by_design": by_design, "no_action": no_action, "unverified": unverified, "rules": list(rules.values()), "notes": notes or [],
             "usage_text": _usage_text(metrics),
+            "run_summary": _run_summary(metrics), "run_summary_data": (metrics or {}).get("run_summary") or {},
             "purpose": context if context.get("kind") == "intentionally_vulnerable" else None,
             "removed_before_models": pc.get("removed_before_models") or {},
             "meta": {"run_id": meta.get("run_id", ""), "repository_name": Path(str(meta.get("repository", ""))).name or meta.get("repository", "")},
@@ -151,6 +152,14 @@ def _cost_fields(metrics: dict | None) -> dict:
             "tool_calls": n("tool_calls"), "runtime_seconds": f"{float(u.get('runtime_seconds') or 0):,.0f}"}
 
 
+def _run_summary(metrics: dict | None) -> str:
+    from .run_summary import markdown
+    try:
+        return markdown((metrics or {}).get("run_summary"))
+    except (KeyError, TypeError, ValueError):
+        return ""
+
+
 def _usage_text(metrics: dict | None) -> str:
     from .pipeline import format_usage
     try:
@@ -179,6 +188,9 @@ def pr_comment(verified: list[dict], metrics: dict, meta: dict, notes: list[str]
     header = f"{COMMENT_MARKER}\n### RepoMap security review\n{name} · run `{meta.get('run_id', '')}`"
     m = pr_summary.build(verified, metrics, notes)
     text = pr_summary.render(m, header=header, usage=_cost_fields(metrics), banner=banner)
+    rs = _run_summary(metrics)
+    if rs:
+        text += "\n<details><summary>Run summary: code reviewed, tokens by stage and model, time</summary>\n\n" + rs + "\n\n</details>\n"
     if full_report_line:
         text += "\n" + full_report_line + "\n"
     text = redact_text(text)

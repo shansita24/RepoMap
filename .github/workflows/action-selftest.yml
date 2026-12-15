@@ -1,7 +1,7 @@
 name: RepoMap action self-test
 
-# Runs the published composite action (action.yml) from this checkout, the way another repository runs it from a tag,
-# in the two modes that need no secrets. Release gate: a tag is cut only when this passes.
+# Runs the published composite action (action.yml) from this checkout, the way another repository runs it from a commit, in both
+# modes, without secrets (the AI stages are then reported as not run, and the reports still have to be written). Release gate.
 on:
   pull_request:
     branches: [main]
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [ci, full-scan]
+        mode: [review, full-scan]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,12 +26,18 @@ jobs:
         uses: ./
         with:
           mode: ${{ matrix.mode }}
+          post-comment: "false"
+          time-limit: "600"
       - name: the action produced its reports
         env:
           SARIF: ${{ steps.repomap.outputs.sarif }}
           REPORT_DIR: ${{ steps.repomap.outputs.report-dir }}
+          MODE: ${{ matrix.mode }}
         run: |
-          test -s "$SARIF" && test -d "$REPORT_DIR"
+          test -d "$REPORT_DIR"
+          if [ "$MODE" = review ]; then test -s "$REPORT_DIR/pr-comment.md"; exit 0; fi
+          test -s "$SARIF" && test -s "$REPORT_DIR/triage-report.md"
+          grep -q "## Run summary" "$REPORT_DIR/triage-report.md"
           python -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['version']=='2.1.0'; print(len(d['runs'][0]['results']), 'results')" "$SARIF"
 
   smoke:

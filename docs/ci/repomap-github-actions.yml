@@ -7,78 +7,22 @@ name: RepoMap security review
 on:
   pull_request:
     branches: [main]
-  push:
-    branches-ignore: [main]
-  workflow_dispatch:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
-  contents: read
-  actions: read              # a private repository's SARIF upload reads the workflow run; without it: "Resource not accessible by integration"
-  security-events: write     # lets the SARIF upload below show findings in GitHub code scanning
+  contents: read            # each job asks for what it needs on top of this
 
 concurrency:
   group: repomap-${{ github.ref }}
   cancel-in-progress: true   # a newer push replaces the running review: one review's cost per branch at a time
 
 jobs:
-  repomap-ci:
-    name: repomap ci (deterministic, no secrets needed)
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-        with:
-          fetch-depth: 0     # the diff base (origin/main) must be present; a shallow clone makes repomap scan the whole repository
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
-        with:
-          python-version: "3.12"
-
-      - name: install repomap from source (this repository is the tool itself; versions pinned by constraints.txt)
-        run: pip install -c constraints.txt -e .
-      - name: load every parser grammar now (a grammar that cannot download fails here, instead of leaving a language unscanned)
-        run: repomap preflight --scanners "" --grammars
-
-      - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
-        with:
-          path: .repomap
-          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
-          restore-keys: |
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.base_ref || github.event.repository.default_branch }}-
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
-
-      - name: repomap ci
-        # REPOMAP_PR_SCOPE (repository variable): 'slice' (default: only the code the change can affect is scanned, at the head and the
-        # merge base) or 'new' (a merge-base comparison of the whole repository, scanned twice per pull request). Was:
-        # 'new' (default, merge-base comparison of the whole repository) or 'slice' (only the
-        # code the change can affect; the scheduled full scan in full-scan.yml owns the backlog)
-        run: repomap ci . --base auto --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }} --sarif repomap.sarif
-        # advisory by default (exit 0)
-
-      - name: upload findings to code scanning
-        if: always() && hashFiles('repomap.sarif') != ''
-        continue-on-error: true      # code scanning needs GitHub Advanced Security on a private repository; a refused upload must never make this advisory check fail
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
-        with:
-          sarif_file: repomap.sarif
-          category: repomap
-
-      - name: upload the full report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
-        with:
-          name: repomap-ci-report
-          path: .repomap/ci.json
-
   # The pull-request review. With model credentials as repository secrets the scanner findings are investigated and verified by models; without them
   # (a fork's pull request has no secrets) the comment carries the scanner findings, labelled as unverified. The spend limit is the repository
   # variable REPOMAP_TOKEN_BUDGET (hosted-model tokens, default 150,000); REPOMAP_TIME_LIMIT is the time limit in seconds (default 900).
   repomap-pr-review:
     name: repomap pull-request review (advisory)
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 25
@@ -94,6 +38,12 @@ jobs:
       REPOMAP_VERIFICATION_PROVIDER: ${{ vars.REPOMAP_VERIFICATION_PROVIDER }}
       REPOMAP_VERIFICATION_MODEL: ${{ vars.REPOMAP_VERIFICATION_MODEL }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}   # a Claude subscription runs both AI stages (see docs/triage.md)
+      REPOMAP_MAX_USAGE: ${{ vars.REPOMAP_MAX_USAGE || '0.8' }}          # stop at this share of the 5-hour or 7-day subscription window
+      REPOMAP_VERDICT_CACHE: "1"
+      TOKEN_BUDGET: ${{ vars.REPOMAP_TOKEN_BUDGET || '150000' }}
+      TIME_LIMIT: ${{ vars.REPOMAP_TIME_LIMIT || '900' }}
+      PR_SCOPE: ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
       # admin dashboard (optional, `repomap dashboard`): set the repository variable REPOMAP_DASHBOARD_URL and the secret REPOMAP_DASHBOARD_TOKEN to use it
       REPOMAP_DASHBOARD_URL: ${{ vars.REPOMAP_DASHBOARD_URL }}
       REPOMAP_DASHBOARD_TOKEN: ${{ secrets.REPOMAP_DASHBOARD_TOKEN }}
@@ -138,15 +88,27 @@ jobs:
       - name: restore RepoMap's cache (parse results + structural index; keyed by file content, so only changed files are parsed again)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
-          path: repomap-pr/slice-cache
+          path: |
+            repomap-pr/slice-cache
+            ~/.repomap
           key: repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
           restore-keys: |
             repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.head_ref || github.ref_name }}-
             repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.base_ref || github.event.repository.default_branch }}-
             repomap-pr-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
 
-      - name: repomap pr-check (changed files only, hard budget, always exit 0)
-        run: repomap pr-check . --base auto --token-budget ${{ vars.REPOMAP_TOKEN_BUDGET || 150000 }} --max-seconds ${{ vars.REPOMAP_TIME_LIMIT || 900 }} -o repomap-pr --scope ${{ vars.REPOMAP_PR_SCOPE || 'slice' }}
+      - name: install Claude Code (on a Claude subscription; pinned version)
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@2.1.346"
+      - name: repomap pr-check (changed code and its callers, AI discovery, hard budget, always exit 0)
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            export REPOMAP_HYPOTHESIS_PROVIDER=claude-code REPOMAP_HYPOTHESIS_MODEL=sonnet
+            export REPOMAP_VERIFICATION_PROVIDER=claude-code REPOMAP_VERIFICATION_MODEL=opus
+            export REPOMAP_PREFILTER_PROVIDER=none REPOMAP_CONFIDENCE_PROVIDER=none
+          fi
+          export REPOMAP_VERDICT_CACHE_DIR="$HOME/.repomap/verdict-cache"
+          repomap pr-check . --base auto --token-budget "$TOKEN_BUDGET" --max-seconds "$TIME_LIMIT" -o repomap-pr --scope "$PR_SCOPE" --discovery
       - name: show the comment in the job summary
         if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
         run: cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"

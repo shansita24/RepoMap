@@ -9,6 +9,11 @@ Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }
 {% if purpose or removed_before_models %}
 > {% if purpose %}Repository purpose: intentionally vulnerable ({{ purpose.signals | join('; ') }}). {% endif %}{% for k, n in removed_before_models.items() %}{{ n }} finding(s) removed before any model ({{ k }}). {% endfor %}
 {% endif %}
+{% if run_summary %}
+## Run summary
+
+{{ run_summary }}
+{% endif %}
 {% if usage_text %}
 ## Cost
 ```

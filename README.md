@@ -19,20 +19,26 @@ source of truth.
 
 ## Use it in CI (any GitHub repository)
 
-Copy [`docs/ci/consumer/repomap.yml`](docs/ci/consumer/repomap.yml) to `.github/workflows/repomap.yml`. It runs three jobs:
+Copy [`docs/ci/consumer/repomap.yml`](docs/ci/consumer/repomap.yml) to `.github/workflows/repomap.yml` and pin the action to
+a release commit SHA. It has two jobs:
 
-- **gate** (`mode: ci`): deterministic. It sends the findings a pull request **introduced or made worse** to code scanning,
-  and blocks the merge only if you set `REPOMAP_FAIL_ON`.
-- **review** (`mode: review`): the agentic review. It posts one comment per PR, updated in place on every push, and runs
-  under a hard token and time budget. Pre-existing issues are left out before any model call, so they cost no tokens.
-- **full-scan** (monthly): the whole repository and its git history. It owns the backlog.
+- **review** (`mode: review`): runs on every non-draft pull request. It posts one comment, updated in place on every push,
+  and stays within a hard token and time budget. AI discovery also audits the changed functions and their callers. It is
+  advisory and never blocks a merge.
+- **full-scan** (`mode: full-scan`): runs monthly and on manual dispatch. It covers the whole repository and its git history,
+  with AI. If it stops at its time limit or at the usage share, the next run with the same `run-id` resumes it and does
+  not pay again for finished findings.
 
 ```yaml
-- uses: actions/checkout@v4
-  with: { fetch-depth: 0 }
-- uses: shansita24/RepoMap@v1.0.0      # installs RepoMap from this tag, all versions pinned
-  with: { mode: review, scope: slice }
+- uses: actions/checkout@<sha>
+  with: { fetch-depth: 0, persist-credentials: false }
+- uses: shansita24/RepoMap@<40-character commit sha>   # installs RepoMap from this commit, all versions pinned
+  with: { mode: review, scope: slice, claude-code-oauth-token: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
 ```
+
+Inputs: `token-budget`, `time-limit`, `run-id`, `scanners`, `semgrep-config` (`registry`, `local` or a path), `max-usage`
+(default 0.8: on a Claude subscription, stop starting model calls at 80% of the 5-hour or 7-day window), `discovery`.
+Every report ends with a **run summary**: lines of code analysed, tokens by stage and model, and wall-clock time.
 
 To run the review's AI on a **Claude subscription** instead of an API key, add a `CLAUDE_CODE_OAUTH_TOKEN` secret (from
 `claude setup-token`) and pass it as `claude-code-oauth-token`; the Claude Code app then answers (sonnet investigates, opus

@@ -371,45 +371,65 @@ package.
 
 | `mode` | What it runs | Needs | Can fail the build? |
 |---|---|---|---|
-| `review` | `repomap pr-check`: the agentic PR review, one comment | `pull-requests: write`; model keys optional | never (always exit 0) |
-| `ci` | `repomap ci`: deterministic, SARIF, annotations | `security-events: write` for SARIF | only with `fail-on` set, and only on **new or worsened** findings |
-| `full-scan` | `repomap security --history --external …`: whole repository, SARIF | `security-events: write` | no |
+| `review` | `repomap pr-check --discovery`: the agentic PR review (scanner findings plus AI discovery on the changed functions and their callers), one comment | `contents: read`, `pull-requests: write`; `CLAUDE_CODE_OAUTH_TOKEN` secret for the AI stages | never (always exit 0) |
+| `full-scan` | `repomap security --agentic --history --discovery --run-id … --retry-failed`: whole repository and git history, with AI; resumable | `contents: read`; `security-events: write` for the SARIF upload | no (the job is `continue-on-error`) |
 
-Action inputs: `mode`, `scope` (`slice`/`new`), `base`, `token-budget`, `max-seconds`, `fail-on`, `post-comment`,
-`python-version`, `github-token`. Outputs: `report-dir`, `sarif`.
+Action inputs: `mode`, `scope` (`slice`/`new`), `base`, `token-budget` (default 150,000 for review and 2,000,000 for
+full-scan), `time-limit` (900 s and 18,000 s), `run-id` (full-scan; default `monthly-<year>-<month>`), `scanners`,
+`semgrep-config`, `max-usage` (default 0.8), `discovery`, `discovery-max-units`, `post-comment`,
+`claude-code-oauth-token`, `python-version`, `github-token`. Outputs: `report-dir`, `sarif`, `run-id`.
+
+There is no deterministic `ci` mode in the action and no step removes the token: both modes use the AI stages when the
+secret is present. Without it, the review lists scanner leads marked as not verified, and the full scan does the same under
+the run id `<run-id>-noai`.
+
+**Caches.** The action restores and saves (with `if: always()`, so a run stopped early still saves) `~/.repomap` (the
+Semgrep rule cache, the verdict cache, the AI discovery cache and the subscription usage state), `.repomap` (the parse
+index) and `repomap-full/triage` (the full scan's run state). The key includes the run id, so a re-dispatch with the same
+`run-id` finds the earlier state and resumes it.
+
+**Usage guard.** On a Claude subscription, Claude Code reports a `rate_limit_event` with each answer: the window (`five_hour`,
+`seven_day…`), its utilisation and when it resets. RepoMap records these in `~/.repomap/usage-window.json` and does not start
+a new model call once either window reaches `max-usage` (default 0.8). The findings still open are reported as not verified,
+with the reason `usage_limit`. After the window resets, run again with the same `--run-id` and `--retry-failed` to queue them
+again. `REPOMAP_MAX_USAGE=0` turns the guard off.
+
+**Run summary.** Every report (Markdown, HTML and the PR comment, the last one in a collapsed section) ends with:
+- the code analysed: files, lines and code lines in the repository, and in the pull request's slice when there is one;
+- tokens by stage (discovery, hypothesis, verification, …) and by model: input, cached input, output and retries;
+- the wall-clock time and each stage's time.
+
+The same data is in `triage-metrics.json` under `run_summary`.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Dev as Developer
     participant GH as GitHub
-    participant Gate as job: gate (mode ci)
     participant Rev as job: review (mode review)
-    participant Full as job: full-scan (monthly)
+    participant Full as job: full-scan (monthly / dispatch)
+    participant Cache as actions cache
     participant CS as Code scanning
-    participant LLM as Model providers
-    Dev->>GH: push / open pull request
-    GH->>Gate: pull_request
+    participant LLM as Claude (subscription)
+    Dev->>GH: open / push a non-draft pull request
     GH->>Rev: pull_request
-    Gate->>Gate: install @tag + pinned constraints, grammar preflight, restore cache
-    Gate->>Gate: repomap ci --scope slice (merge-base compare)
-    Gate->>CS: SARIF (new + worsened only)
-    Gate-->>GH: exit 1 only if fail-on set and a new finding ≥ threshold
-    Rev->>Rev: install, gitleaks (checksum), scanner + grammar preflight
+    Rev->>Cache: restore ~/.repomap, .repomap
+    Rev->>Rev: install @sha + pinned constraints, gitleaks (checksum), scanner + grammar + Semgrep preflight
     Rev->>Rev: pr-check: slice → classify → drop pre-existing (no tokens)
-    Rev->>LLM: investigate + verify new/worsened (hard token and time budget)
-    LLM-->>Rev: verdicts (429 → Retry-After, daily quota → next provider)
-    Rev->>GH: upsert one comment (marker repomap-review)
-    Note over Full: cron monthly + manual
-    Full->>Full: whole repository + git history, all scanners
-    Full->>CS: SARIF (entire backlog)
-    Full->>Full: save cache: PRs restore it, so only changed files are parsed
+    Rev->>LLM: discovery on changed units, investigate + verify (token, time and usage-share limits)
+    Rev->>GH: upsert one comment (marker repomap-review), run summary included
+    Rev->>Cache: save (always)
+    Note over Full: cron monthly + workflow_dispatch(run-id)
+    Full->>Cache: restore run state for run-id
+    Full->>LLM: discovery + investigate + verify, resuming finished work
+    Full->>CS: SARIF of verified findings
+    Full->>Cache: save run state (always, also when stopped at a limit)
 ```
 
 ### 7.2 This repository
 
-This repository runs its own workflows: `security.yml` (ci and review jobs, the same steps without the action),
-`full-scan.yml` (monthly), and `action-selftest.yml` (runs `uses: ./` in `ci` and `full-scan` modes, plus the CLI smoke
+This repository runs its own workflows: `security.yml` (the review, the same steps without the action),
+`full-scan.yml` (monthly), and `action-selftest.yml` (runs `uses: ./` in `review` and `full-scan` modes without secrets, plus the CLI smoke
 test against a **non-editable** install, on every PR to `main`). Byte-identical copies are kept in `docs/ci/`, and a test
 enforces that.
 

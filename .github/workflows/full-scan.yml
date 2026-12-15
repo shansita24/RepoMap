@@ -3,11 +3,18 @@ name: RepoMap full scan (scheduled)
 # The whole repository, once a month and on demand. It owns the backlog: every finding, old or new, goes to code scanning
 # and to the report artifact. Pull requests are reviewed separately (security.yml); with the repository variable
 # REPOMAP_PR_SCOPE=slice they analyse only the code a change can affect and leave everything else to this scan.
-# Deterministic, no model and no secret. Advisory: nothing here can fail a build or block a merge.
+# With AI (the CLAUDE_CODE_OAUTH_TOKEN secret): discovery, investigation and verification. Resumable: a run stopped at its time limit or
+# at the usage share is continued by dispatching again with the same run id; finished findings are not paid for again.
+# Advisory: nothing here can fail a build or block a merge.
 on:
   schedule:
-    - cron: "0 3 1 * *"      # 03:00 UTC on the 1st of every month
+    - cron: "17 3 1 * *"     # 03:17 UTC on the 1st of every month
   workflow_dispatch:
+    inputs:
+      run-id:
+        description: "run to start or resume (empty: monthly-<year>-<month>)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -23,7 +30,12 @@ jobs:
     name: repomap security (whole repository)
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 330
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      REPOMAP_MAX_USAGE: ${{ vars.REPOMAP_MAX_USAGE || '0.8' }}
+      REPOMAP_VERDICT_CACHE: "1"
+      RUN_ID: ${{ inputs.run-id || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -34,35 +46,59 @@ jobs:
           python-version: "3.12"
 
       - name: install repomap and the scanners (versions pinned)
-        run: pip install -c constraints.txt -e ".[external]"
+        run: pip install -c constraints.txt -e ".[triage,external]"
+      - name: install Claude Code (on a Claude subscription; pinned version)
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@2.1.346"
       - name: load every parser grammar now (a grammar that cannot download fails here, instead of leaving a language unscanned)
         run: repomap preflight --scanners "" --grammars
 
-      - name: keep RepoMap's cache for pull requests (they restore it by this prefix and parse only the files they change)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+      - name: restore RepoMap's caches and this month's run state
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
-          path: .repomap
-          key: repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.ref_name }}-${{ github.sha }}
+          path: |
+            .repomap
+            ~/.repomap
+            repomap-full/triage
+          key: repomap-full-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            repomap-ci-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.ref_name }}-
+            repomap-full-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-
 
-      - name: repomap security, whole repository, with history and the external scanners
-        run: repomap security . --history --external semgrep,bandit,checkov -o repomap-full
+      - name: repomap security --agentic, whole repository and history, AI discovery, resumable
+        id: scan
+        run: |
+          RUN_ID="${RUN_ID:-monthly-$(date -u +%Y-%m)}"
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            export REPOMAP_HYPOTHESIS_PROVIDER=claude-code REPOMAP_HYPOTHESIS_MODEL=sonnet
+            export REPOMAP_VERIFICATION_PROVIDER=claude-code REPOMAP_VERIFICATION_MODEL=opus
+            export REPOMAP_PREFILTER_PROVIDER=none REPOMAP_CONFIDENCE_PROVIDER=none
+          fi
+          export REPOMAP_VERDICT_CACHE_DIR="$HOME/.repomap/verdict-cache"
+          repomap security . --agentic --history --discovery --run-id "$RUN_ID" --retry-failed --time-limit 18000 \
+            --token-budget 2000000 -o repomap-full; code=$?
+          if [ "$code" = 2 ]; then
+            echo "::warning::AI verification did not run (no model credentials); scanner leads only"
+            RUN_ID="$RUN_ID-noai"; repomap security . --agentic --no-ai --history --run-id "$RUN_ID" -o repomap-full; code=$?
+          fi
+          echo "dir=repomap-full/triage/$RUN_ID" >> "$GITHUB_OUTPUT"
+          exit $code
 
-      - name: findings as SARIF (every reported finding)
-        if: always() && hashFiles('repomap-full/security.json') != ''
-        run: >
-          python -c "import json; from repomap.ci import to_sarif;
-          m = json.load(open('repomap-full/security.json', encoding='utf-8'));
-          fs = [f for f in m['security']['findings'] if f.get('status', 'reported') == 'reported'];
-          open('repomap-full/security.sarif', 'w', encoding='utf-8').write(to_sarif(fs))"
+      - name: save RepoMap's caches and the run state (also when the run stopped early, so the next one resumes)
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: |
+            .repomap
+            ~/.repomap
+            repomap-full/triage
+          key: repomap-full-${{ runner.os }}-${{ hashFiles('setup.cfg', 'repomap/__init__.py', 'constraints.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: upload findings to code scanning
-        if: always() && hashFiles('repomap-full/security.sarif') != ''
+        if: always() && steps.scan.outputs.dir != ''
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4
         with:
-          sarif_file: repomap-full/security.sarif
+          sarif_file: ${{ steps.scan.outputs.dir }}/triage-report.sarif
           category: repomap-full-scan
 
       - name: attach the full report
@@ -74,5 +110,7 @@ jobs:
           retention-days: 90
 
       - name: summary
-        if: always() && hashFiles('repomap-full/security.md') != ''
-        run: head -c 60000 repomap-full/security.md >> "$GITHUB_STEP_SUMMARY"
+        if: always() && steps.scan.outputs.dir != ''
+        env:
+          DIR: ${{ steps.scan.outputs.dir }}
+        run: head -c 60000 "$DIR/triage-report.md" >> "$GITHUB_STEP_SUMMARY"

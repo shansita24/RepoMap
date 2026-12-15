@@ -267,3 +267,17 @@ def test_an_undecided_severe_finding_gets_an_extra_round_and_always_a_reason(ben
     row = next(r for r in res.verified if r["file"] == "app/auth/permissions.py")
     assert row["status"] == "INCONCLUSIVE" and row["rounds"] == 2                     # one configured round + one for a high finding
     assert "load_policy" in row["inconclusive_reason"]
+
+
+def test_every_run_carries_a_summary_of_code_tokens_by_stage_and_model_and_time(bench, tmp_path):
+    from repomap.triage.report import build_context
+    from repomap.triage.run_summary import markdown
+    res, _, _ = run_pipeline(bench, tmp_path, verifier_reply(), run_id="sum")
+    s = res.metrics["run_summary"]
+    assert s["code"]["repository"]["files"] >= 10 and s["code"]["repository"]["code_lines"] > 50
+    stages = {(r["stage"], r["model"]) for r in s["tokens"]}
+    assert ("discovery", "sonnet") in stages and any(st == "verifier" and m == "opus" for st, m in stages)
+    assert s["tokens_total"]["tokens_in"] > 0 and s["time"]["wall_seconds"] >= 0
+    md = markdown(s)
+    assert "| discovery | sonnet |" in md and "Wall-clock time" in md
+    assert build_context(res.verified, res.metrics, {}, [])["run_summary"] == md

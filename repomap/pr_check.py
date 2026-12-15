@@ -34,6 +34,8 @@ def _argv(args, out: Path, run_id: str, no_ai: bool) -> list[str]:
         a += ["--scanners", args.scanners]
     if getattr(args, "semgrep_config", None):
         a += ["--ruleset", args.semgrep_config]
+    if getattr(args, "max_usage", None) is not None:
+        a += ["--max-usage", str(args.max_usage)]
     if getattr(args, "discovery", False) and not no_ai:
         a.append("--discovery")
     if no_ai:

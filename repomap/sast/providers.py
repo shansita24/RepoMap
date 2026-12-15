@@ -281,12 +281,16 @@ class ClaudeCodeProvider:
     CLAUDE.md instructions, hooks or settings. When a subscription token is set, ANTHROPIC_API_KEY is removed
     from the child's environment so the call is not billed to an API key instead."""
 
-    def __init__(self, model: str, binary: str = "claude", env=None):
+    def __init__(self, model: str, binary: str = "claude", env=None, guard=None):
         self.model = model
         self.name = f"claude-code:{model}"
         self.binary = binary
         self._env = os.environ if env is None else env
         self.local = False
+        from ..usage_guard import get_guard
+        self.guard = guard if guard is not None else get_guard(self._env)     # stops new calls at a share of the 5-hour / 7-day window
+        # stream-json carries the subscription's usage windows (rate_limit_event); REPOMAP_CLAUDE_OUTPUT=json uses the plain reply
+        self.stream = str(self._env.get("REPOMAP_CLAUDE_OUTPUT", "stream-json")).lower() != "json"
 
     @staticmethod
     def _prompt(turns: list[Message]) -> str:
@@ -311,9 +315,13 @@ class ClaudeCodeProvider:
         turns = [m for m in messages if m["role"] != "system"]
         if not turns:
             raise ProviderError("claude-code: no user message to answer", fatal=True)
+        why = self.guard.blocked() if self.guard is not None else ""
+        if why:                                                     # never sent: the subscription is past the configured share
+            raise ProviderError(f"claude-code: {why}", quota_exhausted=True)
         secrets = (self._env.get("CLAUDE_CODE_OAUTH_TOKEN", ""), self._env.get("ANTHROPIC_API_KEY", ""))
         with tempfile.TemporaryDirectory(prefix="repomap-claude-") as work:
-            cmd = [self.binary, "-p", "--output-format", "json", "--model", self.model, "--tools", "",
+            cmd = [self.binary, "-p", "--output-format", "stream-json" if self.stream else "json"] + (["--verbose"] if self.stream else []) + [
+                   "--model", self.model, "--tools", "",
                    "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--setting-sources", "user"]
             if system:
                 sp = os.path.join(work, "system.txt")
@@ -327,12 +335,7 @@ class ClaudeCodeProvider:
                 raise ProviderError(f"claude-code: the `{self.binary}` command is not installed", fatal=True)
             except subprocess.TimeoutExpired:
                 raise ProviderError(f"claude-code: no answer in {timeout}s", retryable=True)
-        try:
-            data = json.loads(proc.stdout) if proc.stdout.strip() else {}
-        except ValueError:
-            data = {}
-        if not isinstance(data, dict):
-            data = {}
+        data = self._read(proc.stdout)
         if proc.returncode != 0 or data.get("is_error") or "result" not in data:
             raise self._error(str(data.get("result") or "") + " " + proc.stderr[-400:], proc.returncode, secrets)
         u = data.get("usage") or {}
@@ -341,6 +344,35 @@ class ClaudeCodeProvider:
         return Reply(str(data["result"]), Usage(tin, u.get("output_tokens") or 0, 1,
                                                 read if isinstance(read, int) and not isinstance(read, bool) else None),
                      self.name, self.model)
+
+    def _read(self, stdout: str) -> dict:
+        """The result object, from `--output-format json` (one object) or `stream-json` (one event per line). Every rate_limit_event on the
+        way goes to the usage guard."""
+        text = stdout.strip()
+        if not text:
+            return {}
+        try:
+            one = json.loads(text)
+            if isinstance(one, dict):
+                return one
+        except ValueError:
+            pass
+        result: dict = {}
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            if ev.get("type") == "rate_limit_event" and self.guard is not None:
+                self.guard.observe(ev)
+            elif ev.get("type") == "result":
+                result = ev
+        return result
 
     @staticmethod
     def _error(detail: str, code: int, secrets: tuple[str, ...]) -> ProviderError:

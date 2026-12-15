@@ -160,6 +160,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="Semgrep rules (repeatable): 'registry' (default: p/default, p/secrets, p/security-audit and the packs for the "
                          "repo's languages, cached in ~/.repomap/semgrep-cache), 'local' (bundled pack, no network), a registry id such as "
                          "p/flask, or a rule file/dir. Semgrep always runs with --metrics=off")
+    ag.add_argument("--max-usage", default=None, metavar="SHARE",
+                    help="on a Claude subscription (provider claude-code): stop starting model calls once the 5-hour or 7-day usage window "
+                         "reaches this share (0.8 or 80, the default; 0 or 100 = off). Resume with --run-id and --retry-failed after the reset "
+                         "(env REPOMAP_MAX_USAGE)")
     ag.add_argument("--discovery", action="store_true",
                     help="AI discovery: the hypothesis model also audits the riskiest functions (entry points, agent tools, consumers, trust "
                          "boundaries, paths to SQL/process/file/network calls) against OWASP Top 10, OWASP LLM Top 10 and CWE Top 25, with no "
@@ -344,6 +348,8 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--scanners", default=None, metavar="LIST")
     pc.add_argument("--semgrep-config", default=None, metavar="CONFIG",
                     help="Semgrep rules: registry (default, cached in ~/.repomap/semgrep-cache), local (bundled pack), or a rule file/dir")
+    pc.add_argument("--max-usage", default=None, metavar="SHARE",
+                    help="on a Claude subscription: stop at this share of the 5-hour or 7-day usage window (default 0.8)")
     pc.add_argument("--discovery", action="store_true",
                     help="also let the model audit the changed functions and their callers directly (AI discovery), not only scanner findings")
     pc.add_argument("--dashboard-dir", default=None, metavar="DIR",
@@ -601,6 +607,8 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
         cfg.thresholds.max_investigations = args.max_investigations
     if getattr(args, "discovery", False):
         cfg.discovery.enabled = True
+    if getattr(args, "max_usage", None) is not None:
+        os.environ["REPOMAP_MAX_USAGE"] = str(args.max_usage)            # read by the claude-code provider's usage guard
     if getattr(args, "discovery_max_units", None) is not None:
         cfg.discovery.max_units = max(0, args.discovery_max_units)
     if getattr(args, "history", False):
