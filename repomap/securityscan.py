@@ -79,10 +79,13 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
         *, catalog: Catalog | None = None, external: str | None = None,
         external_timeout: int = 120, semgrep_config: str | None = None,
         osv: bool = False, history: bool = False,
-        derived_invariants_on: bool | None = None) -> dict[str, Any]:
+        derived_invariants_on: bool | None = None,
+        graph_query_on: bool | None = None) -> dict[str, Any]:
     # Gap G3 — the data-derived invariant layer. None => read env
     # (REPOMAP_DERIVED_INVARIANTS); True/False forces it. Default off: a normal
     # scan's output is unchanged until the layer is proven.
+    # Gap G4 — graph query layer + trust/identity/tenant nodes. None => read env
+    # (REPOMAP_SECURITY_GRAPH_QUERY); True/False forces it. Also default off.
     cat = catalog or Catalog()
     lang_by_file = {fa.path: (fa.language or "") for fa in files}
     calls = [c for fa in files for c in fa.calls]
@@ -370,6 +373,16 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     sec["graph_nodes"] = g["nodes"]
     sec["graph_edges"] = g["edges"]
     sec["mermaid"] = g["mermaid"]
+
+    # Gap G4 — composable query layer + trust-boundary/identity/tenant nodes.
+    # Off by default: when the gate is off this is a no-op and the graph above
+    # is unchanged. When on, it augments graph_nodes/edges and surfaces the
+    # extended query set under sec["graph_queries"].
+    from .graphquery import attach as attach_graph_queries
+    gq = attach_graph_queries(sec, sec["graph_nodes"], sec["graph_edges"],
+                              explicit=graph_query_on)
+    if gq is not None:
+        sec["graph_queries"] = gq
 
     sec["summary"] = _summarise(sec)
     return sec
