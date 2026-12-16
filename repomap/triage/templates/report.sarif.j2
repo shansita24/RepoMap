@@ -13,6 +13,9 @@
        "message": {"text": {{ (f.title ~ '. ' ~ (f.root_cause or f.message)) | tojson }}},
        "locations": [{"physicalLocation": {"artifactLocation": {"uri": {{ f.file | tojson }}},
                       "region": {"startLine": {{ [f.line_start, 1] | max }}, "endLine": {{ [f.line_end, 1] | max }}}}}],
+{%- if f.fingerprint %}
+       "partialFingerprints": {"repomapRootCause/v1": {{ f.fingerprint | tojson }}},
+{%- endif %}
        "properties": {"status": {{ f.status | tojson }}, "verificationStatus": {{ f.verification_status | tojson }},
                       "severity": {{ f.severity | tojson }}, "category": {{ f.category | tojson }},
                       "cwe": {{ f.cwe_all | tojson }}, "owasp": {{ f.owasp | tojson }}, "confidence": {{ f.confidence | tojson }}, "rounds": {{ f.rounds }}, "remediation": {{ (f.remediation or '') | tojson }},
