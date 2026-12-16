@@ -77,7 +77,12 @@ class VerdictCache:
         facts = [{k: x.get(k) for k in ("kind", "established", "summary")} for x in (a.facts or [])]
         body = {"format": FORMAT, "kind": kind, "finding": [f.scanner, f.rule_id, f.category, f.severity, f.file, f.line_start, f.line_end, f.message, f.snippet],
                 "group": f.metadata.get("group_size", 1), "locations": [g.get("location") for g in (f.metadata.get("group") or [])],
-                "code": _h(src), "file": file_sha(repo, f.file), "facts": facts, "tier": a.tier, "config": fingerprint, "purpose": (purpose or {}).get("kind")}
+                "code": _h(src), "file": file_sha(repo, f.file), "facts": facts, "tier": a.tier, "config": fingerprint, "purpose": (purpose or {}).get("kind"),
+                # G6: the version/content token of the scanner that produced this finding (pipeline stamps it from the scan
+                # diagnostics into f.metadata["scanner_version"]). A scanner or ruleset upgrade changes this token, so the
+                # key changes and a verdict cached under the old scanner is re-investigated rather than silently reused.
+                # Empty for findings whose scanner exposes no version signal, so the key is then unchanged from before.
+                "scanner_version": f.metadata.get("scanner_version", "")}
         if kind == "verdict":                       # a stored hypothesis does not depend on the verification side: see hypothesis_fingerprint
             body.update(prompts=prompt_version(), logic=VERIFICATION_LOGIC_VERSION, assessor=cfg.lean.assessor if cfg.lean.enabled else "")
         return _h(body)

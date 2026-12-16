@@ -241,6 +241,7 @@ class Pipeline:
                 notes.append(f"scanner {name} ran, reported nothing and says it looked at no files: treat its silence as unverified")
             for n in d.get("notes") or []:
                 notes.append(f"scanner {name}: {n}")
+        _stamp_scanner_versions(findings, scan_meta.get("diagnostics") or {})     # G6: carry each scanner's version into the verdict-cache key
         ctx = ctx or SecurityContext(repo, model if model is not None else self._analyze(repo, store))
         enrich_with_repomap(findings, ctx)
         by_id = {f.id: f for f in findings}
@@ -1400,6 +1401,31 @@ def _group_note(f: Finding, a: FindingAnalysis) -> str:
     return (f"Investigated at {f.normalized_location} only. The other {size - 1} location(s) share the pattern and were NOT individually verified.")
 
 
+def _scanner_version_token(diag: dict) -> str:
+    """A stable token for a scanner's version/content, drawn from the diagnostic the scan already recorded for it (G6).
+    Built from the version-bearing fields: the resolved rule sets and packs (semgrep records these; the native engine
+    records its rules/taint versions in `rulesets`). A scanner or ruleset upgrade changes these, so the token changes
+    and verdicts cached under the old scanner are invalidated. Empty when the diagnostic exposes no such signal, so no
+    scanner component is added to the key and behaviour is unchanged for those scanners. No timestamp is folded in, so
+    the key is not made needlessly volatile."""
+    parts = [diag.get("rulesets") or [], diag.get("packs") or {}]
+    if not any(parts):
+        return ""
+    import hashlib
+    return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:12]
+
+
+def _stamp_scanner_versions(findings: list[Finding], diagnostics: dict) -> None:
+    """Stamp each finding with the version token of the scanner that produced it (G6), read by cache.VerdictCache.key.
+    Idempotent and additive: it only writes `metadata["scanner_version"]`, never touches ids or the fingerprint, and
+    leaves findings whose scanner has no version signal unstamped (their cache key is then as before)."""
+    tokens = {name: _scanner_version_token(d) for name, d in (diagnostics or {}).items()}
+    for f in findings:
+        tok = tokens.get(f.scanner)
+        if tok:
+            f.metadata["scanner_version"] = tok
+
+
 def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
     """What the report layer renders: only reportable findings, each as one self-contained dict. The report performs no
     security reasoning; it displays this."""
@@ -1418,6 +1444,7 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                      "owasp_source": std["owasp_source"], "confidence": sure, "scanner_confidence": f.confidence, "id": f.id, "status": f.state, "scanner": f.scanner, "rule_id": f.rule_id, "title": f.title, "category": f.category,
                      "severity": f.severity, "file": f.file, "line_start": f.line_start, "line_end": f.line_end,
                      "location": f.normalized_location, "function": f.function_name, "message": f.message, "snippet": f.snippet,
+                     "fingerprint": f.fingerprint,          # G5: the stable root-cause id (schema.logical_fingerprint), durable across runs for triage/incremental reuse
                      "also_reported_by": f.provenance, "family": rule_family(f.scanner, f.rule_id, f.category),
                      "by_design": a.by_design, "by_design_reason": a.by_design_reason,
                      "unverified": f.state == State.UNVERIFIED.value or (f.state == State.INCONCLUSIVE.value and bool(a.failure)),

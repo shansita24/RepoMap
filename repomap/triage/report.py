@@ -94,6 +94,7 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
         r.setdefault("cache_hit", False)
         r.setdefault("cache_saved_tokens", 0)
         r.setdefault("family", "")
+        r.setdefault("fingerprint", "")                 # G5: records written before the root-cause fingerprint was surfaced still render
         r.setdefault("cwe", "")
         r.setdefault("cwe_all", [r["cwe"]] if r.get("cwe") else [])
         r.setdefault("cwe_source", "")

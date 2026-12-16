@@ -46,6 +46,12 @@ SURFACE_SCANNER = ORIGIN_SURFACE                  # the pseudo-scanner name carr
 #: which is empty for an ordinary finding, so a version-1 record round-trips as a version-2 one with no locations.
 SCHEMA_VERSION = 2
 
+#: Version of the Finding record shape (Gap G5), the scanner-side companion to SCHEMA_VERSION above. Same story, same
+#: bump rule: increment when a field's MEANING changes, not merely when a new optional field is added (a new field with
+#: a safe default round-trips an old record unchanged via Finding.from_dict). 1 = the current shape, including the
+#: first-class `fingerprint` (see `logical_fingerprint`). An old record with no `schema_version` loads as version 1.
+FINDING_SCHEMA_VERSION = 1
+
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 CATEGORIES = ("secret", "injection", "sql-injection", "command-injection", "xss", "path-traversal", "ssrf", "deserialization",
               "crypto", "authentication", "authorization", "configuration", "dependency", "error-handling", "dos", "other")
@@ -94,6 +100,7 @@ class Finding:
     confidence_score: float | None = None               # the detector's own numeric confidence, when it has one
     drop_reason: str = ""                               # machine-readable code when a stage removed this finding (see DROP_REASONS)
     origins: list = field(default_factory=list)         # how this logical finding was discovered: "scanner" and/or "attack_surface"
+    schema_version: int = FINDING_SCHEMA_VERSION        # the finding-record shape (G5): see FINDING_SCHEMA_VERSION. An old record with no value loads as its default.
 
     @property
     def normalized_location(self) -> str:

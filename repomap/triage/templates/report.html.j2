@@ -66,7 +66,7 @@ ul{margin:6px 0;padding-left:1.2rem}
 <header><h3>{{ f.title }}</h3><span><span class="tag">{{ f.severity }}</span> <span class="tag">{{ f.status | replace('_', ' ') }}</span></span></header>
 {% if f.locations | length > 1 %}<p class="where">All locations ({{ f.locations | length }}): {% for l in f.locations %}<code>{{ l }}</code> {% endfor %}</p>{% endif %}
 <p class="where"><code>{{ f.location }}</code>{% if f.function %} in <code>{{ f.function }}</code>{% endif %} · {{ f.scanner }} <code>{{ f.rule_id }}</code>
-{% for p in f.also_reported_by %} · also {{ p.scanner }} <code>{{ p.rule_id }}</code>{% endfor %} · {{ f.category }}{% if f.vulnerability_type %} · {{ f.vulnerability_type }}{% endif %}</p>
+{% for p in f.also_reported_by %} · also {{ p.scanner }} <code>{{ p.rule_id }}</code>{% endfor %} · {{ f.category }}{% if f.vulnerability_type %} · {{ f.vulnerability_type }}{% endif %}{% if f.fingerprint %} · root-cause <code>{{ f.fingerprint }}</code>{% endif %}</p>
 {% if f.verified_severity %}<p class="m">Severity from the verified impact{% if f.scanner_severity and f.scanner_severity != f.verified_severity %} (reported as {{ f.scanner_severity }}){% endif %}{% if f.verified_impact %}: {{ f.verified_impact }}{% endif %}</p>{% endif %}
 {% if f.inconclusive_reason %}<p class="m"><b>Why undecided:</b> {{ f.inconclusive_reason }}</p>{% endif %}
 {% if f.engines and f.engines | length > 1 %}<p class="m">Engines: {{ f.engines | join(', ') }}</p>{% endif %}
