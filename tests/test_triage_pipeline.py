@@ -406,15 +406,18 @@ def test_cli_agentic_runs_the_pipeline_and_writes_every_report(repo, tmp_path, m
     assert SECRET not in (d / "triage-report.md").read_text("utf-8")
 
 
-def test_cli_agentic_fails_fast_when_the_hypothesis_or_verifier_model_is_unavailable(repo, tmp_path, monkeypatch, capsys):
+def test_cli_degrades_to_the_deterministic_scan_when_a_model_is_unavailable(repo, tmp_path, monkeypatch, capsys):
+    # AI is the default now, so a missing/unusable model must NOT fail the build:
+    # the run warns that AI was enabled but no model answered and falls back to the
+    # deterministic scan (exit 0) instead of refusing.
     import repomap.cli as cli
     cl, *_ = clients()
     cl.verifier = StageClient(ModelSpec("openai", "gpt-5.6-sol"), None)
     cl.verifier._error = "openai: no credentials in the environment for 'gpt-5.6-sol'"
     monkeypatch.setattr(PL, "build_clients", lambda cfg, env=None: (cl, ["verifier model openai:gpt-5.6-sol unavailable: no credentials"]))
-    assert cli.main(["security", str(repo), "--agentic", "-o", str(tmp_path / "o")]) == 2
+    assert cli.main(["security", str(repo), "-o", str(tmp_path / "o"), "--no-external"]) == 0
     err = capsys.readouterr().err
-    assert "cannot run" in err and "verifier" in err and "never substitutes" in err
+    assert "AI enabled" in err and "deterministic scan" in err and "verifier" in err
 
 
 def test_cli_blind_and_multirepo_belong_to_the_research_engine(repo, tmp_path, capsys):

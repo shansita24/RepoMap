@@ -113,7 +113,10 @@ also recognises `gitleaks` (a Go binary, not pip-installable — see
 ```bash
 repomap serve     ./myrepo                 # dashboard at http://127.0.0.1:8917
 repomap analyze   ./myrepo
-repomap security  ./myrepo
+repomap security  ./myrepo                 # complete scan: AI pipeline + external scanners by default
+                                           #   (degrades to the deterministic scan, with a warning, when no model is configured)
+repomap security  ./myrepo --no-ai         # deterministic native scan + external scanners, no model needed
+repomap security  ./myrepo --no-ai --no-external   # deterministic native scan only
 repomap plan      ./myrepo                 # what will/won't be read, and why
 repomap findings  ./myrepo --severity high
 repomap attack-surface ./myrepo
