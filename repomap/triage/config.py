@@ -82,6 +82,10 @@ class Thresholds:
     skip_info_notices: bool = False         # lean: scanner findings of severity "info" are logged as low priority instead of costing a model investigation
     prefetch_guard_search: bool = False     # lean: the verifier is handed a deterministic search of the flagged file for guards, so it can decide in one turn
     stale_turns_limit: int = 2              # consecutive turns that taught nothing new before the agent is told to answer, and stopped if it asks for more
+    # --- per-location verification of grouped root-cause findings (Gap G1) -----------------------------------------------------
+    per_location_verification: bool = False  # OFF by default: when on, every affected location of a GROUPABLE group keeps its own evidence and
+                                             # verification status (precision.group_repeatable + per_location.py), instead of only the representative being verified
+    max_location_model_calls: int = 3        # bounded extra verifier calls one grouped finding may spend validating materially-different siblings (0 = deterministic only)
 
 
 @dataclass
@@ -264,7 +268,7 @@ def load_config(path: Path | str | None = None, env=None) -> TriageConfig:
             setattr(cfg.thresholds, f.name, merged)
         elif f.name in ("max_run_tokens", "max_run_seconds", "max_pr_tokens"):
             setattr(cfg.thresholds, f.name, None if v in (None, "", 0) else int(v))
-        elif f.name in ("compact_prompts", "evidence_ledger"):
+        elif f.name in ("compact_prompts", "evidence_ledger", "per_location_verification"):
             setattr(cfg.thresholds, f.name, bool(v))
         elif f.name.startswith(("clef", "qwen", "secret_min_entropy", "high_budget_multiplier")):
             setattr(cfg.thresholds, f.name, _float(v, f"thresholds.{f.name}"))
@@ -296,6 +300,8 @@ def load_config(path: Path | str | None = None, env=None) -> TriageConfig:
             setattr(cfg.discovery, f.name, bool(v) if f.name in ("enabled", "cache") else float(v) if f.name == "max_share" else int(v))
     if str(env.get("REPOMAP_DISCOVERY", "")).lower() in ("1", "true", "yes", "on"):
         cfg.discovery.enabled = True
+    if str(env.get("REPOMAP_PER_LOCATION", "")).lower() in ("1", "true", "yes", "on"):
+        cfg.thresholds.per_location_verification = True
     if not 0.0 < cfg.discovery.max_share <= 1.0:
         raise ConfigError("discovery.max_share must be between 0 and 1")
     ca = doc.get("cache") or {}

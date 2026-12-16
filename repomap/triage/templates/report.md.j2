@@ -38,6 +38,9 @@ Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }
 - **Standards:** {% for c in f.cwe_all or [f.cwe] %}{{ c }}{{ ', ' if not loop.last }}{% endfor %}{% if f.cwe_source == 'default' %} (category default){% endif %} · OWASP Top 10 2021: {{ f.owasp }}
 
 - **Scanner:** {{ f.scanner }} `{{ f.rule_id }}`{% for p in f.also_reported_by %} · also {{ p.scanner }} `{{ p.rule_id }}`{% endfor %}
+{% if f.fingerprint %}
+- **Root-cause fingerprint:** `{{ f.fingerprint }}` (stable id for this logical issue across runs)
+{% endif %}
 
 - **Engines:** {{ (f.engines or [f.scanner]) | join(', ') }} · **Origin:** {{ f.origin }}{% if f.attack_surface %} · attack surface `{{ f.attack_surface }}`{% endif %}{% if f.entrypoint %} · entry `{{ f.entrypoint }}`{% endif %}
 
@@ -57,6 +60,12 @@ Models: prefilter `{{ models.prefilter }}` · confidence `{{ models.confidence }
 **Verifier.** {{ f.verifier_reasoning }}
 {% endif %}{% if f.group_note %}
 **Grouped.** {{ f.group_note }}
+{% endif %}{% if f.affected_locations %}
+**Affected locations ({{ f.affected_locations | length }}).**
+{% for p in f.affected_locations %}
+- `{{ p.location }}` — {{ p.verification_status }}{% if p.verdict %} ({{ p.verdict }}){% elif p.inherits %} (inherits: {{ p.inherits }}){% endif %}{% if p.note %} — {{ p.note }}{% endif %}{% for e in p.evidence %}{% if e.quote %}
+  - evidence `{{ e.file }}:{{ e.start_line }}` {{ e.reason }}: `{{ e.quote }}`{% endif %}{% endfor %}
+{% endfor %}
 {% endif %}{% for x in f.facts %}
 **Deterministic check ({{ x.kind }}: {{ 'established' if x.established else 'not established' }}).** {{ x.summary }}{% if x.risk %} {{ x.risk }}{% endif %}{% for c in x.caveats %} *Does not establish: {{ c }}.*{% endfor %}
 {% endfor %}{% if f.needs_review_reason %}
