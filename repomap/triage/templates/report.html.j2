@@ -82,6 +82,7 @@ ul{margin:6px 0;padding-left:1.2rem}
 {% if f.needs_review_reason %}<p class="box"><b>Needs review.</b> {{ f.needs_review_reason }}</p>{% endif %}
 {% if f.failure %}<p class="box"><b>Why no verdict.</b> {{ f.failure }}</p>{% endif %}
 {% if f.group_note %}<p class="box"><b>Grouped.</b> {{ f.group_note }}</p>{% endif %}
+{% if f.affected_locations %}<details><summary>Affected locations ({{ f.affected_locations | length }})</summary><ul>{% for p in f.affected_locations %}<li><code>{{ p.location }}</code> — {{ p.verification_status }}{% if p.verdict %} ({{ p.verdict }}){% elif p.inherits %} (inherits: {{ p.inherits }}){% endif %}{% if p.note %} — {{ p.note }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
 {% if f.verifier_reasoning %}<p><b>Verifier.</b> {{ f.verifier_reasoning }}</p>{% endif %}
 {% if f.missing_information %}<p><b>Still unknown.</b></p><ul>{% for m in f.missing_information %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% if f.snippet %}<pre>{{ f.snippet }}</pre>{% endif %}

@@ -42,6 +42,10 @@ ORIGIN_SURFACE = "attack_surface"
 ORIGIN_DISCOVERY = "ai_discovery"                 # proposed by the AI discovery stage (discovery.py) with no scanner behind it
 SURFACE_SCANNER = ORIGIN_SURFACE                  # the pseudo-scanner name carried by an attack-surface candidate
 
+#: Version of the FindingAnalysis record shape (Gap G5). 1 = every field through `cost`; 2 adds `affected_locations`,
+#: which is empty for an ordinary finding, so a version-1 record round-trips as a version-2 one with no locations.
+SCHEMA_VERSION = 2
+
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 CATEGORIES = ("secret", "injection", "sql-injection", "command-injection", "xss", "path-traversal", "ssrf", "deserialization",
               "crypto", "authentication", "authorization", "configuration", "dependency", "error-handling", "dos", "other")
@@ -212,6 +216,12 @@ class FindingAnalysis:
     hypothesis_cache_saved_tokens: int = 0               # the hypothesis (not the verdict) was reused: what producing it cost the first time
     assessment_mode: str = ""                            # "" or "deep" = the full hypothesis + adversarial verification; "single-pass" = one batched model call, no tools
     cost: dict = field(default_factory=dict)             # per stage: {model_calls, tool_calls, cache_hits, tokens_in, tokens_out, retries}
+    # --- per-location verification of a grouped root-cause finding (Gap G1) ----------------------------------------------------
+    # When this finding is the representative of a GROUPABLE group (precision.group_repeatable), every affected location keeps its own
+    # evidence and verification status here: [{location, finding_id, scanner, rule_id, severity, verification_status, verdict/inherits,
+    # evidence, note}]. Empty for an ordinary single-location finding, so its serialized shape is unchanged (schema_version 1).
+    affected_locations: list = field(default_factory=list)
+    schema_version: int = SCHEMA_VERSION                 # the analysis-record shape (G5): bump when a field's meaning changes, not merely when one is added
 
     def as_dict(self) -> dict:
         return asdict(self)

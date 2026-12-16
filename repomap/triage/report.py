@@ -85,6 +85,8 @@ def build_context(verified: list[dict], metrics: dict, meta: dict, notes: list[s
         r.setdefault("unverified", False)
         r.setdefault("facts", [])
         r.setdefault("group_note", "")
+        r.setdefault("affected_locations", [])
+        r.setdefault("location_status", {})
         r.setdefault("needs_review_reason", "")
         r.setdefault("stale_verdict", False)
         r.setdefault("logic_version", "")

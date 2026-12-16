@@ -453,6 +453,8 @@ class Pipeline:
             else:
                 for f in todo:
                     work(f)
+            if th.per_location_verification and self.use_models:
+                self._validate_locations(findings, analyses, ctx, verifier, store, notes)
             store.update_meta(hypothesis_metrics=stage.metrics, verification_metrics=self.vstats, run_budget=self.budget.as_dict(),
                               surface_budget=self.surface_budget.as_dict(), tool_cache=self.cache.as_dict())
             if self.budget.exhausted:
@@ -814,6 +816,59 @@ class Pipeline:
         with self._lock:
             self.vstats["stopped_by_budget"] += 1
         self._finish(f, a, State.INCONCLUSIVE, store, findings)
+
+    def _validate_locations(self, findings: list[Finding], analyses: dict, ctx: SecurityContext,
+                            verifier: VerificationAgent | None, store: RunStore, notes: list[str]) -> None:
+        """Gap G1: for every grouped representative that reached a report, record each affected location's own evidence and
+        verification status. A structurally identical sibling inherits the representative's verdict; a materially different one
+        gets at most `max_location_model_calls` bounded verifier calls, within the run budget. Default-off (gated by the caller)."""
+        from .per_location import affected_locations, location_status_counts
+        th = self.cfg.thresholds
+        by_id = {f.id: f for f in findings}
+        reps = [f for f in findings if f.metadata.get("group_size", 1) > 1 and State(f.state) in REPORTABLE and f.id in analyses]
+        if not reps:
+            return
+        groups = extra = ident = diff = unver = 0
+
+        def build_check(rep: Finding, a: FindingAnalysis):
+            def model_check(sib: Finding) -> dict | None:
+                ok, _why = self.budget.can_start(self._expected_cost())
+                if not ok or verifier is None or not verifier.client.available:
+                    return None
+                sa = FindingAnalysis(sib.id, hypothesis=dict(a.hypothesis or {}), evidence=list(a.evidence or []),
+                                     reasoning=a.reasoning, tier=a.tier)
+                tools = TriageTools(ctx, ToolBox(ctx), shared=self.cache, max_read_lines=th.max_read_lines,
+                                    max_result_chars=th.max_tool_result_chars)
+                vtools = tier_budget(a.tier, th)[1] if a.tier >= 0 else 2
+                with call_context("verifier", rep.id, location=sib.normalized_location):
+                    v = verifier.verify(sib, sa, ctx, tools, round_no=1, tool_budget=vtools,
+                                        max_tokens=max(th.run_token_reserve, 1), max_model_calls=1)
+                add_cost(a, "verifier", model_calls=v.model_calls, tool_calls=v.tool_calls, tokens_in=v.tokens_in, tokens_out=v.tokens_out)
+                self._meter(self.clients.verifier, v.tokens_in + v.tokens_out)
+                with self._lock:
+                    self.vstats["model_calls"] += v.model_calls
+                if not v.ok:
+                    return None
+                ev = [{"file": e.get("file"), "start_line": e.get("start_line"), "end_line": e.get("end_line"),
+                       "quote": e.get("quote"), "reason": e.get("reason")} for e in (v.evidence or [])[:3] if isinstance(e, dict)]
+                return {"status": v.status, "reason": v.reasoning, "evidence": ev}
+            return model_check
+
+        for rep in reps:
+            a = analyses[rep.id]
+            cap = max(0, int(th.max_location_model_calls)) if verifier is not None else 0
+            a.affected_locations = affected_locations(rep, a, self._repo, by_id,
+                                                      model_check=build_check(rep, a) if cap else None, max_model_checks=cap)
+            counts = location_status_counts(a.affected_locations)
+            groups += 1
+            extra += counts.get("verified_individually", 0)
+            ident += counts.get("validated_by_pattern", 0)
+            diff += counts.get("verified_individually", 0) + counts.get("unverified", 0)
+            unver += counts.get("unverified", 0)
+            self._persist(rep, a, store, findings)
+        notes.append(f"PER-LOCATION VERIFICATION: {groups} grouped finding(s); {ident} location(s) inherited the representative's verdict "
+                     f"(structurally identical), {extra} checked individually, {unver} left unverified. Each location carries its own evidence and status.")
+        self.say(notes[-1])
 
     def _investigate(self, f: Finding, a: FindingAnalysis, ctx: SecurityContext, stage: HypothesisStage,
                      verifier: VerificationAgent | None, store: RunStore, findings: list[Finding]) -> None:
@@ -1318,6 +1373,33 @@ def rank_for_cap(findings: list[Finding], analyses: dict) -> list[Finding]:
 # output
 # ---------------------------------------------------------------------------
 
+def _location_status_counts(locations: list[dict]) -> dict:
+    from .per_location import location_status_counts
+    return location_status_counts(locations)
+
+
+def _group_note(f: Finding, a: FindingAnalysis) -> str:
+    """One sentence about the other affected locations of a grouped finding. With per-location verification (Gap G1) it reports the
+    real per-location status breakdown; without it, that the siblings were not individually verified (today's behaviour)."""
+    size = f.metadata.get("group_size", 1)
+    if size <= 1:
+        return ""
+    locs = a.affected_locations or []
+    if locs:
+        counts = _location_status_counts(locs)
+        parts = []
+        if counts.get("validated_by_pattern"):
+            parts.append(f"{counts['validated_by_pattern']} structurally identical (verdict inherited)")
+        if counts.get("verified_individually"):
+            parts.append(f"{counts['verified_individually']} verified individually")
+        if counts.get("unverified"):
+            parts.append(f"{counts['unverified']} not individually verified")
+        breakdown = ("; ".join(parts)) or "status recorded per location"
+        return (f"Root cause verified at {f.normalized_location}; {len(locs)} affected location(s), each with its own evidence and status "
+                f"({breakdown}).")
+    return (f"Investigated at {f.normalized_location} only. The other {size - 1} location(s) share the pattern and were NOT individually verified.")
+
+
 def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
     """What the report layer renders: only reportable findings, each as one self-contained dict. The report performs no
     security reasoning; it displays this."""
@@ -1343,8 +1425,9 @@ def verified_json(findings: list[Finding], analyses: dict) -> list[dict]:
                      "engines": list(f.engines), "inconclusive_reason": a.inconclusive_reason,
                      "verified_severity": a.verified_severity, "scanner_severity": a.scanner_severity or f.severity,
                      "verified_impact": (a.hypothesis or {}).get("verified_impact", ""),
-                     "group_note": (f"Investigated at {f.normalized_location} only. The other {f.metadata['group_size'] - 1} location(s) share the pattern and were NOT individually verified."
-                                    if f.metadata.get("group_size", 1) > 1 else ""),
+                     "affected_locations": a.affected_locations,
+                     "location_status": _location_status_counts(a.affected_locations),
+                     "group_note": _group_note(f, a),
                      "assessment_mode": a.assessment_mode, "cache_hit": a.cache_hit, "cache_saved_tokens": a.cache_saved_tokens,
                      "stale_verdict": f.state in MODEL_VERDICT_STATES and a.logic_version != VERIFICATION_LOGIC_VERSION,
                      "logic_version": a.logic_version, "superseded": len(a.superseded),
