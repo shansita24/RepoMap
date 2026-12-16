@@ -24,6 +24,7 @@ name the way every other adapter here does.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -61,6 +62,29 @@ _SEV_WORD = {"critical": "critical", "high": "high", "medium": "medium",
             "low": "low", "info": "low"}
 
 
+def _parse_json(stdout: str):
+    """checkov's JSON, also when log lines were printed before it on stdout."""
+    try:
+        return json.loads(stdout)
+    except ValueError:
+        pass
+    for start in (stdout.find("\n["), stdout.find("\n{")):
+        if start >= 0:
+            try:
+                return json.loads(stdout[start + 1:])
+            except ValueError:
+                continue
+    return None
+
+
+def _error_text(stderr: str) -> str:
+    """The part of checkov's stderr that says what failed: its last non-warning lines, not the first 300 characters of warnings."""
+    lines = [ln for ln in (stderr or "").splitlines() if ln.strip() and "[WARNI]" not in ln and " WARNING " not in ln]
+    warnings = sum(1 for ln in (stderr or "").splitlines() if "[WARNI]" in ln or " WARNING " in ln)
+    tail = "\n".join(lines[-12:])[-900:] if lines else "no error text (only warnings)"
+    return tail + (f" [{warnings} warning line(s) omitted]" if warnings else "")
+
+
 class CheckovScanner(ExternalScanner):
     name = "checkov"
     binary = "checkov"
@@ -85,11 +109,16 @@ class CheckovScanner(ExternalScanner):
         # differs). Running with cwd=repo sidesteps it entirely.
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                               cwd=str(repo))
-        try:
-            data = json.loads(proc.stdout)
-        except ValueError:
+        data = _parse_json(proc.stdout)
+        if data is None and proc.returncode not in (0, 1) and not os.environ.get("CHECKOV_PARALLELIZATION_TYPE"):
+            # checkov's parallel runner (threads on macOS and Windows, fork on Linux) can crash on a large repository; one
+            # sequential retry costs time, not coverage
+            env = {**os.environ, "CHECKOV_PARALLELIZATION_TYPE": "none"}
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=str(repo), env=env)
+            data = _parse_json(proc.stdout)
+        if data is None:
             if proc.returncode not in (0, 1):
-                raise RuntimeError((proc.stderr or "no output")[:300])
+                raise RuntimeError(_error_text(proc.stderr))
             return [], proc.returncode, None
         blocks = data if isinstance(data, list) else [data]
         findings: list[Finding] = []
