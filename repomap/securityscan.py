@@ -78,7 +78,11 @@ _AGENT_EXECUTOR_CALLS = re.compile(
 def run(files: list, graphs: dict[str, Any], repo: Path,
         *, catalog: Catalog | None = None, external: str | None = None,
         external_timeout: int = 120, semgrep_config: str | None = None,
-        osv: bool = False, history: bool = False) -> dict[str, Any]:
+        osv: bool = False, history: bool = False,
+        derived_invariants_on: bool | None = None) -> dict[str, Any]:
+    # Gap G3 — the data-derived invariant layer. None => read env
+    # (REPOMAP_DERIVED_INVARIANTS); True/False forces it. Default off: a normal
+    # scan's output is unchanged until the layer is proven.
     cat = catalog or Catalog()
     lang_by_file = {fa.path: (fa.language or "") for fa in files}
     calls = [c for fa in files for c in fa.calls]
@@ -301,13 +305,14 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     from .templates import scan as scan_templates
     hygiene_findings, hygiene_diag = scan_hygiene(repo)
     from .env_templates import scan as scan_env_templates
-    from . import authz_rules, correlate, defect_rules, generic_rules, iac_rules, redos, rulekit, siblings, web_rules
+    from . import authz_rules, correlate, defect_rules, derived_invariants, generic_rules, iac_rules, redos, rulekit, siblings, web_rules
     tracked = rulekit.tracked_files(repo)
     auth_point_dicts = [asdict(a) for a in auth_points]
     hygiene_findings = (hygiene_findings + scan_env_templates(repo)
                         + web_rules.scan(repo, tracked) + iac_rules.scan(repo, tracked)
                         + web_rules.service_level(repo, tracked, endpoints, auth_point_dicts)
                         + siblings.route_guard_outliers(endpoints, auth_point_dicts)
+                        + derived_invariants.derived_invariant_leads(endpoints, auth_point_dicts, enabled=derived_invariants_on)
                         + authz_rules.idor_scan(repo, endpoints, auth_point_dicts, {(s.file, s.name): (s.line, s.end_line) for s in symbols})
                         + authz_rules.privileged_route_scan(endpoints, auth_point_dicts)
                         + siblings.sink_guard_outliers(files, cat)

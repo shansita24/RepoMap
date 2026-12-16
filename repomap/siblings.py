@@ -27,6 +27,7 @@ import re
 from collections import defaultdict
 
 from .catalog import Catalog
+from .derived_invariants import HOLDS, VIOLATES, Member, derive_outliers
 from .model import Call, Endpoint, Finding
 from .rulekit import GUARD_VERB, is_non_prod, make
 
@@ -111,42 +112,45 @@ def sink_guard_outliers(files: list, catalog: Catalog | None = None, *,
                   and _GUARD_VERB.search(g.callee_expr)
                   for g in calls_by_file.get(c.file, ()))
 
+    # The population/outlier decision (min size, dominant majority, which members
+    # are outliers) lives in one place — derived_invariants.derive_outliers. This
+    # check only supplies the grouping key and the per-member property, then
+    # phrases the result; it is the same mechanism the derived-invariant layer uses.
+    members = [
+        Member(group=key, status=HOLDS if has_guard(c) else VIOLATES,
+               file=c.file, line=c.line, sort_key=(c.file, c.line), payload=c)
+        for key, sites in groups.items() for c in sites
+    ]
     out: list[Finding] = []
-    for (lang, category, _area_key), sites in groups.items():
-        if len(sites) < min_population:
-            continue
-        guarded: list[Call] = []
-        unguarded: list[Call] = []
-        for c in sites:
-            (guarded if has_guard(c) else unguarded).append(c)
-        if not guarded or not unguarded or len(guarded) / len(sites) < min_guarded_fraction:
-            continue
-        frac = len(guarded) / len(sites)
+    for pop, violator, examples in derive_outliers(
+            members, min_population=min_population, min_support_fraction=min_guarded_fraction):
+        lang, category, _area_key = pop.group
+        c = violator.payload
+        frac = pop.support_fraction
         conf = round(min(0.3 + 0.3 * frac, 0.6), 2)
         sev = _SEV_BY_CATEGORY.get(category, "low")
-        examples = guarded[:3]
-        for c in sorted(unguarded, key=lambda c: (c.file, c.line))[:_MAX_PER_CATEGORY]:
-            out.append(make(
-                "sibling-guard-inconsistency",
-                f"Call lacks the guard most sibling {category} calls in this repository use",
-                sev, conf, c.file, c.line,
-                f"{len(guarded)} of {len(sites)} `{category}`-shaped sink calls in this repository "
-                f"have an apparent guard (validate/authorize/allow/check/…-named call) in the same "
-                f"function; `{c.callee_expr}` here does not.",
-                cwe="CWE-693", owasp="A04:2021-Insecure Design",
-                reasoning="A population comparison over this repository's own call sites, not a "
-                          "fixed rule about what needs a guard. It cannot tell a deliberate "
-                          "exception from a forgotten check apart, so confidence scales with how "
-                          "dominant the sibling pattern is and never exceeds 0.6; a same-named "
-                          "guard applied by an *outer* caller one level up is invisible here.",
-                remediation="Confirm by hand whether this call site is meant to differ from its "
-                            "siblings; if not, add the same guard they use.",
-                impact="If the omission is unintentional, this call inherits none of the "
-                       "protection its siblings apply to the same kind of operation.",
-                evidence=[f"{c.file}:{c.line} — {c.callee_expr} (no guard found nearby)"] +
-                         [f"{g.file}:{g.line} — {g.callee_expr} (guarded)" for g in examples
-                          if (g.file, g.line) != (c.file, c.line)],
-                category="sibling-inconsistency", language=lang))
+        examples = [m.payload for m in examples]
+        out.append(make(
+            "sibling-guard-inconsistency",
+            f"Call lacks the guard most sibling {category} calls in this repository use",
+            sev, conf, c.file, c.line,
+            f"{pop.support} of {pop.resolved} `{category}`-shaped sink calls in this repository "
+            f"have an apparent guard (validate/authorize/allow/check/…-named call) in the same "
+            f"function; `{c.callee_expr}` here does not.",
+            cwe="CWE-693", owasp="A04:2021-Insecure Design",
+            reasoning="A population comparison over this repository's own call sites, not a "
+                      "fixed rule about what needs a guard. It cannot tell a deliberate "
+                      "exception from a forgotten check apart, so confidence scales with how "
+                      "dominant the sibling pattern is and never exceeds 0.6; a same-named "
+                      "guard applied by an *outer* caller one level up is invisible here.",
+            remediation="Confirm by hand whether this call site is meant to differ from its "
+                        "siblings; if not, add the same guard they use.",
+            impact="If the omission is unintentional, this call inherits none of the "
+                   "protection its siblings apply to the same kind of operation.",
+            evidence=[f"{c.file}:{c.line} — {c.callee_expr} (no guard found nearby)"] +
+                     [f"{g.file}:{g.line} — {g.callee_expr} (guarded)" for g in examples
+                      if (g.file, g.line) != (c.file, c.line)],
+            category="sibling-inconsistency", language=lang))
     return out
 
 
@@ -160,42 +164,42 @@ def route_guard_outliers(endpoints: list[Endpoint], auth_points: list[dict], *,
     so — this is a lead to check by hand, not a claim every route needs a
     guard."""
     guarded_keys = {a["endpoint"] for a in auth_points if a.get("endpoint")}
-    by_file: dict[str, list[Endpoint]] = defaultdict(list)
-    for e in endpoints:
-        if not is_non_prod(e.file):
-            by_file[e.file].append(e)
+    # Grouped by file; the population/outlier decision is derive_outliers' —
+    # the same single implementation the sink check and the derived-invariant
+    # layer use. This check only supplies the key and the per-route property.
+    members = [
+        Member(group=e.file,
+               status=HOLDS if f"{e.method} {e.path}" in guarded_keys else VIOLATES,
+               file=e.file, line=e.line, sort_key=(e.file, e.line), payload=e)
+        for e in endpoints if not is_non_prod(e.file)
+    ]
 
     out: list[Finding] = []
-    for file, eps in by_file.items():
-        if len(eps) < min_routes:
-            continue
-        is_guarded = lambda e: f"{e.method} {e.path}" in guarded_keys
-        guarded = [e for e in eps if is_guarded(e)]
-        unguarded = [e for e in eps if not is_guarded(e)]
-        if not guarded or not unguarded or len(guarded) / len(eps) < min_guarded_fraction:
-            continue
-        frac = len(guarded) / len(eps)
+    for pop, violator, examples in derive_outliers(
+            members, min_population=min_routes, min_support_fraction=min_guarded_fraction):
+        file = pop.group
+        e = violator.payload
+        frac = pop.support_fraction
         conf = round(min(0.25 + 0.25 * frac, 0.5), 2)
-        examples = guarded[:3]
-        for e in sorted(unguarded, key=lambda e: e.line)[:_MAX_PER_CATEGORY]:
-            out.append(make(
-                "sibling-route-missing-guard",
-                "Route lacks the guard most sibling routes in this file carry",
-                "low", conf, e.file, e.line,
-                f"{len(guarded)} of {len(eps)} routes registered in `{file}` carry a detected "
-                f"authentication/authorization guard; `{e.method} {e.path}` does not. This may be "
-                f"a deliberately public route (a health check, the login/onboarding route itself) "
-                f"— confirm by hand.",
-                cwe="CWE-862", owasp="A01:2021-Broken Access Control",
-                reasoning="Population comparison over this file's own routes, not a fixed list of "
-                          "routes that must be guarded — kept at low severity because a genuinely "
-                          "public endpoint in an otherwise-guarded router produces exactly this "
-                          "same signal.",
-                remediation="Add the same guard this file's other routes use, or confirm the "
-                            "route is meant to be public and returns nothing sensitive.",
-                impact="If unintentional, this route inherits none of its siblings' access "
-                       "control — including ones that merely disclose configuration.",
-                evidence=[f"{e.file}:{e.line} — {e.method} {e.path} (no guard detected)"] +
-                         [f"{x.file}:{x.line} — {x.method} {x.path} (guarded)" for x in examples],
-                category="sibling-inconsistency", language=e.language))
+        examples = [m.payload for m in examples]
+        out.append(make(
+            "sibling-route-missing-guard",
+            "Route lacks the guard most sibling routes in this file carry",
+            "low", conf, e.file, e.line,
+            f"{pop.support} of {pop.resolved} routes registered in `{file}` carry a detected "
+            f"authentication/authorization guard; `{e.method} {e.path}` does not. This may be "
+            f"a deliberately public route (a health check, the login/onboarding route itself) "
+            f"— confirm by hand.",
+            cwe="CWE-862", owasp="A01:2021-Broken Access Control",
+            reasoning="Population comparison over this file's own routes, not a fixed list of "
+                      "routes that must be guarded — kept at low severity because a genuinely "
+                      "public endpoint in an otherwise-guarded router produces exactly this "
+                      "same signal.",
+            remediation="Add the same guard this file's other routes use, or confirm the "
+                        "route is meant to be public and returns nothing sensitive.",
+            impact="If unintentional, this route inherits none of its siblings' access "
+                   "control — including ones that merely disclose configuration.",
+            evidence=[f"{e.file}:{e.line} — {e.method} {e.path} (no guard detected)"] +
+                     [f"{x.file}:{x.line} — {x.method} {x.path} (guarded)" for x in examples],
+            category="sibling-inconsistency", language=e.language))
     return out
