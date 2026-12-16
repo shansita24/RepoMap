@@ -41,8 +41,18 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
-      - name: install RepoMap with test, triage and workspace extras (versions pinned by constraints.txt)
-        run: pip install -c constraints.txt -e ".[dev,triage,workspace]"
+      - name: install RepoMap with test, triage, workspace and external-scanner extras (versions pinned by constraints.txt)
+        # `external` (semgrep/bandit/checkov) is required: tests/test_external.py and tests/test_preflight.py invoke the real
+        # scanners, so without it they fail with "not installed (not on PATH)". The other workflows already install it.
+        run: pip install -c constraints.txt -e ".[dev,triage,workspace,external]"
+      - name: "install gitleaks (pinned release, checksum verified) — a Go binary, not a Python package"
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks gitleaks.tgz
       - name: load every parser grammar now (a grammar that cannot load fails here, not as a scattered test failure)
         run: repomap preflight --scanners "" --grammars
       - name: pytest
