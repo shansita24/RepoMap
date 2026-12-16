@@ -103,17 +103,15 @@ def test_update_recovers_when_remote_has_no_default_branch(tmp_path, monkeypatch
     git("add", ".")
     git("commit", "-qm", "one")
     sha = git("rev-parse", "HEAD").stdout.strip()
-    git("checkout", "-q", "--detach", sha)   # detached HEAD, like a CI checkout
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    git("checkout", "-q", "--detach", sha)
+    # drop every branch too, so the remote is a bare detached commit with no
+    # refs/heads/* at all -- exactly what actions/checkout leaves on a CI runner
+    git("branch", "-D", branch)
 
     url = _file_url(src)
     dest1 = resolve(url)
     assert (dest1 / "file.txt").exists()
-
-    # make sure origin/HEAD is genuinely absent so the recovery path is exercised
-    subprocess.run(
-        ["git", "-C", str(dest1), "symbolic-ref", "-d", "refs/remotes/origin/HEAD"],
-        capture_output=True,
-    )
 
     sentinel = dest1 / "untracked-sentinel.txt"
     sentinel.write_text("still here?")
