@@ -6,6 +6,7 @@ nested scopes and accurate qualified names.
 from __future__ import annotations
 
 import ast
+import warnings
 
 from ..model import Assign, Call, Endpoint, FileAnalysis, Import, Symbol
 from .base import LanguageAnalyzer
@@ -43,7 +44,9 @@ class PythonAstAnalyzer(LanguageAnalyzer):
             sha256=sha256, size=size, lines=text.count("\n") + 1,
         )
         try:
-            tree = ast.parse(text, filename=path)
+            with warnings.catch_warnings():               # an invalid escape in the scanned code is its warning, not ours
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(text, filename=path)
         except SyntaxError as exc:
             fa.status = "error"
             fa.error = f"syntax error: {exc}"

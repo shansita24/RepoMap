@@ -68,14 +68,26 @@ def build_clients(cfg: TriageConfig, env=None) -> tuple[Clients, list[str]]:
                 verifier=StageClient(cfg.verification, env=env))
     if cfg.hypothesis_simple:
         c.hypothesis_simple = StageClient(cfg.hypothesis_simple, env=env)
+    if c.hypothesis_fallback is not None and not c.hypothesis_fallback.available and c.hypothesis.available:
+        c.hypothesis_fallback = None                     # the primary works; a fallback that cannot run is simply not used
+    off = []
     for name in ("prefilter", "hypothesis", "hypothesis_fallback", "verifier", "hypothesis_simple"):
         cl = getattr(c, name)
-        if cl is not None and not cl.available:
+        if cl is None or cl.available:
+            continue
+        if cl.spec.provider == "none":
+            off.append(name)
+        else:
             notes.append(f"{name} model {cl.spec.label} unavailable: {cl.error}")
-    try:
-        c.clef = K.build_backend(cfg.confidence.provider, cfg.confidence.model, env)
-    except K.ClefUnavailable as e:
-        notes.append(f"confidence model {cfg.confidence.label} unavailable: {e}")
+    if cfg.confidence.provider == "none":
+        off.append("confidence")
+    else:
+        try:
+            c.clef = K.build_backend(cfg.confidence.provider, cfg.confidence.model, env)
+        except K.ClefUnavailable as e:
+            notes.append(f"confidence model {cfg.confidence.label} unavailable: {e}")
+    if off:
+        notes.append("turned off in the configuration: " + ", ".join(off))
     return c, notes
 
 

@@ -35,6 +35,7 @@ Rules:
 from __future__ import annotations
 
 import ast
+import warnings
 import json
 import re
 from dataclasses import dataclass, field
@@ -267,7 +268,9 @@ def _parse_all(repo: Path, tracked: list[str]) -> dict[str, tuple[str, ast.Modul
         if not text:
             continue
         try:
-            out[rel] = (text, ast.parse(text))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                out[rel] = (text, ast.parse(text, filename=rel))
         except (SyntaxError, ValueError):
             continue
         if len(out) >= _MAX_PY_FILES:

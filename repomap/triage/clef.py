@@ -367,7 +367,7 @@ def run_confidence(findings: list[Finding], analyses: dict, backend: ClefBackend
                    repo: Path | None = None) -> ConfidenceOutcome:
     out = ConfidenceOutcome()
     say = progress or (lambda _m: None)
-    m = {"scored": 0, "errors": 0, "high": 0, "medium": 0, "low": 0, "exploitable_yes": 0, "exploitable_no": 0,
+    m = {"scored": 0, "errors": 0, "not_scored": 0, "high": 0, "medium": 0, "low": 0, "exploitable_yes": 0, "exploitable_no": 0,
          "calibrated": th.clef_low is not None and th.clef_high is not None, "backend": getattr(backend, "name", "none"),
          "seconds": 0.0}
     t_all = time.time()
@@ -389,7 +389,9 @@ def run_confidence(findings: list[Finding], analyses: dict, backend: ClefBackend
             d = route_for(f, p, cp, th, err)
             d.backend, d.error, d.latency_ms = getattr(backend, "name", ""), err, ms
             out.decisions[f.id] = d
-            if p is None:
+            if p is None and backend is None:
+                m["not_scored"] += 1                     # confidence scoring is off: every finding goes on to the investigator
+            elif p is None:
                 m["errors"] += 1
             else:
                 m["scored"] += 1
@@ -421,6 +423,9 @@ def run_confidence(findings: list[Finding], analyses: dict, backend: ClefBackend
     m["seconds"] = round(time.time() - t_all, 2)
     m.update(to_hypothesis=len(out.to_hypothesis), direct=len(out.direct), low_priority=len(out.low_priority))
     out.metrics = m
-    say(f"clef: {m['scored']} scored, {m['errors']} errors -> {m['to_hypothesis']} to hypothesis, "
-        f"{m['direct']} direct, {m['low_priority']} low priority" + ("" if m["calibrated"] else " (thresholds uncalibrated)"))
+    if backend is None:
+        say(f"confidence scoring off: {m['to_hypothesis']} finding(s) go to the investigator, {m['direct']} direct, {m['low_priority']} low priority")
+    else:
+        say(f"clef: {m['scored']} scored, {m['errors']} errors -> {m['to_hypothesis']} to hypothesis, "
+            f"{m['direct']} direct, {m['low_priority']} low priority" + ("" if m["calibrated"] else " (thresholds uncalibrated)"))
     return out
