@@ -24,6 +24,8 @@ Rules:
   authz-fail-open                an authorization check returns "allowed" when it fails (an except/catch that returns True)
   optional-tenant-filter         a tenant/org/owner filter is applied only when a value happens to be set
   readonly-tool-writes           a tool declared read-only runs a write (INSERT/UPDATE/DELETE..., .delete(), .save(), a POST)
+  declared-read-mutates          an operation declared read-only by a different adapter mutates state — today a GET/HEAD/OPTIONS HTTP
+                                 route whose handler writes (the general declared-vs-actual side-effect case; off unless opted in)
   getenv-insecure-default        an environment lookup whose default turns on debug, reload or an auth bypass, or turns off verification
   unpinned-npx / unpinned-package-install / container-image-latest
                                  code fetched and run at an unpinned version (npx/uvx without a version, pip/npm -g installs without a
@@ -35,6 +37,7 @@ Rules:
 from __future__ import annotations
 
 import ast
+import os
 import warnings
 import json
 import re
@@ -597,20 +600,85 @@ def _writes(fn, writers: set[str]) -> tuple[int, str] | None:
     return None
 
 
-def _py_readonly_writes(mods, funcs) -> list[Finding]:
+def _write_summary(funcs) -> set[str]:
+    """Transitive per-function write summary: the names of functions that
+    write (directly, or by calling another writer). Two passes let a caller
+    pick up a callee flagged on the first pass. This is the single
+    write-detection fixpoint shared by every declared-vs-actual case below."""
     writers: set[str] = set()
     for _ in range(2):
         for f in funcs:
             if f.name not in writers and _writes(f.node, writers):
                 writers.add(f.name)
+    return writers
+
+
+# -- declared read-only signal: adapters (framework-specific extraction) ----
+_READ_VERBS = {"get", "head", "options"}
+_WRITE_VERBS = {"post", "put", "patch", "delete"}
+_ROUTE_REGISTRARS = {"route", "api_route", "add_url_rule", "websocket", "add_route"}
+
+
+def _declared_http_methods(fn) -> set[str]:
+    """Uppercase HTTP verbs a route decorator *explicitly* declares for this
+    handler. A verb-specific decorator (`@app.get("/x")`, `@router.delete(...)`)
+    contributes its verb; `@app.route(..., methods=[...])` contributes the
+    listed verbs. A bare `@app.route("/x")` with no `methods=` contributes
+    nothing — its GET default is implicit, left as a gap rather than treated as
+    a declared signal, to keep this conservative. A verb decorator is only read
+    as a route when its first positional argument is a string literal (a path),
+    so an ordinary `obj.get(key)` used as a decorator cannot be mistaken for a
+    route."""
+    methods: set[str] = set()
+    for d in fn.decorator_list:
+        if not isinstance(d, ast.Call):
+            continue
+        last = _dotted(d.func).rsplit(".", 1)[-1].lower()
+        if (last in _READ_VERBS or last in _WRITE_VERBS) and d.args and _is_const_str(d.args[0]):
+            methods.add(last.upper())
+        elif last in _ROUTE_REGISTRARS:
+            for k in d.keywords:
+                if k.arg in ("methods", "method") and isinstance(k.value, (ast.List, ast.Tuple, ast.Set)):
+                    for e in k.value.elts:
+                        if _is_const_str(e) and isinstance(e.value, str):
+                            methods.add(e.value.upper())
+    return methods
+
+
+def _py_declared_read_writes(mods, funcs, include_routes: bool = False) -> list[Finding]:
+    """General declared-vs-actual side-effect comparator (gap G2).
+
+    One operation inventory (every analysed function), one actual-side-effect
+    computation (the shared `_write_summary` fixpoint + `_writes`), and one
+    comparison: an operation *declared* to be read-only that nonetheless
+    performs a resolved state-changing write is a mismatch. Only the extraction
+    of the *declared* signal is framework-specific (the annotation adapter, the
+    HTTP-verb adapter); the comparison itself is framework-independent.
+
+    Cases:
+      readonly-tool-writes   a tool annotated read-only / described as read-only
+                             that writes (the original narrow rule, unchanged).
+      declared-read-mutates  a GET/HEAD/OPTIONS HTTP route whose handler writes
+                             (opt-in via `include_routes`).
+
+    Conservative by construction: it fires only when `_writes` resolves the
+    mutation on a concrete path (a write-SQL literal, a write call on a
+    DB/HTTP-ish receiver, or a call to a function the fixpoint proved writes).
+    An unresolved or ambiguous call is a gap, not a finding."""
+    writers = _write_summary(funcs)
     out = []
     for f in funcs:
         doc = ast.get_docstring(f.node) or ""
-        if not (_declared_readonly(f.node) or (f.kind == "agent-tool" and _READONLY_DOC.search(doc))):
+        tool_read = _declared_readonly(f.node) or (f.kind == "agent-tool" and _READONLY_DOC.search(doc))
+        methods = _declared_http_methods(f.node) if include_routes else set()
+        route_read = bool(methods) and methods <= {"GET", "HEAD", "OPTIONS"}
+        if not (tool_read or route_read):
             continue
         w = _writes(f.node, writers - {f.name})
-        if w:
-            text = mods[f.file][0]
+        if not w:
+            continue
+        text = mods[f.file][0]
+        if tool_read:
             out.append(_finding(
                 "readonly-tool-writes", "Tool declared read-only performs a write", "high", 0.7, f.file, w[0],
                 f"`{f.name}` is declared read-only (annotation or description) but runs {w[1]}.",
@@ -622,6 +690,22 @@ def _py_readonly_writes(mods, funcs) -> list[Finding]:
                 impact="Data changed or deleted by an agent that was told the tool only reads.",
                 evidence=[f"{f.file}:{f.node.lineno} — {_line(text, f.node.lineno)}", f"{f.file}:{w[0]} — {_line(text, w[0])}"],
                 category="authorization", nist="AC-6"))
+        else:
+            verb = "/".join(sorted(methods))
+            out.append(_finding(
+                "declared-read-mutates", "Read-method HTTP route performs a write", "high", 0.6, f.file, w[0],
+                f"`{f.name}` handles a {verb} route — a read method — but runs {w[1]}.",
+                cwe="CWE-284", owasp="A01:2021-Broken Access Control",
+                reasoning="GET/HEAD/OPTIONS are defined to be safe and side-effect-free. Caches, prefetchers, crawlers, link previews and "
+                          "CSRF protections all rely on that: a read method that mutates can be triggered by a plain link or an automated "
+                          "fetch, and is typically exempt from the CSRF token a write method would require.",
+                remediation="Move the state change to a POST/PUT/PATCH/DELETE route, or if the write is intentional (e.g. recording a view) "
+                            "make it idempotent and keep it off any attacker-reachable, token-free path; never perform a privileged mutation "
+                            "from a GET.",
+                impact="State changed by a request that the framework and its defenses treat as a harmless read — reachable cross-site "
+                       "without a CSRF token, and repeatable by caches and crawlers.",
+                evidence=[f"{f.file}:{f.node.lineno} — {_line(text, f.node.lineno)}", f"{f.file}:{w[0]} — {_line(text, w[0])}"],
+                category="authorization", nist="AC-3"))
     return out
 
 
@@ -959,14 +1043,20 @@ def _notebook(rel: str, raw: str) -> list[Finding]:
 # entry point
 # ---------------------------------------------------------------------------
 
-def scan(repo: Path, tracked: list[str] | None = None) -> list[Finding]:
+def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: bool | None = None) -> list[Finding]:
     tracked = tracked if tracked is not None else rk.tracked_files(repo)
+    # The general declared-vs-actual engine's HTTP-route case (declared-read-mutates)
+    # is off by default so current output is unchanged until it is proven out; opt in
+    # with the keyword argument or REPOMAP_DECLARED_READ_MUTATES=1. The annotation case
+    # (readonly-tool-writes) always runs, as before.
+    if declared_read_routes is None:
+        declared_read_routes = os.getenv("REPOMAP_DECLARED_READ_MUTATES") == "1"
     out: list[Finding] = []
     mods = _parse_all(repo, tracked)
     funcs = _functions(mods)
     summ, by_name = _summaries(funcs)
     out += _py_untrusted_query(mods, funcs, summ, by_name)
-    out += _py_readonly_writes(mods, funcs)
+    out += _py_declared_read_writes(mods, funcs, declared_read_routes)
     for rel, (text, tree) in mods.items():
         out += _py_regex_allowlist(rel, text, tree) + _py_quoted_identifier(rel, text, tree) + _py_fail_open(rel, text, tree)
         out += _py_optional_tenant(rel, text, tree) + _py_logged(rel, text, tree) + _getenv(rel, text, "python")
