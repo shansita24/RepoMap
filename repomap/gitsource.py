@@ -71,7 +71,18 @@ def resolve(path_arg: str) -> Path:
         fetch = _git("fetch", "--prune", "origin", cwd=dest)
         if fetch.returncode != 0:
             raise GitSourceError(f"git fetch failed for {url}: {fetch.stderr.strip()}")
-        reset = _git("reset", "--hard", "origin/HEAD", cwd=dest)
+        # Reset the cached clone to the remote's default branch. That is normally
+        # `origin/HEAD`, but the symbolic ref can be absent -- e.g. when the remote
+        # is itself a checkout in detached-HEAD state (CI runners check out a
+        # commit, not a branch), so a clone of it records no origin/HEAD. Re-derive
+        # it from the remote, and fall back to the just-fetched tip (FETCH_HEAD)
+        # when the remote advertises no default branch at all, so the update never
+        # fails on a missing symbolic ref instead of updating in place.
+        _git("remote", "set-head", "origin", "--auto", cwd=dest)
+        target = "origin/HEAD"
+        if _git("rev-parse", "--verify", "--quiet", "origin/HEAD", cwd=dest).returncode != 0:
+            target = "FETCH_HEAD"
+        reset = _git("reset", "--hard", target, cwd=dest)
         if reset.returncode != 0:
             raise GitSourceError(f"git reset failed for {url}: {reset.stderr.strip()}")
     else:

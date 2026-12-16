@@ -77,6 +77,52 @@ def test_clone_then_update_reuses_the_same_checkout(tmp_path, monkeypatch):
     assert sentinel.exists()
 
 
+def test_update_recovers_when_remote_has_no_default_branch(tmp_path, monkeypatch):
+    # Reproduces the CI case: the remote is a checkout in detached-HEAD state
+    # (how CI runners check out a commit), so the clone records no origin/HEAD
+    # and the old `reset --hard origin/HEAD` on the second call raised. The
+    # update must still refresh in place without raising.
+    import subprocess
+    import repomap.gitsource as gitsource
+    monkeypatch.setattr(gitsource, "CLONE_ROOT", tmp_path / "clones")
+
+    src = tmp_path / "src"
+    src.mkdir()
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(src), *args],
+            check=True, capture_output=True, text=True,
+        )
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
+    (src / "file.txt").write_text("one")
+    git("add", ".")
+    git("commit", "-qm", "one")
+    sha = git("rev-parse", "HEAD").stdout.strip()
+    git("checkout", "-q", "--detach", sha)   # detached HEAD, like a CI checkout
+
+    url = _file_url(src)
+    dest1 = resolve(url)
+    assert (dest1 / "file.txt").exists()
+
+    # make sure origin/HEAD is genuinely absent so the recovery path is exercised
+    subprocess.run(
+        ["git", "-C", str(dest1), "symbolic-ref", "-d", "refs/remotes/origin/HEAD"],
+        capture_output=True,
+    )
+
+    sentinel = dest1 / "untracked-sentinel.txt"
+    sentinel.write_text("still here?")
+
+    dest2 = resolve(url)                      # update path must not raise
+    assert dest2 == dest1
+    assert sentinel.exists()
+
+
 def test_bogus_url_raises_git_source_error(tmp_path, monkeypatch):
     # a nonexistent file:// remote fails fast and offline — no DNS/network
     # timeout risk, unlike a real unreachable host would be
