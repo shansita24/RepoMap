@@ -38,11 +38,11 @@ jobs:
       REPOMAP_VERDICT_CACHE: "1"
       RUN_ID: ${{ inputs.run-id || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0        # --history reads every commit for committed-then-deleted secrets
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
 
@@ -67,7 +67,7 @@ jobs:
         run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@2.1.346"
 
       - name: restore RepoMap caches and this run's state (so a stopped run resumes)
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: |
             ~/.repomap
@@ -96,7 +96,7 @@ jobs:
 
       - name: save RepoMap caches and run state (also on early stop, so the next run resumes)
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: |
             ~/.repomap
@@ -105,14 +105,14 @@ jobs:
 
       - name: upload findings to GitHub code scanning (SARIF)
         if: always() && hashFiles(format('{0}/triage-report.sarif', steps.scan.outputs.dir)) != ''
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v3
         with:
           sarif_file: ${{ steps.scan.outputs.dir }}/triage-report.sarif
           category: repomap-full-scan
 
       - name: attach the full report to the run
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: repomap-full-${{ github.run_id }}
           path: |
