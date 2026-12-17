@@ -1388,9 +1388,15 @@ _XXE_UNSAFE_PARSER = re.compile(
     r"|huge_tree\s*=\s*True)")
 #: stdlib XML parsers that resolve entities by default -- XXE unless defusedxml
 #: or an entity-disabling parser is used.
+#: stdlib XML parsers that resolve entities / are DoS-prone by default -- XXE
+#: unless defusedxml (or an entity-disabling parser) is used. Deliberately NOT
+#: the bare lxml `etree` alias: lxml safety is decided by the parser argument
+#: and is handled by `_XXE_UNSAFE_PARSER` above, so a hardened lxml parse is
+#: not caught here.
 _XXE_STDLIB_PARSE = re.compile(
-    r"\b(xml\.sax|xml\.dom\.minidom|xml\.dom\.pulldom|minidom|pulldom|xmlrpc\.client|"
-    r"xml\.dom\.expatbuilder)\s*\.?\s*\w*\s*\.?\s*(parse|parseString)\s*\(")
+    r"\b(ET|cET|ElementTree|cElementTree|xml\.etree\.ElementTree|xml\.etree\.cElementTree|"
+    r"xml\.sax|xml\.dom\.minidom|xml\.dom\.pulldom|minidom|pulldom|xmlrpc\.client|"
+    r"xml\.dom\.expatbuilder)\s*\.\s*(parse|parseString|fromstring|fromstringlist|XML|iterparse)\s*\(")
 
 
 def _xxe(rel: str, text: str) -> list[Finding]:
