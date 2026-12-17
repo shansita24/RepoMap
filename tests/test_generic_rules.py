@@ -112,3 +112,69 @@ def test_the_rules_run_inside_the_native_security_scan(tmp_path):
     root = FIX / "authz-fail-open" / "bad"
     sec = analyze_repo(root, tmp_path / "cache", security=True, use_cache=False)["security"]
     assert any(f["rule_id"] == "authz-fail-open" for f in sec["findings"])
+
+
+def test_hardcoded_signing_secret_grades_a_weak_value_higher_and_stays_quiet_when_sourced():
+    weak = G._signing_secret("config.py", "SECRET_KEY = 'random'")
+    assert len(weak) == 1 and weak[0].severity == "high" and weak[0].confidence == 0.8
+    assert "weak" in weak[0].evidence[0]
+    strong = G._signing_secret("s.py", "JWT_SECRET = 'A7fQ2zLp9Kd1Rb4Wm8Xy3Nc'")
+    assert len(strong) == 1 and strong[0].confidence == 0.6
+    # config['SECRET_KEY'] = 'x' subscript form, and a jwt.sign call with a literal
+    assert G._signing_secret("c.py", "app.config['SECRET_KEY'] = 'topsecretvalue'")
+    assert G._signing_secret("a.js", 'jwt.sign(payload, "literal-signing-key")')
+    # quiet when the key comes from the environment / a secrets manager, or is a placeholder
+    assert G._signing_secret("ok.py", "SECRET_KEY = os.environ['SECRET_KEY']") == []
+    assert G._signing_secret("ok.js", "const s = process.env.JWT_SECRET") == []
+    assert G._signing_secret("ok.py", "SECRET_KEY = '${SECRET_KEY}'") == []
+    assert G._signing_secret("ok.py", "# SECRET_KEY = 'example-in-a-comment'") == []
+
+
+def test_mass_assignment_fires_on_privileged_binds_and_stays_quiet_when_safe():
+    import ast as _ast
+    bad = "def r():\n d=request.get_json()\n return User(username=d['username'], admin=d['admin'])\n"
+    f = G._py_mass_assignment("r.py", bad, _ast.parse(bad))
+    assert len(f) == 1 and f[0].rule_id == "mass-assignment" and f[0].severity == "high"
+    spread = "def r():\n b=request.get_json()\n return Account.objects.create(**b)\n"
+    assert G._py_mass_assignment("s.py", spread, _ast.parse(spread))
+    # privileged field decided by the request key even via an if/else on it (VAmPI shape)
+    guarded = ("def r():\n d=request.get_json()\n a=True if d['admin'] else False\n"
+               " return User(username=d['username'], admin=a)\n")
+    assert G._py_mass_assignment("g.py", guarded, _ast.parse(guarded))
+    # safe: privileged field set server-side, only non-privileged fields from the request
+    ok = "def r():\n d=request.get_json()\n return User(username=d['username'], admin=False)\n"
+    assert G._py_mass_assignment("ok.py", ok, _ast.parse(ok)) == []
+    # safe: no request read at all
+    noreq = "def r():\n return User(username='x', admin=flag)\n"
+    assert G._py_mass_assignment("n.py", noreq, _ast.parse(noreq)) == []
+
+
+def test_sensitive_data_in_response_fires_only_on_a_real_credential_field_read():
+    import ast as _ast
+    bad = "def j(self):\n return {'username': self.username, 'password': self.password}\n"
+    f = G._py_sensitive_response("j.py", bad, _ast.parse(bad))
+    assert len(f) == 1 and f[0].rule_id == "sensitive-data-in-response"
+    jf = "def v(u):\n return jsonify({'name': u.name, 'api_key': u.api_key})\n"
+    assert G._py_sensitive_response("v.py", jf, _ast.parse(jf))
+    # safe: credential key with a literal value (not a stored-field read)
+    lit = "def e():\n return {'password': 'provide a password'}\n"
+    assert G._py_sensitive_response("l.py", lit, _ast.parse(lit)) == []
+    # safe: only non-credential fields
+    ok = "def j(self):\n return {'username': self.username, 'email': self.email}\n"
+    assert G._py_sensitive_response("ok.py", ok, _ast.parse(ok)) == []
+
+
+def test_user_enumeration_fires_on_distinct_messages_and_is_quiet_on_a_combined_one():
+    import ast as _ast
+    bad = ("def login_user():\n u=User.query.filter_by(username=n).first()\n"
+           " if u and p!=u.password:\n  return 'Password is not correct'\n"
+           " elif not u:\n  return 'Username does not exist'\n")
+    f = G._py_user_enumeration("b.py", bad, _ast.parse(bad))
+    assert len(f) == 1 and f[0].rule_id == "user-enumeration" and f[0].cwe == "CWE-204"
+    # safe: one combined message, no discriminator
+    good = ("def login_user():\n u=User.query.filter_by(username=n).first()\n"
+            " if (u and p!=u.password) or (not u):\n  return 'Invalid username or password'\n")
+    assert G._py_user_enumeration("g.py", good, _ast.parse(good)) == []
+    # not an auth function -> not considered, even with a 'not found' message
+    nonauth = "def get_item(i):\n it=Item.query.get(i)\n if not it:\n  return 'Item not found'\n return it\n"
+    assert G._py_user_enumeration("n.py", nonauth, _ast.parse(nonauth)) == []

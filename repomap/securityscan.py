@@ -96,8 +96,55 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     symbols = [s for fa in files for s in fa.symbols]
     sym_by_qual = {s.qualified_name: s for s in symbols}
     sym_by_file: dict[str, list] = defaultdict(list)
+    sym_by_name: dict[str, list] = defaultdict(list)
     for s in symbols:
         sym_by_file[s.file].append(s)
+        sym_by_name[s.name].append(s)
+
+    # A spec-first service (connexion, API Gateway, a vendor contract) may
+    # declare its whole route table in a shipped OpenAPI/Swagger document and
+    # register no route in source at all. The workspace flow already folds
+    # those operations in; the single-repo scan did not, so such a service
+    # presented an *empty* endpoint set — nothing for the access-control rules
+    # to weigh and nothing for the AI attack-surface pass to audit. Merge the
+    # spec operations here too, and resolve each operationId back to its
+    # indexed source symbol so the added endpoint carries a real file/line/body
+    # (not the YAML), which is what every downstream endpoint consumer needs.
+    openapi_info = {"specs": 0, "added": 0, "resolved": 0, "skipped": 0}
+    try:
+        from .openapi import (find_specs as _find_specs,
+                              resolve_endpoints_to_source as _resolve_eps,
+                              spec_endpoints as _spec_eps)
+        from .httpcalls import normalize_path as _norm_path
+        _known = {(e.method.upper(), _norm_path(e.path) or "/") for e in endpoints}
+        _spec_dicts: list[dict] = []
+        for _spec in _find_specs(repo):
+            if _spec.suffix.lower() != ".json":
+                try:
+                    import yaml  # noqa: F401
+                except ImportError:
+                    openapi_info["skipped"] += 1
+                    continue
+            _eps = _spec_eps(_spec, repo)
+            if not _eps:
+                continue
+            openapi_info["specs"] += 1
+            for _e in _eps:
+                _key = (_e["method"].upper(), _norm_path(_e["path"]) or "/")
+                if _key in _known or _is_non_prod(_e["file"]):
+                    continue
+                _known.add(_key)
+                _spec_dicts.append(_e)
+        openapi_info["resolved"] = _resolve_eps(_spec_dicts, sym_by_qual, sym_by_name)
+        openapi_info["added"] = len(_spec_dicts)
+        from .model import Endpoint as _Endpoint
+        for _e in _spec_dicts:
+            endpoints.append(_Endpoint(
+                method=_e["method"], path=_e["path"], framework=_e.get("framework") or "openapi",
+                handler=_e.get("handler") or "", file=_e["file"], line=int(_e.get("line") or 0),
+                language=_e.get("language") or "openapi").finalize())
+    except Exception:
+        pass    # spec merge is best-effort; a malformed spec never fails a scan
 
     seclocs = catalog_scan(calls, endpoints, {}, lang_by_file)
 
@@ -286,6 +333,7 @@ def run(files: list, graphs: dict[str, Any], repo: Path,
     sec: dict[str, Any] = {
         "versions": {"taint": TAINT_VERSION, "rules": RULES_VERSION},
         "endpoints": [asdict(e) for e in endpoints],
+        "openapi": openapi_info,
         "security_locations": [asdict(s) for s in seclocs],
         "data_flow_paths": flows,
         "taint_stats": taint["stats"],
