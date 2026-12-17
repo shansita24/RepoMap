@@ -35,6 +35,9 @@ Rules:
   mass-assignment                a handler lets the request set a privileged model field (admin/role) or spreads the body into a write
   sensitive-data-in-response     a credential field (password/secret/token) is returned or serialised into an HTTP response body
   user-enumeration               an auth path returns distinct "no such user" vs "wrong password" messages, revealing valid accounts
+  xxe                            XML parsed with external-entity/DTD resolution enabled (lxml unsafe parser, or stdlib without defusedxml)
+  jwt-none-algorithm / jwt-algorithm-confusion / jwt-verification-disabled
+                                 a JWT accepted-algorithm set allows 'none', mixes asymmetric+symmetric families, or decode disables verification
   notebook-output-secret / notebook-output-personal-data
                                  a committed notebook's saved outputs contain a credential or personal data
 """
@@ -1375,6 +1378,126 @@ def _py_user_enumeration(rel: str, text: str, tree: ast.Module) -> list[Finding]
     return out
 
 
+#: an lxml parser explicitly configured to resolve external entities / fetch
+#: DTDs / reach the network -- the switches that turn XML parsing into XXE.
+_XXE_UNSAFE_PARSER = re.compile(
+    r"XMLParser\s*\([^)]*?\b(resolve_entities\s*=\s*True|load_dtd\s*=\s*True"
+    r"|no_network\s*=\s*False|load_external_dtd\s*=\s*True|dtd_validation\s*=\s*True"
+    r"|huge_tree\s*=\s*True)")
+#: stdlib XML parsers that resolve entities by default -- XXE unless defusedxml
+#: or an entity-disabling parser is used.
+_XXE_STDLIB_PARSE = re.compile(
+    r"\b(xml\.sax|xml\.dom\.minidom|xml\.dom\.pulldom|minidom|pulldom|xmlrpc\.client|"
+    r"xml\.dom\.expatbuilder)\s*\.?\s*\w*\s*\.?\s*(parse|parseString)\s*\(")
+
+
+def _xxe(rel: str, text: str) -> list[Finding]:
+    """XML parsed with external-entity/DTD resolution enabled (XXE).
+
+    Two shapes: an lxml `XMLParser(...)` built with a dangerous switch
+    (`resolve_entities=True`, `load_dtd=True`, `no_network=False`, ...), or a
+    stdlib parser (`xml.sax`, `xml.dom.minidom`, ...) used while `defusedxml`
+    is not imported -- those resolve entities by default."""
+    if not rel.endswith(".py"):
+        return []
+    out: list[Finding] = []
+    has_defused = "defusedxml" in text
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        m = _XXE_UNSAFE_PARSER.search(line)
+        stdlib = None if m else (_XXE_STDLIB_PARSE.search(line) if not has_defused else None)
+        if not (m or stdlib):
+            continue
+        how = ("an lxml XMLParser built with external-entity/DTD resolution enabled"
+               if m else "a stdlib XML parser that resolves external entities by default, with no defusedxml")
+        out.append(_finding(
+            "xxe", "XML parsed with external entities enabled", "high", 0.6, rel, i,
+            f"XML is parsed by {how}. If the XML comes from a request, an attacker can define external entities to read local files, "
+            f"reach internal services (SSRF) or exhaust resources.",
+            cwe="CWE-611", owasp="A05:2021-Security Misconfiguration",
+            reasoning="Matched an XML parser configured (or defaulting) to resolve external entities / load DTDs. A parser that only "
+                      "handles trusted, local XML is a false positive: confirm the parsed document can be attacker-supplied.",
+            remediation="Use defusedxml, or for lxml build the parser with resolve_entities=False, no_network=True, load_dtd=False and "
+                        "do not pass huge_tree=True.",
+            impact="An attacker who controls the XML can read local files, perform SSRF against internal hosts, or cause a "
+                   "denial of service (billion-laughs / external DTD).",
+            evidence=[f"{rel}:{i} — {_line(text, i)}"],
+            category="xxe", nist="SC-18"))
+        break   # one XXE finding per file is enough to flag the sink
+    return out
+
+
+_JWT_ALG_LIST = re.compile(r"algorithms\s*=\s*(\[[^\]]*\])|\b\w*alg\w*\s*=\s*(\[[^\]]*\])", re.I)
+_JWT_ASYM = re.compile(r"(?i)^(RS|ES|PS)\d{3}$")
+_JWT_SYM = re.compile(r"(?i)^HS\d{3}$")
+_JWT_DECODE_NOVERIFY = re.compile(
+    r"jwt\s*\.\s*decode\s*\([^)]*?(verify\s*=\s*False|verify_signature['\"]?\s*:\s*False)")
+
+
+def _alg_strings(list_src: str) -> list[str]:
+    return re.findall(r"['\"]([^'\"]+)['\"]", list_src)
+
+
+def _jwt_weak(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """A JWT is verified with a signature-bypassing configuration.
+
+    Generic, independent of any wrapper: an accepted-algorithm list that
+    contains `none` (signature stripping), or that mixes an asymmetric family
+    (RS/ES/PS) with a symmetric one (HS) -- the public key becomes an HMAC
+    secret the attacker already has (algorithm confusion) -- or a `jwt.decode`
+    that disables verification outright."""
+    if not rel.endswith(".py"):
+        return []
+    out: list[Finding] = []
+    # 1. algorithm allowlists: `algorithms=[...]` or any `*alg* = [...]` config list
+    for i, line in enumerate(text.splitlines(), 1):
+        for m in _JWT_ALG_LIST.finditer(line):
+            lst = m.group(1) or m.group(2)
+            if not lst:
+                continue
+            algs = _alg_strings(lst)
+            if not algs:
+                continue
+            has_none = any(a.strip().lower() == "none" for a in algs)
+            has_mix = any(_JWT_ASYM.match(a.strip()) for a in algs) and any(_JWT_SYM.match(a.strip()) for a in algs)
+            if not (has_none or has_mix):
+                continue
+            rid, title, why, sev = (
+                ("jwt-none-algorithm", "JWT verification accepts the 'none' algorithm",
+                 "the allowlist contains `none`, so a token with its signature stripped is accepted", "high")
+                if has_none else
+                ("jwt-algorithm-confusion", "JWT verification mixes asymmetric and symmetric algorithms",
+                 "the allowlist mixes an asymmetric family (RS/ES/PS) with HMAC (HS), so an attacker can sign with the public key as the HMAC secret", "high"))
+            out.append(_finding(
+                rid, title, sev, 0.6, rel, i,
+                f"A JWT accepted-algorithm set includes a value that breaks verification: {why}.",
+                cwe="CWE-347", owasp="A02:2021-Cryptographic Failures",
+                reasoning="Matched a JWT algorithms allowlist (an `algorithms=` argument or an `*alg*` config list) whose contents allow a "
+                          "signature bypass. A list used only to build tokens, not verify them, would be a false positive: confirm it reaches jwt.decode / verification.",
+                remediation="Pin verification to a single expected algorithm matching the key type (e.g. ['RS256']); never accept 'none', "
+                            "and never list symmetric and asymmetric algorithms together.",
+                impact="An attacker can forge tokens for any user -- strip the signature (none) or sign with the known public key as an HMAC "
+                       "secret (confusion) -- bypassing authentication entirely.",
+                evidence=[f"{rel}:{i} — {_line(text, i)}"],
+                category="auth", nist="IA-2"))
+            break
+    # 2. jwt.decode(..., verify=False) / verify_signature: False
+    for i, line in enumerate(text.splitlines(), 1):
+        if _JWT_DECODE_NOVERIFY.search(line):
+            out.append(_finding(
+                "jwt-verification-disabled", "JWT signature verification disabled", "high", 0.7, rel, i,
+                "A `jwt.decode` call disables signature verification, so any token -- including a forged one -- is accepted.",
+                cwe="CWE-347", owasp="A02:2021-Cryptographic Failures",
+                reasoning="Matched a jwt.decode with verify=False or verify_signature: False. Decoding an already-trusted token for "
+                          "inspection would be a false positive: confirm the token is attacker-supplied.",
+                remediation="Remove verify=False / verify_signature: False and pass the key and an explicit algorithms allowlist.",
+                impact="Anyone can forge a token the application accepts, bypassing authentication.",
+                evidence=[f"{rel}:{i} — {_line(text, i)}"],
+                category="auth", nist="IA-2"))
+    return out
+
+
 def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: bool | None = None) -> list[Finding]:
     tracked = tracked if tracked is not None else rk.tracked_files(repo)
     # The general declared-vs-actual engine's HTTP-route case (declared-read-mutates)
@@ -1394,6 +1517,7 @@ def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: 
         out += _py_optional_tenant(rel, text, tree) + _py_logged(rel, text, tree) + _getenv(rel, text, "python")
         out += _py_mass_assignment(rel, text, tree) + _py_sensitive_response(rel, text, tree)
         out += _py_user_enumeration(rel, text, tree)
+        out += _xxe(rel, text) + _jwt_weak(rel, text, tree)
     for rel in tracked[:60000]:
         low = rel.lower()
         if rk.is_non_prod(rel) and not low.endswith(".ipynb"):

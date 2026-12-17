@@ -226,7 +226,10 @@ SINKS: list[Pattern] = [
     # --- command / code -----------------------------------------
     Pattern("sink.cmd", "sink", "command-execution",
             r"os\.system|subprocess\.(run|call|Popen|check_output|check_call)"
-            r"|os\.popen|commands\.getoutput", 0.9, ("python",)),
+            r"|os\.popen|commands\.getoutput"
+            # `from os import popen, system` -> the call site is a bare name, not
+            # `os.`-qualified. The lookbehind keeps `.popen`/`obj.system` out.
+            r"|(?<![.\w])popen\s*\(|(?<![.\w])system\s*\(", 0.9, ("python",)),
     Pattern("sink.cmd.js", "sink", "command-execution",
             r"child_process|\.exec(Sync|File)?\b|\.spawn(Sync)?\b"
             r"|(?<![.\w])(exec|execSync|execFile|spawn|spawnSync)\b",   # destructured `const { exec } = require('child_process')`

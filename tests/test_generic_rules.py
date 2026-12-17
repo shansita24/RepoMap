@@ -178,3 +178,27 @@ def test_user_enumeration_fires_on_distinct_messages_and_is_quiet_on_a_combined_
     # not an auth function -> not considered, even with a 'not found' message
     nonauth = "def get_item(i):\n it=Item.query.get(i)\n if not it:\n  return 'Item not found'\n return it\n"
     assert G._py_user_enumeration("n.py", nonauth, _ast.parse(nonauth)) == []
+
+
+def test_xxe_fires_on_a_dangerous_parser_and_is_quiet_when_hardened():
+    import ast as _ast
+    bad = "from lxml import etree\ndef h(x):\n p=etree.XMLParser(load_dtd=True, no_network=False)\n return etree.fromstring(x, p)\n"
+    assert [f.rule_id for f in G._xxe("b.py", bad)] == ["xxe"]
+    good = "from lxml import etree\ndef h(x):\n p=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)\n return etree.fromstring(x, p)\n"
+    assert G._xxe("g.py", good) == []
+    # stdlib parser without defusedxml -> flagged; with defusedxml -> quiet
+    assert G._xxe("s.py", "import xml.dom.minidom\nxml.dom.minidom.parseString(data)\n")
+    assert G._xxe("d.py", "import defusedxml\nimport xml.dom.minidom\nxml.dom.minidom.parseString(data)\n") == []
+
+
+def test_jwt_weak_algorithm_detects_none_confusion_and_disabled_verification():
+    import ast as _ast
+    none = "import jwt\njwt.decode(t, k, algorithms=['HS256','none'])\n"
+    assert [f.rule_id for f in G._jwt_weak("n.py", none, _ast.parse(none))] == ["jwt-none-algorithm"]
+    conf = "ALLOWED_ALGORITHMS=['RS256','HS256']\n"
+    assert [f.rule_id for f in G._jwt_weak("c.py", conf, _ast.parse(conf))] == ["jwt-algorithm-confusion"]
+    off = "import jwt\njwt.decode(token, verify=False)\n"
+    assert any(f.rule_id == "jwt-verification-disabled" for f in G._jwt_weak("o.py", off, _ast.parse(off)))
+    # safe: a single pinned algorithm
+    ok = "import jwt\njwt.decode(t, k, algorithms=['RS256'])\n"
+    assert G._jwt_weak("ok.py", ok, _ast.parse(ok)) == []
