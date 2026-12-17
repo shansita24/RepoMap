@@ -1,0 +1,122 @@
+name: RepoMap monthly full scan
+
+# Whole-repository security scan, once a month and on demand. Unlike the PR review (which
+# looks only at the diff), this owns the backlog: every finding, old or new, goes to the
+# report artifact and to GitHub code scanning (SARIF). It is NOT tied to a PR author, so it
+# runs on a single shared/service Claude Code token stored as CLAUDE_CODE_OAUTH_TOKEN
+# (a repo or org secret — e.g. a dedicated security/service account's `claude setup-token`).
+# Advisory: nothing here blocks anything. Resumable: dispatch again with the same run id.
+
+on:
+  schedule:
+    - cron: "17 3 1 * *"       # 03:17 UTC on the 1st of each month
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: "run id to start or resume (empty: monthly-<year>-<month>)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  security-events: write       # upload findings to GitHub code scanning
+  actions: read                # SARIF upload on a private repo reads the run
+
+concurrency:
+  group: repomap-full-scan
+  cancel-in-progress: false
+
+jobs:
+  full-scan:
+    name: RepoMap full scan (whole repository)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 330
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}   # shared/service token for the scheduled scan
+      REPOMAP_MAX_USAGE: ${{ vars.REPOMAP_MAX_USAGE || '0.8' }}         # '0' = no cap (use the whole window)
+      REPOMAP_VERDICT_CACHE: "1"
+      RUN_ID: ${{ inputs.run-id || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # --history reads every commit for committed-then-deleted secrets
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install RepoMap + Python scanners
+        run: |
+          pip install "repomap[triage,external] @ git+https://github.com/shansita24/RepoMap@feat/generic-engine"
+          # private repo variant:
+          # pip install "repomap[triage,external] @ git+https://x-access-token:${{ secrets.REPOMAP_INSTALL_TOKEN }}@github.com/shansita24/RepoMap@feat/generic-engine"
+          pip install semgrep bandit checkov
+
+      - name: install gitleaks (pinned release, checksum verified)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks gitleaks.tgz
+
+      - name: install Claude Code CLI (only when a token is configured)
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@2.1.346"
+
+      - name: restore RepoMap caches and this run's state (so a stopped run resumes)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.repomap
+            repomap-full/triage
+          key: repomap-full-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            repomap-full-${{ runner.os }}-
+
+      - name: RepoMap full scan (whole repo + history, AI + discovery, resumable)
+        id: scan
+        run: |
+          RUN_ID="${RUN_ID:-monthly-$(date -u +%Y-%m)}"
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            export REPOMAP_HYPOTHESIS_PROVIDER=claude-code   REPOMAP_HYPOTHESIS_MODEL=sonnet
+            export REPOMAP_VERIFICATION_PROVIDER=claude-code REPOMAP_VERIFICATION_MODEL=opus
+            export REPOMAP_PREFILTER_PROVIDER=none REPOMAP_CONFIDENCE_PROVIDER=none
+          fi
+          export REPOMAP_VERDICT_CACHE_DIR="$HOME/.repomap/verdict-cache"
+          # bare `security` is the full scan by default now (AI pipeline + external scanners);
+          # it degrades to the deterministic + scanner scan on its own if the token is missing.
+          repomap security . --history --discovery \
+            --run-id "$RUN_ID" --retry-failed \
+            --time-limit 18000 --token-budget 2000000 \
+            -o repomap-full
+          echo "dir=repomap-full/triage/$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: save RepoMap caches and run state (also on early stop, so the next run resumes)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.repomap
+            repomap-full/triage
+          key: repomap-full-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: upload findings to GitHub code scanning (SARIF)
+        if: always() && hashFiles(format('{0}/triage-report.sarif', steps.scan.outputs.dir)) != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.scan.outputs.dir }}/triage-report.sarif
+          category: repomap-full-scan
+
+      - name: attach the full report to the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repomap-full-${{ github.run_id }}
+          path: |
+            repomap-full/triage/*/triage-report.html
+            repomap-full/triage/*/triage-report.json
+            repomap-full/triage/*/triage-report.sarif
+          retention-days: 90
