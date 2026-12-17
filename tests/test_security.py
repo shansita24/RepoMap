@@ -266,3 +266,30 @@ def test_dynamic_sql_ignores_bound_parameters(tmp_path):
     model = analyze_repo(tmp_path, tmp_path / ".cache", security=True)
     lines = {f["line"] for f in model["security"]["findings"] if f["rule_id"] == "sqli"}
     assert lines == {3}
+
+
+def test_a_spec_only_services_endpoints_are_merged_and_resolved_to_source(tmp_path):
+    """A connexion-style service whose routes live only in a shipped OpenAPI
+    document (no @app.route in source) used to present zero endpoints, so the
+    access-control rules and the attack-surface pass had nothing to audit. The
+    spec's operations are now merged and each operationId resolved back to its
+    handler's source line. A JSON spec keeps this hermetic (no PyYAML)."""
+    src = tmp_path / "svc"
+    (src / "api_views").mkdir(parents=True)
+    (src / "api_views" / "__init__.py").write_text("", encoding="utf-8")
+    (src / "api_views" / "users.py").write_text(
+        "def get_by_username(username):\n"
+        "    return User.get(username)\n", encoding="utf-8")
+    import json as _json
+    (src / "openapi.json").write_text(_json.dumps({
+        "openapi": "3.0.1", "info": {"title": "t", "version": "1"},
+        "paths": {"/users/v1/{username}": {"get": {
+            "operationId": "api_views.users.get_by_username"}}},
+    }), encoding="utf-8")
+    sec = analyze_repo(src, tmp_path / "out", security=True)["security"]
+    info = sec.get("openapi") or {}
+    assert info.get("added", 0) >= 1 and info.get("resolved", 0) >= 1
+    eps = sec["endpoints"]
+    ep = next((e for e in eps if e["handler"] == "get_by_username"), None)
+    assert ep is not None, [e.get("handler") for e in eps]
+    assert ep["file"] == "api_views/users.py" and ep["language"] == "python"

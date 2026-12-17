@@ -226,7 +226,10 @@ SINKS: list[Pattern] = [
     # --- command / code -----------------------------------------
     Pattern("sink.cmd", "sink", "command-execution",
             r"os\.system|subprocess\.(run|call|Popen|check_output|check_call)"
-            r"|os\.popen|commands\.getoutput", 0.9, ("python",)),
+            r"|os\.popen|commands\.getoutput"
+            # `from os import popen, system` -> the call site is a bare name, not
+            # `os.`-qualified. The lookbehind keeps `.popen`/`obj.system` out.
+            r"|(?<![.\w])popen\s*\(|(?<![.\w])system\s*\(", 0.9, ("python",)),
     Pattern("sink.cmd.js", "sink", "command-execution",
             r"child_process|\.exec(Sync|File)?\b|\.spawn(Sync)?\b"
             r"|(?<![.\w])(exec|execSync|execFile|spawn|spawnSync)\b",   # destructured `const { exec } = require('child_process')`
@@ -302,6 +305,16 @@ SANITIZERS: list[Pattern] = [
             r"|Integer\.parseInt|strconv\.Atoi|uuid\.UUID)\(", 0.8),
     Pattern("san.sql-param", "sanitizer", "parameterized-query",
             r"\?|%s|:\w+|\$\d+|@\w+|execute\([^,]+,\s*[\[(]", 0.7),
+    # An ORM query-expression builder (SQLAlchemy Core/ORM, Django querysets)
+    # binds its operands as parameters: `select(T).where(T.c == x)`,
+    # `.filter(T.id.in_(ids))`, `sa.delete(T).where(...)`. Tainted data routed
+    # through one of these is parameterised, not spliced into raw SQL. Like
+    # `san.sql-param`, this is discarded (see `taint._real_sanitizer`) when the
+    # same text also builds a string by f-string/%/+/.format -- e.g.
+    # `.where(text(f"c = {x}"))` -- so raw-SQL-in-ORM stays flagged.
+    Pattern("san.sql-expr", "sanitizer", "parameterized-query",
+            r"(?<![.\w])(select|insert|update|delete)\s*\("
+            r"|\.(where|filter|filter_by|in_|values)\s*\(", 0.7, ("python",)),
     Pattern("san.escape", "sanitizer", "escaping",
             r"escape\(|quote\(|shlex\.quote|pipes\.quote|escapeshellarg"
             r"|html\.escape|escapeHtml|htmlspecialchars|sanitize|bleach\.clean",

@@ -49,7 +49,10 @@ def _ci(tmp_path: Path, repo: Path, base: str, *extra: str) -> tuple[int, dict, 
     summary = tmp_path / "summary.md"
     if summary.exists():
         summary.unlink()
-    rc = main(["ci", str(repo), "--cache-dir", str(cache), "--base", base, "--step-summary", str(summary), "-q", *extra])
+    # --no-external keeps these diff/fixed/new assertions deterministic: external
+    # scanners are on by default now, and these tests check the diff logic over
+    # the native findings, not scanner integration (which has its own tests).
+    rc = main(["ci", str(repo), "--cache-dir", str(cache), "--base", base, "--step-summary", str(summary), "-q", "--no-external", *extra])
     return rc, json.loads((cache / "ci.json").read_text(encoding="utf-8")), summary.read_text(encoding="utf-8")
 
 

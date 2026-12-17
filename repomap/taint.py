@@ -328,8 +328,15 @@ def _spliced(text: str) -> bool:
 
 
 def _real_sanitizer(pat, text: str):
-    """A sanitizer match, discarding the SQL-placeholder one when the text builds the query by string formatting."""
-    if pat is not None and pat.id == "san.sql-param" and _spliced(text):
+    """A sanitizer match, discarding a SQL sanitizer when the text builds the query by string formatting.
+
+    Both `san.sql-param` (placeholder markers) and `san.sql-expr` (an ORM query
+    builder) mean "parameterised" -- but neither holds if the same text also
+    splices a string (f-string / % / + / .format), e.g. `text(f"... {x}")`
+    handed to `.where(...)` or `execute(..., [raw])`. In that case the raw SQL,
+    not the binding, is what reaches the database, so the flow stays dangerous.
+    """
+    if pat is not None and pat.id in ("san.sql-param", "san.sql-expr") and _spliced(text):
         return None
     return pat
 

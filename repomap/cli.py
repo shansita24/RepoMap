@@ -75,11 +75,14 @@ def main(argv: list[str] | None = None) -> int:
                         "fast-path); the security graph is still built over the "
                         "whole repo so cross-file taint paths aren't missed")
     s.add_argument("--no-cache", action="store_true")
+    s.add_argument("--no-external", action="store_true",
+                   help="disable the external scanners (on by default for the complete scan). "
+                        "Same as --external none.")
     s.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES",
-                   help="also run local scanners and fold their findings in "
-                        "(deduplicated, engine-attributed): bare flag = all of "
-                        "{semgrep,bandit,gitleaks,checkov}, or a comma list e.g. "
-                        "--external semgrep,bandit. Each is skipped (not fatal) "
+                   help="external scanners to fold in (deduplicated, engine-attributed). "
+                        "ON BY DEFAULT (all of {semgrep,bandit,gitleaks,checkov}); pass a "
+                        "comma list e.g. --external semgrep,bandit to narrow, or 'none' / "
+                        "--no-external to disable. Each is skipped (not fatal) "
                         "if its binary isn't installed.")
     s.add_argument("--external-timeout", type=int, default=120, metavar="SEC",
                    help="per-engine subprocess timeout (default 120s)")
@@ -136,9 +139,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="on a resumed run: explicitly invalidate the model verdicts of the selected, already-decided findings (family:, rule:, file:, id:, "
                          "state:REFUTED, ...) and investigate them again with the current logic. The old verdicts are kept under 'superseded', never reused")
     ag.add_argument("--no-ai", action="store_true",
-                    help="run without any hypothesis or verification model (no API key needed): scanners, filtering, precision checks, dependency "
-                         "inventory and the report; every remaining finding is listed as an unverified scanner lead. Resume later with models "
-                         "and --retry-failed")
+                    help="opt out of the default AI pipeline: run the deterministic native scan (taint + rules) plus external scanners, no "
+                         "model and no API key needed. Same effect as --no-agentic.")
+    ag.add_argument("--no-agentic", action="store_true",
+                    help="alias of --no-ai: skip the AI pipeline and produce the deterministic report. AI is on by default now, so this is how "
+                         "you ask for a fast, model-free scan.")
     ag.add_argument("--no-history", action="store_true",
                     help="agentic mode scans git history for committed secrets by default; skip it (faster, but a deleted credential is then invisible)")
     ag.add_argument("--profile", choices=("standard", "lean"), default=None,
@@ -313,7 +318,11 @@ def main(argv: list[str] | None = None) -> int:
                          "the recommended default until the tool has proven itself on this repo.")
     ci.add_argument("--step-summary", type=Path, default=None,
                     help="write the Markdown summary here instead of $GITHUB_STEP_SUMMARY")
-    ci.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES")
+    ci.add_argument("--no-external", action="store_true",
+                    help="disable the external scanners (on by default). Same as --external none.")
+    ci.add_argument("--external", nargs="?", const="all", default=None, metavar="ENGINES",
+                    help="external scanners to fold in; ON BY DEFAULT (all). Narrow with a comma "
+                         "list, or disable with 'none' / --no-external.")
     ci.add_argument("--external-timeout", type=int, default=120, metavar="SEC")
     ci.add_argument("--semgrep-config", default=None, metavar="CONFIG", help="registry (default), local, or a rule file/dir")
     ci.add_argument("--post-comment", action="store_true",
@@ -542,11 +551,23 @@ def main(argv: list[str] | None = None) -> int:
         from .server import serve
         return serve(repo, cache_dir, host=args.host, port=args.port,
                      open_browser=not args.no_browser)
-    if args.cmd == "security" and getattr(args, "agentic", False):
+    if args.cmd == "security":
+        # Flipped default: the bare command is the *complete* scan — the AI
+        # pipeline (which already runs the external scanners) by default.
+        # --research picks the older autonomous engine; --no-ai / --no-agentic
+        # opt out to the deterministic native report. When AI is on but no
+        # model is configured, _cmd_triage degrades to the deterministic scan
+        # with a warning rather than failing.
         if getattr(args, "research", False):
             return _cmd_agentic(args, repo, cache_dir)
-        return _cmd_triage(args, repo, cache_dir)
-    if args.cmd in ("analyze", "security"):
+        opt_out = getattr(args, "no_ai", False) or getattr(args, "no_agentic", False)
+        # Default (no opt-out) -> AI pipeline. An explicit --agentic still reaches
+        # the pipeline even with --no-ai (its scanner-only mode), preserving the
+        # old `security --agentic --no-ai` behaviour.
+        if getattr(args, "agentic", False) or not opt_out:
+            return _cmd_triage(args, repo, cache_dir)
+        return _cmd_scan(args, repo, cache_dir)
+    if args.cmd == "analyze":
         return _cmd_scan(args, repo, cache_dir)
     if args.cmd == "findings":
         return _cmd_findings(args, repo, cache_dir)
@@ -634,16 +655,26 @@ def _cmd_triage(args, repo: Path, cache_dir: Path) -> int:
     investigate_ok = (clients.hypothesis.available or (clients.hypothesis_fallback and clients.hypothesis_fallback.available))
     no_ai = bool(getattr(args, "no_ai", False))
     if not no_ai and not (investigate_ok and clients.verifier.available):
-        print("error: the pipeline cannot run: " + "; ".join(n for n in notes if n.startswith(("hypothesis", "verifier")))
-              + ". Configure the models (docs/triage.md) or run `repomap security` for the deterministic report; "
-                "it never substitutes a different model.", file=sys.stderr)
-        return 2
+        # AI is the default now, so a CI runner with no model key must not be a
+        # hard failure: say so plainly and fall back to the deterministic scan
+        # (which still runs the external scanners). Explicit --no-ai skips this.
+        reason = "; ".join(n for n in notes if n.startswith(("hypothesis", "verifier"))) \
+            or "no model provider or API key configured"
+        print(f"warning: AI enabled but no usable model provider/key ({reason}). "
+              "Running the deterministic scan with external scanners instead; "
+              "configure the models (docs/triage.md) to get AI verification.", file=sys.stderr)
+        return _cmd_scan(args, repo, cache_dir)
     from .triage.pipeline import preflight
     bad = [] if no_ai else preflight(clients)
     if bad:
-        print("error: a hosted model did not answer a one-line check, so the run was not started (nothing was spent):\n  - "
-              + "\n  - ".join(bad), file=sys.stderr)
-        return 2
+        # A configured model that will not answer (usage cap, transient outage,
+        # bad key) is the same situation for a CI run: degrade to the
+        # deterministic scan with a warning rather than failing the build.
+        print("warning: AI enabled but a hosted model did not answer a pre-run check "
+              "(nothing was spent):\n  - " + "\n  - ".join(bad)
+              + "\nRunning the deterministic scan with external scanners instead; "
+                "resume with the same --run-id once the model is reachable.", file=sys.stderr)
+        return _cmd_scan(args, repo, cache_dir)
     scope = None
     pr_base = None
     if getattr(args, "changed_since", None):
@@ -987,6 +1018,18 @@ def _cmd_workspace(args) -> int:
     return 0
 
 
+def _resolve_external(args) -> str | None:
+    """Which external scanners to run. Flipped default: on (`all`) for the
+    `security` and `ci` commands, so the complete scan needs no flag. Disabled
+    by `--no-external` or `--external none`; `analyze` stays off unless asked."""
+    if getattr(args, "no_external", False):
+        return None
+    val = getattr(args, "external", None)
+    if val is not None:
+        return None if str(val).strip().lower() == "none" else val
+    return "all" if getattr(args, "cmd", None) in ("security", "ci") else None
+
+
 def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
     if not repo.is_dir():
         print(f"error: {repo} is not a directory", file=sys.stderr)
@@ -1004,7 +1047,7 @@ def _cmd_scan(args, repo: Path, cache_dir: Path) -> int:
         since=getattr(args, "since", None),
         extra_ignores=tuple(getattr(args, "ignore", [])),
         security=want_security,
-        external=getattr(args, "external", None),
+        external=_resolve_external(args),
         external_timeout=getattr(args, "external_timeout", 120),
         semgrep_config=getattr(args, "semgrep_config", None),
         osv=getattr(args, "osv", False),
@@ -1145,7 +1188,7 @@ def _cmd_ci(args, repo: Path, cache_dir: Path) -> int:
     scan_opts = dict(
         extra_ignores=tuple(args.ignore),
         security=True,
-        external=args.external,
+        external=_resolve_external(args),
         external_timeout=args.external_timeout,
         semgrep_config=args.semgrep_config,
         jobs=args.jobs,

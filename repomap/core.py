@@ -162,6 +162,15 @@ def analyze_repo(
 
     pruned = store.prune(repo_id, keep) if use_cache else 0
 
+    # Guarantee unique symbol ids per file before anything consumes them
+    # (graphs, call resolution, the symbols(repo_id, id) index). Distinct
+    # symbols collide when file/kind/qualified_name/line all match, which
+    # happens in minified single-line sources; this keeps the first id and
+    # disambiguates the rest deterministically.
+    for fa in results:
+        if fa.symbols:
+            fa.dedupe_symbol_ids()
+
     # -- 4. graphs + security-relevant locations ----------------------
     analyzable = [fa for fa in results if fa.status in ("analyzed", "error")]
     graphs = build_graphs(analyzable)

@@ -464,3 +464,25 @@ class FileAnalysis:
             security=[SecurityLocation(**s) for s in d.get("security", [])],
             assigns=[Assign(**a) for a in d.get("assigns", [])],
         )
+
+    def dedupe_symbol_ids(self) -> "FileAnalysis":
+        """Guarantee every symbol in this file carries a distinct `id`.
+
+        A symbol id is `make_id("sym", file, kind, qualified_name, line)`. Two
+        genuinely different symbols collide when all four inputs match -- most
+        often in minified / single-line sources (e.g. a bundled `.js`) where a
+        tree-sitter grammar reports many unqualified members on line 1. Such a
+        collision is not a parse error, but it breaks the `symbols(repo_id, id)`
+        primary key when the file is indexed. Re-hash the second and later
+        occurrences with an ordinal so they stay unique and deterministic
+        (emit order is stable), while the first occurrence keeps its id so
+        existing references still resolve.
+        """
+        seen: dict[str, int] = {}
+        for s in self.symbols:
+            orig = s.id
+            n = seen.get(orig, 0)
+            if n:
+                s.id = make_id("sym", s.file, s.kind, s.qualified_name, s.line, n)
+            seen[orig] = n + 1
+        return self

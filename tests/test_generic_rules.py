@@ -112,3 +112,131 @@ def test_the_rules_run_inside_the_native_security_scan(tmp_path):
     root = FIX / "authz-fail-open" / "bad"
     sec = analyze_repo(root, tmp_path / "cache", security=True, use_cache=False)["security"]
     assert any(f["rule_id"] == "authz-fail-open" for f in sec["findings"])
+
+
+def test_hardcoded_signing_secret_grades_a_weak_value_higher_and_stays_quiet_when_sourced():
+    weak = G._signing_secret("config.py", "SECRET_KEY = 'random'")
+    assert len(weak) == 1 and weak[0].severity == "high" and weak[0].confidence == 0.8
+    assert "weak" in weak[0].evidence[0]
+    strong = G._signing_secret("s.py", "JWT_SECRET = 'A7fQ2zLp9Kd1Rb4Wm8Xy3Nc'")
+    assert len(strong) == 1 and strong[0].confidence == 0.6
+    # config['SECRET_KEY'] = 'x' subscript form, and a jwt.sign call with a literal
+    assert G._signing_secret("c.py", "app.config['SECRET_KEY'] = 'topsecretvalue'")
+    assert G._signing_secret("a.js", 'jwt.sign(payload, "literal-signing-key")')
+    # quiet when the key comes from the environment / a secrets manager, or is a placeholder
+    assert G._signing_secret("ok.py", "SECRET_KEY = os.environ['SECRET_KEY']") == []
+    assert G._signing_secret("ok.js", "const s = process.env.JWT_SECRET") == []
+    assert G._signing_secret("ok.py", "SECRET_KEY = '${SECRET_KEY}'") == []
+    assert G._signing_secret("ok.py", "# SECRET_KEY = 'example-in-a-comment'") == []
+
+
+def test_mass_assignment_fires_on_privileged_binds_and_stays_quiet_when_safe():
+    import ast as _ast
+    bad = "def r():\n d=request.get_json()\n return User(username=d['username'], admin=d['admin'])\n"
+    f = G._py_mass_assignment("r.py", bad, _ast.parse(bad))
+    assert len(f) == 1 and f[0].rule_id == "mass-assignment" and f[0].severity == "high"
+    spread = "def r():\n b=request.get_json()\n return Account.objects.create(**b)\n"
+    assert G._py_mass_assignment("s.py", spread, _ast.parse(spread))
+    # privileged field decided by the request key even via an if/else on it (VAmPI shape)
+    guarded = ("def r():\n d=request.get_json()\n a=True if d['admin'] else False\n"
+               " return User(username=d['username'], admin=a)\n")
+    assert G._py_mass_assignment("g.py", guarded, _ast.parse(guarded))
+    # safe: privileged field set server-side, only non-privileged fields from the request
+    ok = "def r():\n d=request.get_json()\n return User(username=d['username'], admin=False)\n"
+    assert G._py_mass_assignment("ok.py", ok, _ast.parse(ok)) == []
+    # safe: no request read at all
+    noreq = "def r():\n return User(username='x', admin=flag)\n"
+    assert G._py_mass_assignment("n.py", noreq, _ast.parse(noreq)) == []
+
+
+def test_sensitive_data_in_response_fires_only_on_a_real_credential_field_read():
+    import ast as _ast
+    bad = "def j(self):\n return {'username': self.username, 'password': self.password}\n"
+    f = G._py_sensitive_response("j.py", bad, _ast.parse(bad))
+    assert len(f) == 1 and f[0].rule_id == "sensitive-data-in-response"
+    jf = "def v(u):\n return jsonify({'name': u.name, 'api_key': u.api_key})\n"
+    assert G._py_sensitive_response("v.py", jf, _ast.parse(jf))
+    # safe: credential key with a literal value (not a stored-field read)
+    lit = "def e():\n return {'password': 'provide a password'}\n"
+    assert G._py_sensitive_response("l.py", lit, _ast.parse(lit)) == []
+    # safe: only non-credential fields
+    ok = "def j(self):\n return {'username': self.username, 'email': self.email}\n"
+    assert G._py_sensitive_response("ok.py", ok, _ast.parse(ok)) == []
+
+
+def test_user_enumeration_fires_on_distinct_messages_and_is_quiet_on_a_combined_one():
+    import ast as _ast
+    bad = ("def login_user():\n u=User.query.filter_by(username=n).first()\n"
+           " if u and p!=u.password:\n  return 'Password is not correct'\n"
+           " elif not u:\n  return 'Username does not exist'\n")
+    f = G._py_user_enumeration("b.py", bad, _ast.parse(bad))
+    assert len(f) == 1 and f[0].rule_id == "user-enumeration" and f[0].cwe == "CWE-204"
+    # safe: one combined message, no discriminator
+    good = ("def login_user():\n u=User.query.filter_by(username=n).first()\n"
+            " if (u and p!=u.password) or (not u):\n  return 'Invalid username or password'\n")
+    assert G._py_user_enumeration("g.py", good, _ast.parse(good)) == []
+    # not an auth function -> not considered, even with a 'not found' message
+    nonauth = "def get_item(i):\n it=Item.query.get(i)\n if not it:\n  return 'Item not found'\n return it\n"
+    assert G._py_user_enumeration("n.py", nonauth, _ast.parse(nonauth)) == []
+
+
+def test_xxe_fires_on_a_dangerous_parser_and_is_quiet_when_hardened():
+    import ast as _ast
+    bad = "from lxml import etree\ndef h(x):\n p=etree.XMLParser(load_dtd=True, no_network=False)\n return etree.fromstring(x, p)\n"
+    assert [f.rule_id for f in G._xxe("b.py", bad)] == ["xxe"]
+    good = "from lxml import etree\ndef h(x):\n p=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)\n return etree.fromstring(x, p)\n"
+    assert G._xxe("g.py", good) == []
+    # stdlib parser without defusedxml -> flagged; with defusedxml -> quiet
+    assert G._xxe("s.py", "import xml.dom.minidom\nxml.dom.minidom.parseString(data)\n")
+    assert G._xxe("d.py", "import defusedxml\nimport xml.dom.minidom\nxml.dom.minidom.parseString(data)\n") == []
+
+
+def test_jwt_weak_algorithm_detects_none_confusion_and_disabled_verification():
+    import ast as _ast
+    none = "import jwt\njwt.decode(t, k, algorithms=['HS256','none'])\n"
+    assert [f.rule_id for f in G._jwt_weak("n.py", none, _ast.parse(none))] == ["jwt-none-algorithm"]
+    conf = "ALLOWED_ALGORITHMS=['RS256','HS256']\n"
+    assert [f.rule_id for f in G._jwt_weak("c.py", conf, _ast.parse(conf))] == ["jwt-algorithm-confusion"]
+    off = "import jwt\njwt.decode(token, verify=False)\n"
+    assert any(f.rule_id == "jwt-verification-disabled" for f in G._jwt_weak("o.py", off, _ast.parse(off)))
+    # safe: a single pinned algorithm
+    ok = "import jwt\njwt.decode(t, k, algorithms=['RS256'])\n"
+    assert G._jwt_weak("ok.py", ok, _ast.parse(ok)) == []
+
+
+def test_command_injection_follows_a_wrapper_and_is_quiet_on_constant_commands():
+    import ast as _ast
+    # helper hop: handler -> rp() -> os.popen. This is the case the core source->sink
+    # taint engine does not follow; the generic rule is scoped to it and does NOT
+    # re-report direct sinks (os.system(tainted)) the core engine already catches.
+    helper = "import os\ndef rp(c):\n return os.popen(c).read()\ndef lookup():\n a=request.form['a']\n return rp('nslookup '+a)\n"
+    mods = {"h.py": (helper, _ast.parse(helper))}
+    funcs = G._functions(mods)
+    cs = G._cmd_summaries(funcs)
+    assert cs.get("rp") == {0}
+    f = G._py_command_injection(mods, funcs, cs)
+    assert [x.rule_id for x in f] == ["command-injection"] and f[0].severity == "critical"
+    # a direct os.system(tainted) is left to the core engine -> this rule stays quiet
+    direct = "import os\ndef h():\n host=request.args['h']\n return os.system('ping '+host)\n"
+    mods = {"d.py": (direct, _ast.parse(direct))}
+    funcs = G._functions(mods)
+    assert G._py_command_injection(mods, funcs, G._cmd_summaries(funcs)) == []
+    # safe: subprocess arg-vector helper (shell=False) is not a command sink
+    safe = ("import subprocess\ndef sr(args):\n return subprocess.run(args, shell=False)\n"
+            "def h():\n a=request.form['a']\n return sr(['echo', a])\n")
+    mods = {"s.py": (safe, _ast.parse(safe))}
+    funcs = G._functions(mods)
+    assert G._py_command_injection(mods, funcs, G._cmd_summaries(funcs)) == []
+
+
+def test_cbc_padding_oracle_fires_on_unauthenticated_cbc_decrypt_only():
+    import ast as _ast
+    bad = "from Crypto.Cipher import AES\ndef dec(v,k,iv):\n c=AES.new(k,AES.MODE_CBC,iv)\n return unpad(c.decrypt(v))\n"
+    f = G._py_cbc_padding_oracle("b.py", bad, _ast.parse(bad))
+    assert [x.rule_id for x in f] == ["cbc-padding-oracle"]
+    # safe: authenticated mode (GCM)
+    gcm = "from Crypto.Cipher import AES\ndef dec(v,k,n,t):\n c=AES.new(k,AES.MODE_GCM,nonce=n)\n return c.decrypt_and_verify(v,t)\n"
+    assert G._py_cbc_padding_oracle("g.py", gcm, _ast.parse(gcm)) == []
+    # safe: CBC but a MAC is verified in the same function
+    mac = "import hmac\nfrom Crypto.Cipher import AES\ndef dec(v,k,iv,sig):\n hmac.compare_digest(sig, mac(v))\n c=AES.new(k,AES.MODE_CBC,iv)\n return c.decrypt(v)\n"
+    assert G._py_cbc_padding_oracle("m.py", mac, _ast.parse(mac)) == []

@@ -31,6 +31,15 @@ Rules:
                                  code fetched and run at an unpinned version (npx/uvx without a version, pip/npm -g installs without a
                                  version, :latest or untagged images). curl|sh and unpinned Actions are iac_rules.py's.
   sensitive-data-logged          request bodies, tool arguments, tokens, passwords or emails logged at INFO or below
+  hardcoded-signing-secret       a token/session signing key (SECRET_KEY, JWT secret, jwt.encode/sign) set to a string literal
+  mass-assignment                a handler lets the request set a privileged model field (admin/role) or spreads the body into a write
+  sensitive-data-in-response     a credential field (password/secret/token) is returned or serialised into an HTTP response body
+  user-enumeration               an auth path returns distinct "no such user" vs "wrong password" messages, revealing valid accounts
+  xxe                            XML parsed with external-entity/DTD resolution enabled (lxml unsafe parser, or stdlib without defusedxml)
+  jwt-none-algorithm / jwt-algorithm-confusion / jwt-verification-disabled
+                                 a JWT accepted-algorithm set allows 'none', mixes asymmetric+symmetric families, or decode disables verification
+  command-injection              request input reaches an OS command, following helper hops the core source->sink taint does not
+  cbc-padding-oracle             unauthenticated CBC decryption (no MAC/AEAD) -- the setup for a padding-oracle attack
   notebook-output-secret / notebook-output-personal-data
                                  a committed notebook's saved outputs contain a credential or personal data
 """
@@ -1043,6 +1052,664 @@ def _notebook(rel: str, raw: str) -> list[Finding]:
 # entry point
 # ---------------------------------------------------------------------------
 
+_SIGNING_EXT = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".rb", ".php",
+                ".go", ".java", ".cs", ".yml", ".yaml", ".toml", ".ini", ".cfg",
+                ".properties", ".json", ".env")
+_SIGNING_SKIP = ("package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".lock",
+                 "composer.lock", "cargo.lock", ".min.js")
+
+#: the name of a key used to SIGN tokens/sessions (not merely store a secret).
+#: A hardcoded literal here is token-forgery material: anyone who reads it can
+#: mint valid sessions/JWTs, which is an authentication bypass, not just a
+#: leaked value. Matches `NAME = "x"`, `NAME: "x"`, `"NAME": "x"`,
+#: `config['NAME'] = "x"` and `app.secret_key = "x"` across languages.
+_SIGNING_NAME = re.compile(
+    r"(?i)(?:^|[^A-Za-z0-9_])"
+    r"(secret_?key_?base|jwt_?secret_?key|jwt_?secret|jwt_?signing_?key|"
+    r"secret_?or_?key|secretorkey|session_?secret|signing_?key|token_?secret|"
+    r"secret_?key|app\.secret_key)"
+    r"['\"\]\s]*(?:=|=>|:)\s*(['\"])([^'\"]*)\2")
+
+#: a signing key passed as a *literal* to a JWT sign/encode call
+#: (`jwt.encode(payload, "literal", ...)`, `jwt.sign(payload, "literal")`).
+_SIGN_CALL = re.compile(
+    r"(?i)\bjwt\s*\.\s*(?:encode|sign)\s*\([^)]*?,\s*(['\"])([^'\"]{1,})\1")
+
+#: the value comes from configuration/secrets management, not the literal
+#: itself -- skip the whole line (a getenv fallback literal is handled by the
+#: separate getenv-insecure-default rule).
+_ENV_SOURCED = re.compile(
+    r"(?i)getenv|environ|process\s*\.\s*env|config\s*\(|secretsmanager|secrets_manager|"
+    r"\bssm\b|key_?vault|keyvault|\bvault\b|dotenv|system\.getenv|env\.fetch|env\[")
+
+#: a value that is plainly not a real secret: an interpolation hole, an env
+#: reference, a template placeholder or empty.
+_SIGN_PLACEHOLDER = re.compile(
+    r"(?i)^(\s*|\$?\{[^}]*\}|<[^>]*>|%[^%]*%|\$[a-z_]+|changeme|your[_-]|example|"
+    r"placeholder|replace[_-]?me|insert[_-]|xxx+|\*{3,}|env\.[\w.]+|process\.env.*)$")
+
+#: short or dictionary-word keys are the weakest -- 'random', 'secret', 'dev'.
+_WEAK_SIGN_VALUE = re.compile(
+    r"(?i)^(secret|secret_?key|random|changeme|password|passwd|pass|key|test|dev|"
+    r"development|prod|production|default|mysecret|supersecret|s3cr3t|admin|"
+    r"[0-9]{1,12}|[a-z]{1,8})$")
+
+
+def _signing_secret(rel: str, text: str) -> list[Finding]:
+    """A key used to sign tokens or sessions, set to a hardcoded literal.
+
+    This is deliberately distinct from the entropy-gated secret scanner:
+    there, a low-entropy value like `'random'` is *discarded* as probably a
+    placeholder. Here the opposite is true -- a signing key set to anything
+    hardcoded is the finding, and a weak value is strictly worse, because the
+    whole point of the key is to be unguessable and attacker-unknown."""
+    out: list[Finding] = []
+    for i, line in enumerate(text.splitlines(), 1):
+        if len(line) > 600 or line.lstrip().startswith(("#", "//", "*")):
+            continue
+        if _ENV_SOURCED.search(line):
+            continue
+        hit = None
+        m = _SIGNING_NAME.search(line)
+        if m and not _SIGN_PLACEHOLDER.match(m.group(3)):
+            hit = (m.group(1), m.group(3))
+        if hit is None:
+            mc = _SIGN_CALL.search(line)
+            if mc and not _SIGN_PLACEHOLDER.match(mc.group(2)):
+                hit = ("jwt.encode/sign", mc.group(2))
+        if hit is None:
+            continue
+        name, value = hit
+        weak = bool(_WEAK_SIGN_VALUE.match(value)) or len(value) < 16
+        conf = 0.8 if weak else 0.6
+        qual = ("a weak, easily guessed value" if weak
+                else "a hardcoded value committed to the repository")
+        out.append(_finding(
+            "hardcoded-signing-secret",
+            "Token/session signing key is hardcoded",
+            "high", conf, rel, i,
+            f"`{name}` is set to {qual}. A signing key fixed in source can be read by "
+            f"anyone with the code and used to forge valid tokens or sessions.",
+            cwe="CWE-321", owasp="A02:2021-Cryptographic Failures",
+            reasoning="Matched a signing-key name (or a jwt.encode/sign call) assigned a "
+                      "string literal, with no environment/secrets-manager lookup on the "
+                      "line. A value injected from config at build time would not match; a "
+                      "test-only fixture is excluded by path.",
+            remediation="Load the signing key from an environment variable or a secrets "
+                        "manager, never a literal; generate it with a CSPRNG (>=32 random "
+                        "bytes) and rotate the exposed one, invalidating existing tokens.",
+            impact="Anyone who can read the source (a public repo, a leaked clone, an "
+                   "insider) can sign tokens or session cookies the server accepts, "
+                   "impersonating any user -- a full authentication bypass.",
+            evidence=[f"{rel}:{i} — signing key `{name}` assigned a hardcoded literal"
+                      + (" (weak value)" if weak else "")],
+            category="secret", language="", nist="IA-5"))
+    return out
+
+
+#: an HTTP request body/params read -- the attacker-controlled input a
+#: mass-assignment binds from. Framework-agnostic: Flask `request.get_json()`,
+#: Django `request.data`, Express `req.body`/`req.params`/`req.query`, and the
+#: common `*request_data*`/`payload` variable a handler parses it into.
+_HTTP_INPUT = re.compile(
+    r"\brequest\s*\.\s*(get_json|json|data|get_data|form|values|args|stream|POST|GET)\b"
+    r"|\breq\s*\.\s*(body|params|query)\b|\brequest\s*\.\s*body\b|\b\w*request_data\b")
+
+#: a model field whose value decides privilege. Letting the request set one is
+#: privilege escalation, not data entry. (`admin`, `is_staff`, `role`, ...)
+_PRIV_FIELD = re.compile(
+    r"(?i)^(is_?)?(admin|administrator|superuser|is_?staff|staff|is_?superuser|"
+    r"role|roles|is_?active|active|permissions?|perms?|scopes?|is_?verified|"
+    r"verified|account_?type|user_?type|groups?|is_?owner|owner|privileges?|"
+    r"access_?level|is_?admin|can_\w+)$")
+
+#: a credential/secret field name that must never appear in a response body.
+_CRED_FIELD = re.compile(
+    r"(?i)^(password|passwd|pwd|pass|secret|secret_?content|token|auth_?token|"
+    r"access_?token|refresh_?token|api_?key|apikey|private_?key|client_?secret|"
+    r"ssn|social_?security(_number)?|credit_?card|card_?number|cvv|cvc|pin|salt|"
+    r"hashed_?password|password_?hash|session_?token|secret_?key)$")
+
+#: a call that writes a model/record -- the destination of a mass assignment.
+_MODEL_WRITE = re.compile(
+    r"(?:^|\.)(create|update|save|insert|update_or_create|create_or_update|"
+    r"bulk_create|new|build|set_attributes|assign_attributes|fill|replace)$")
+
+#: a function that serialises a value into an HTTP response body.
+_RESPONSE_FUNC = {"jsonify", "Response", "make_response", "JSONResponse", "JsonResponse",
+                  "json_response", "HttpResponse", "send_json"}
+
+
+def _request_tainted_names(fn: ast.AST) -> set[str]:
+    """Names in `fn` assigned (transitively) from an HTTP request source."""
+    tainted: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for n in ast.walk(fn):
+            if not isinstance(n, (ast.Assign, ast.AnnAssign)) or n.value is None:
+                continue
+            rhs = ast.unparse(n.value)
+            seeded = bool(_HTTP_INPUT.search(rhs)) or any(t in {x.id for x in ast.walk(n.value) if isinstance(x, ast.Name)} for t in tainted)
+            if not seeded:
+                continue
+            tgts = n.targets if isinstance(n, ast.Assign) else [n.target]
+            for t in tgts:
+                if isinstance(t, ast.Name) and t.id not in tainted:
+                    tainted.add(t.id); changed = True
+    return tainted
+
+
+def _is_model_write_call(call: ast.Call) -> bool:
+    f = call.func
+    if isinstance(f, ast.Name):                        # a constructor: User(...), Account(...)
+        return bool(f.id[:1].isupper() and not f.id.isupper())
+    if isinstance(f, ast.Attribute):                   # .create(...), .objects.update(...)
+        return bool(_MODEL_WRITE.search(f.attr))
+    return False
+
+
+def _py_mass_assignment(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """A handler lets the request decide a privileged model field.
+
+    Two shapes, both generic: the request body is bound wholesale into a model
+    write (`User(**request.get_json())`, `Model.objects.create(**data)`), or a
+    privileged field (`admin=`, `role=`) on a model write takes a value the
+    request controls -- either directly, or because the handler reads that same
+    field name out of the request. Authentication does not help: the caller is
+    who they say they are; the bug is that they get to set `admin`."""
+    out: list[Finding] = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        body = ast.unparse(fn)
+        if not _HTTP_INPUT.search(body):
+            continue
+        tainted = _request_tainted_names(fn)
+        for call in ast.walk(fn):
+            if not isinstance(call, ast.Call) or not _is_model_write_call(call):
+                continue
+            why = None
+            for kw in call.keywords:
+                if kw.arg is None:                     # **spread of the request body
+                    spread = ast.unparse(kw.value)
+                    if _HTTP_INPUT.search(spread) or any(n.id in tainted for n in ast.walk(kw.value) if isinstance(n, ast.Name)):
+                        why = "the request body is bound wholesale into the model write (`**` spread)"
+                        break
+                elif _PRIV_FIELD.match(kw.arg):
+                    val = ast.unparse(kw.value)
+                    req_key = re.search(r"(?:\[\s*|\.get\s*\(\s*|^|[^\w])['\"]" + re.escape(kw.arg) + r"['\"]", body)
+                    if (_HTTP_INPUT.search(val) or any(n.id in tainted for n in ast.walk(kw.value) if isinstance(n, ast.Name))
+                            or (req_key and _HTTP_INPUT.search(body))):
+                        why = f"the privileged field `{kw.arg}` is set from request-controlled input"
+                        break
+            if why is None:
+                continue
+            out.append(_finding(
+                "mass-assignment", "Request-controlled privileged field on a model write", "high", 0.5, rel, call.lineno,
+                f"A model is written in a handler where {why}. A caller can set a field they should not control "
+                f"(for example `admin`/`role`), escalating their own privileges.",
+                cwe="CWE-915", owasp="A08:2021-Software and Data Integrity Failures",
+                reasoning="Matched a model constructor or create/update call, in a function that reads an HTTP request body, whose "
+                          "arguments let the request set a privileged field or are spread wholesale from it. A server-side allowlist of "
+                          "writable fields, or a value overwritten after this call, would make it safe: confirm which fields the request can reach.",
+                remediation="Bind only an explicit allowlist of client-writable fields; set privileged fields (admin/role/owner) "
+                            "server-side from the authenticated context, never from the request body.",
+                impact="A caller can assign themselves elevated privileges or alter fields the application never meant to expose, by "
+                       "adding them to the request body (mass assignment / over-posting).",
+                evidence=[f"{rel}:{call.lineno} — {_line(text, call.lineno)}"],
+                category="broken-access-control", nist="AC-6"))
+            break   # one finding per handler is enough
+    return out
+
+
+def _dict_has_cred(node: ast.Dict) -> tuple[int, str] | None:
+    for k, v in zip(node.keys, node.values):
+        if (isinstance(k, ast.Constant) and isinstance(k.value, str) and _CRED_FIELD.match(k.value)
+                and not isinstance(v, ast.Constant)):     # a real field read, not a literal/placeholder
+            return (getattr(k, "lineno", node.lineno), k.value)
+    return None
+
+
+def _py_sensitive_response(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """A credential field is placed into an HTTP response body.
+
+    A dict returned from a function, or handed to a response serialiser
+    (`jsonify(...)`, `JsonResponse(...)`, `return {...}`), that carries a
+    `password`/`secret`/`token`/... key whose value is a real field read
+    (`self.password`, `row['secret']`) -- not a constant placeholder. This is
+    the over-exposure a taint engine misses: nothing untrusted flows *in*; the
+    defect is sensitive data flowing *out*."""
+    out: list[Finding] = []
+    seen: set[int] = set()
+
+    def report(d: ast.Dict):
+        hit = _dict_has_cred(d)
+        if hit and hit[0] not in seen:
+            seen.add(hit[0])
+            line, field = hit
+            out.append(_finding(
+                "sensitive-data-in-response", "Credential field included in a response body", "high", 0.5, rel, line,
+                f"A response payload includes the field `{field}`, read from a stored record. Returning a credential or secret in an "
+                f"API response exposes it to every caller who can reach the endpoint.",
+                cwe="CWE-200", owasp="A01:2021-Broken Access Control",
+                reasoning="Matched a dict that is returned or passed to a response serialiser and whose key names a credential/secret "
+                          "with a non-constant value (a field read). A field that is redacted or overwritten downstream would be a false "
+                          "positive: confirm the value reaches the client.",
+                remediation="Never serialise credential or secret fields; return an explicit allowlist of safe fields, or a view model "
+                            "that excludes password/secret/token columns.",
+                impact="Any caller who can reach the endpoint receives stored secrets (passwords, tokens), enabling account takeover and "
+                       "credential reuse.",
+                evidence=[f"{rel}:{line} — response includes credential field `{field}`"],
+                category="data-exposure", nist="SC-28"))
+
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict):
+            report(n.value)
+        elif isinstance(n, ast.Call):
+            fname = _dotted(n.func).rsplit(".", 1)[-1]
+            if fname in _RESPONSE_FUNC or fname in ("json", "send"):
+                for a in n.args:
+                    if isinstance(a, ast.Dict):
+                        report(a)
+    return out
+
+
+#: a function that authenticates a caller -- by name, or (for a handler named
+#: for its route) by doing both a user lookup and a password comparison.
+_AUTH_FN = re.compile(r"(?i)log_?in|logon|authenticate|sign_?in|signon|verify_?credential|check_?login|do_?auth")
+_USER_LOOKUP = re.compile(
+    r"(?i)filter_by\(\s*(username|email)|User\.query|find_user|get_user|find_by_(username|email)"
+    r"|users?\s*\.\s*(find|get|find_one|findone)|where\(\s*['\"]?(username|email)")
+_PW_COMPARE = re.compile(
+    r"(?i)(password|passwd|pwd)\b[^\n]*(==|!=)|check_password|verify_password|\bbcrypt\b"
+    r"|compare_digest|\.password\b|password_?hash")
+#: an error message that reveals the ACCOUNT does not exist ...
+_MSG_USER_MISSING = re.compile(
+    r"(?i)(user(name)?|account|email|login)\b.{0,32}(not|does\s*n.?t|no|un)\s*\w*\s*"
+    r"(exist|found|recogni|regist|known)|no\s+such\s+(user|account)|unknown\s+(user|account)"
+    r"|invalid\s+(username|user|account|email)")
+#: ... versus one that reveals the PASSWORD was wrong (so the account DID exist).
+_MSG_PW_WRONG = re.compile(
+    r"(?i)(password|passwd|credential)\b.{0,32}(incorrect|wrong|invalid|not\s+\w*\s*correct"
+    r"|mismatch|does\s*n.?t\s+match|failed)")
+
+
+def _py_user_enumeration(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """An authentication path tells the caller *which* of username/password was
+    wrong, so an attacker can enumerate valid accounts.
+
+    Generic and semantic: within one auth function, a distinct "no such user"
+    message and a distinct "wrong password" message both appear. A single
+    combined "username or password is incorrect" (the safe pattern) carries no
+    discriminator and does not match. Scoped to auth functions so an ordinary
+    404 elsewhere is not mistaken for it."""
+    out: list[Finding] = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        body = ast.unparse(fn)
+        is_auth = bool(_AUTH_FN.search(fn.name)) or (_USER_LOOKUP.search(body) and _PW_COMPARE.search(body))
+        if not is_auth:
+            continue
+        missing_msg = pw_msg = None
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                s = n.value
+                if missing_msg is None and _MSG_USER_MISSING.search(s):
+                    missing_msg = (s, getattr(n, "lineno", fn.lineno))
+                elif pw_msg is None and _MSG_PW_WRONG.search(s):
+                    pw_msg = (s, getattr(n, "lineno", fn.lineno))
+        if not (missing_msg and pw_msg) or missing_msg[0] == pw_msg[0]:
+            continue
+        line = min(missing_msg[1], pw_msg[1])
+        out.append(_finding(
+            "user-enumeration", "Authentication reveals whether the account exists", "medium", 0.5, rel, line,
+            f"The `{fn.name}` path returns one message when the account is unknown and a different message when the password is wrong, "
+            f"so a caller can tell valid usernames/emails from invalid ones.",
+            cwe="CWE-204", owasp="A07:2021-Identification and Authentication Failures",
+            reasoning="Within one authentication function, a distinct account-not-found message and a distinct wrong-password message "
+                      "were both found. A response that differs by HTTP timing or status instead of text would be missed; a single combined "
+                      "message would (correctly) not match. Confirm the two branches are reachable by an unauthenticated caller.",
+            remediation="Return one identical generic message and status for both 'no such account' and 'wrong password' (e.g. "
+                        "'Invalid username or password'), and keep the response time uniform.",
+            impact="An attacker can enumerate valid accounts, then focus credential-stuffing or password-spraying on real users.",
+            evidence=[f"{rel}:{missing_msg[1]} — account-existence message: {missing_msg[0][:60]!r}",
+                      f"{rel}:{pw_msg[1]} — wrong-password message: {pw_msg[0][:60]!r}"],
+            category="auth", nist="IA-2"))
+    return out
+
+
+#: an lxml parser explicitly configured to resolve external entities / fetch
+#: DTDs / reach the network -- the switches that turn XML parsing into XXE.
+_XXE_UNSAFE_PARSER = re.compile(
+    r"XMLParser\s*\([^)]*?\b(resolve_entities\s*=\s*True|load_dtd\s*=\s*True"
+    r"|no_network\s*=\s*False|load_external_dtd\s*=\s*True|dtd_validation\s*=\s*True"
+    r"|huge_tree\s*=\s*True)")
+#: stdlib XML parsers that resolve entities by default -- XXE unless defusedxml
+#: or an entity-disabling parser is used.
+#: stdlib XML parsers that resolve entities / are DoS-prone by default -- XXE
+#: unless defusedxml (or an entity-disabling parser) is used. Deliberately NOT
+#: the bare lxml `etree` alias: lxml safety is decided by the parser argument
+#: and is handled by `_XXE_UNSAFE_PARSER` above, so a hardened lxml parse is
+#: not caught here.
+_XXE_STDLIB_PARSE = re.compile(
+    r"\b(ET|cET|ElementTree|cElementTree|xml\.etree\.ElementTree|xml\.etree\.cElementTree|"
+    r"xml\.sax|xml\.dom\.minidom|xml\.dom\.pulldom|minidom|pulldom|xmlrpc\.client|"
+    r"xml\.dom\.expatbuilder)\s*\.\s*(parse|parseString|fromstring|fromstringlist|XML|iterparse)\s*\(")
+
+
+def _xxe(rel: str, text: str) -> list[Finding]:
+    """XML parsed with external-entity/DTD resolution enabled (XXE).
+
+    Two shapes: an lxml `XMLParser(...)` built with a dangerous switch
+    (`resolve_entities=True`, `load_dtd=True`, `no_network=False`, ...), or a
+    stdlib parser (`xml.sax`, `xml.dom.minidom`, ...) used while `defusedxml`
+    is not imported -- those resolve entities by default."""
+    if not rel.endswith(".py"):
+        return []
+    out: list[Finding] = []
+    has_defused = "defusedxml" in text
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        m = _XXE_UNSAFE_PARSER.search(line)
+        stdlib = None if m else (_XXE_STDLIB_PARSE.search(line) if not has_defused else None)
+        if not (m or stdlib):
+            continue
+        how = ("an lxml XMLParser built with external-entity/DTD resolution enabled"
+               if m else "a stdlib XML parser that resolves external entities by default, with no defusedxml")
+        out.append(_finding(
+            "xxe", "XML parsed with external entities enabled", "high", 0.6, rel, i,
+            f"XML is parsed by {how}. If the XML comes from a request, an attacker can define external entities to read local files, "
+            f"reach internal services (SSRF) or exhaust resources.",
+            cwe="CWE-611", owasp="A05:2021-Security Misconfiguration",
+            reasoning="Matched an XML parser configured (or defaulting) to resolve external entities / load DTDs. A parser that only "
+                      "handles trusted, local XML is a false positive: confirm the parsed document can be attacker-supplied.",
+            remediation="Use defusedxml, or for lxml build the parser with resolve_entities=False, no_network=True, load_dtd=False and "
+                        "do not pass huge_tree=True.",
+            impact="An attacker who controls the XML can read local files, perform SSRF against internal hosts, or cause a "
+                   "denial of service (billion-laughs / external DTD).",
+            evidence=[f"{rel}:{i} — {_line(text, i)}"],
+            category="xxe", nist="SC-18"))
+        break   # one XXE finding per file is enough to flag the sink
+    return out
+
+
+_JWT_ALG_LIST = re.compile(r"algorithms\s*=\s*(\[[^\]]*\])|\b\w*alg\w*\s*=\s*(\[[^\]]*\])", re.I)
+_JWT_ASYM = re.compile(r"(?i)^(RS|ES|PS)\d{3}$")
+_JWT_SYM = re.compile(r"(?i)^HS\d{3}$")
+_JWT_DECODE_NOVERIFY = re.compile(
+    r"jwt\s*\.\s*decode\s*\([^)]*?(verify\s*=\s*False|verify_signature['\"]?\s*:\s*False)")
+
+
+def _alg_strings(list_src: str) -> list[str]:
+    return re.findall(r"['\"]([^'\"]+)['\"]", list_src)
+
+
+def _jwt_weak(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """A JWT is verified with a signature-bypassing configuration.
+
+    Generic, independent of any wrapper: an accepted-algorithm list that
+    contains `none` (signature stripping), or that mixes an asymmetric family
+    (RS/ES/PS) with a symmetric one (HS) -- the public key becomes an HMAC
+    secret the attacker already has (algorithm confusion) -- or a `jwt.decode`
+    that disables verification outright."""
+    if not rel.endswith(".py"):
+        return []
+    out: list[Finding] = []
+    # 1. algorithm allowlists: `algorithms=[...]` or any `*alg* = [...]` config list
+    for i, line in enumerate(text.splitlines(), 1):
+        for m in _JWT_ALG_LIST.finditer(line):
+            lst = m.group(1) or m.group(2)
+            if not lst:
+                continue
+            algs = _alg_strings(lst)
+            if not algs:
+                continue
+            has_none = any(a.strip().lower() == "none" for a in algs)
+            has_mix = any(_JWT_ASYM.match(a.strip()) for a in algs) and any(_JWT_SYM.match(a.strip()) for a in algs)
+            if not (has_none or has_mix):
+                continue
+            rid, title, why, sev = (
+                ("jwt-none-algorithm", "JWT verification accepts the 'none' algorithm",
+                 "the allowlist contains `none`, so a token with its signature stripped is accepted", "high")
+                if has_none else
+                ("jwt-algorithm-confusion", "JWT verification mixes asymmetric and symmetric algorithms",
+                 "the allowlist mixes an asymmetric family (RS/ES/PS) with HMAC (HS), so an attacker can sign with the public key as the HMAC secret", "high"))
+            out.append(_finding(
+                rid, title, sev, 0.6, rel, i,
+                f"A JWT accepted-algorithm set includes a value that breaks verification: {why}.",
+                cwe="CWE-347", owasp="A02:2021-Cryptographic Failures",
+                reasoning="Matched a JWT algorithms allowlist (an `algorithms=` argument or an `*alg*` config list) whose contents allow a "
+                          "signature bypass. A list used only to build tokens, not verify them, would be a false positive: confirm it reaches jwt.decode / verification.",
+                remediation="Pin verification to a single expected algorithm matching the key type (e.g. ['RS256']); never accept 'none', "
+                            "and never list symmetric and asymmetric algorithms together.",
+                impact="An attacker can forge tokens for any user -- strip the signature (none) or sign with the known public key as an HMAC "
+                       "secret (confusion) -- bypassing authentication entirely.",
+                evidence=[f"{rel}:{i} — {_line(text, i)}"],
+                category="auth", nist="IA-2"))
+            break
+    # 2. jwt.decode(..., verify=False) / verify_signature: False
+    for i, line in enumerate(text.splitlines(), 1):
+        if _JWT_DECODE_NOVERIFY.search(line):
+            out.append(_finding(
+                "jwt-verification-disabled", "JWT signature verification disabled", "high", 0.7, rel, i,
+                "A `jwt.decode` call disables signature verification, so any token -- including a forged one -- is accepted.",
+                cwe="CWE-347", owasp="A02:2021-Cryptographic Failures",
+                reasoning="Matched a jwt.decode with verify=False or verify_signature: False. Decoding an already-trusted token for "
+                          "inspection would be a false positive: confirm the token is attacker-supplied.",
+                remediation="Remove verify=False / verify_signature: False and pass the key and an explicit algorithms allowlist.",
+                impact="Anyone can forge a token the application accepts, bypassing authentication.",
+                evidence=[f"{rel}:{i} — {_line(text, i)}"],
+                category="auth", nist="IA-2"))
+    return out
+
+
+#: OS-command execution sinks (Python). Dotted forms plus the bare names a
+#: `from os import popen, system` / `from subprocess import ...` leaves behind.
+_CMD_SINK_DOTTED = {"os.system", "os.popen", "subprocess.run", "subprocess.call",
+                    "subprocess.Popen", "subprocess.check_output", "subprocess.check_call",
+                    "subprocess.getoutput", "subprocess.getstatusoutput",
+                    "commands.getoutput", "commands.getstatusoutput"}
+_CMD_SINK_BARE = {"popen", "system", "getoutput", "check_output", "check_call"}
+
+
+def _is_cmd_sink(callee: str) -> bool:
+    if callee in _CMD_SINK_DOTTED:
+        return True
+    return "." not in callee and callee in _CMD_SINK_BARE
+
+
+def _expr_flow(e: ast.AST | None, tainted: set[str], http: bool) -> bool:
+    """True if `e` carries a tainted name or (when http) reads an HTTP request."""
+    if e is None:
+        return False
+    if _names_in(e) & tainted:
+        return True
+    if not http:
+        return False
+    try:
+        return bool(_HTTP_INPUT.search(ast.unparse(e)))
+    except Exception:                                           # noqa: BLE001
+        return False
+
+
+def _flow_names(fn: ast.AST, seeds: set[str], http: bool) -> set[str]:
+    """Names in `fn` that carry `seeds` (and, when http, HTTP request input),
+    propagated across assignments / loops / with-items (two passes for loops)."""
+    t = set(seeds)
+    for _ in range(2):
+        for node in ast.walk(fn):
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                val = node.value
+                if val is None:
+                    continue
+                tg = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if _expr_flow(val, t, http) or (isinstance(node, ast.AugAssign) and _expr_flow(node.target, t, http)):
+                    for x in tg:
+                        t.update(_targets(x))
+            elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+                if _expr_flow(node.iter, t, http):
+                    t.update(_targets(node.target))
+            elif isinstance(node, ast.withitem) and node.optional_vars is not None and _expr_flow(node.context_expr, t, http):
+                t.update(_targets(node.optional_vars))
+    return t
+
+
+def _shell_exec(callee: str, node: ast.Call) -> bool:
+    """Will this call interpret its argument through a shell? os.system/os.popen
+    (and bare popen/system) and the py2 `commands` module always do. subprocess
+    only does with shell=True -- an argument vector (list) with shell=False is
+    not shell-injectable, so passing tainted data in it is not command injection."""
+    last = callee.rsplit(".", 1)[-1]
+    if callee in ("os.system", "os.popen", "commands.getoutput", "commands.getstatusoutput"):
+        return True
+    if "." not in callee and last in ("popen", "system"):          # `from os import popen, system`
+        return True
+    if callee.startswith("subprocess.") or last in ("run", "call", "Popen", "check_output", "check_call", "getoutput"):
+        return any(k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True for k in node.keywords)
+    return False
+
+
+def _cmd_call_hit(node: ast.Call, tainted: set[str], summ: dict[str, set[int]], http: bool) -> str | None:
+    """Does this call put tainted/HTTP input into an OS command THROUGH A SHELL
+    -- directly, or through a helper summarised as running its Nth argument as a
+    shell command?"""
+    callee = _dotted(node.func)
+    last = callee.rsplit(".", 1)[-1]
+    if _is_cmd_sink(callee) and _shell_exec(callee, node):
+        if any(not _is_const_str(a) and _expr_flow(a, tainted, http) for a in node.args) \
+                or any(not _is_const_str(k.value) and _expr_flow(k.value, tainted, http) for k in node.keywords):
+            return callee
+    idx = summ.get(last)
+    if idx and last not in _STOP_NAMES:
+        for i, a in enumerate(node.args):
+            if i in idx and not _is_const_str(a) and _expr_flow(a, tainted, http):
+                return f"{last}(…)"
+    return None
+
+
+def _cmd_summaries(funcs: list[_FuncInfo]) -> dict[str, set[int]]:
+    """name -> positional-parameter indexes the function runs as an OS command,
+    directly or through another summarised helper (fixpoint, like _summaries)."""
+    count: dict[str, int] = {}
+    for f in funcs:
+        count[f.name] = count.get(f.name, 0) + 1
+    unique = {f.name for f in funcs if count[f.name] == 1 and f.name not in _STOP_NAMES}
+    summ: dict[str, set[int]] = {}
+    for _ in range(4):
+        changed = False
+        for f in funcs:
+            if f.kind is not None or f.name not in unique or not f.positional:
+                continue
+            for i, p in enumerate(f.positional):
+                if i in summ.get(f.name, set()):
+                    continue
+                t = _flow_names(f.node, {p}, http=False)
+                if any(isinstance(n, ast.Call) and _cmd_call_hit(n, t, summ, http=False)
+                       for n in ast.walk(f.node)):
+                    summ.setdefault(f.name, set()).add(i)
+                    changed = True
+        if not changed:
+            break
+    return summ
+
+
+def _py_command_injection(mods, funcs, cmd_summ: dict[str, set[int]]) -> list[Finding]:
+    """Request input reaching an OS command, following one or more helper hops.
+
+    Complements the core taint engine: it catches the case where the source
+    reaches the command sink only through a wrapper (`rp(cmd)` -> `popen(cmd)`),
+    which the core source->sink pass does not follow."""
+    out: list[Finding] = []
+    for f in funcs:
+        text = mods[f.file][0]
+        body = "\n".join(text.splitlines()[f.node.lineno - 1: getattr(f.node, "end_lineno", f.node.lineno)])
+        if not _HTTP_INPUT.search(body):
+            continue
+        tainted = _flow_names(f.node, set(_positional(f.node)), http=True)
+        seen: set[int] = set()
+        for n in ast.walk(f.node):
+            if not isinstance(n, ast.Call):
+                continue
+            # Only the helper-hop case: a call to a function summarised as running
+            # its Nth argument as a shell command, with request input in that
+            # argument. Direct os.system/popen/subprocess(shell=True) calls are
+            # left to the core source->sink taint engine, so this never
+            # double-reports what that engine already finds.
+            last = _dotted(n.func).rsplit(".", 1)[-1]
+            idx = cmd_summ.get(last)
+            if not (idx and last not in _STOP_NAMES):
+                continue
+            if not any(i in idx and not _is_const_str(a) and _expr_flow(a, tainted, http=True) for i, a in enumerate(n.args)):
+                continue
+            via = f"{last}(…)"
+            if n.lineno not in seen:
+                seen.add(n.lineno)
+                out.append(_finding(
+                    "command-injection", "Untrusted input reaches an OS command", "critical", 0.7, f.file, n.lineno,
+                    f"`{f.name}` reads HTTP request input and it reaches an OS command execution ({via}). An attacker can inject shell "
+                    f"metacharacters to run arbitrary commands on the host.",
+                    cwe="CWE-78", owasp="A03:2021-Injection",
+                    reasoning="Followed request input through this handler (and any helper summarised as running its argument as a command) "
+                              "to an os.system/popen/subprocess call with a non-constant argument. A caller-side allowlist or full shell "
+                              "escaping would make it safe: confirm the argument is not constrained before the call.",
+                    remediation="Never build a shell string from request input. Pass a fixed program and an argument list "
+                                "(subprocess.run([...], shell=False)); if a value must vary, validate it against a strict allowlist.",
+                    impact="Remote code execution: the attacker runs arbitrary OS commands as the server process.",
+                    evidence=[f"{f.file}:{f.node.lineno} — handler `{f.name}` reads request input",
+                              f"{f.file}:{n.lineno} — {_line(text, n.lineno)}"],
+                    category="command-injection", nist="SI-10", mitre="T1059"))
+    return out
+
+
+#: CBC block-cipher mode -- malleable, and (without a MAC) vulnerable to a
+#: padding oracle when decryption reveals padding validity.
+_CBC_MODE = re.compile(r"\bMODE_CBC\b|modes\.CBC\b|['\"]AES[-/]?CBC['\"]|['\"]CBC['\"]")
+_DECRYPT_CALL = re.compile(r"\.decrypt\w*\s*\(|\bunpad\s*\(")
+#: any sign the ciphertext is authenticated (AEAD, or encrypt-then-MAC): then
+#: a padding oracle does not arise.
+_AEAD_OR_MAC = re.compile(
+    r"(?i)\bhmac\b|HMAC|compare_digest|MODE_GCM|AESGCM|\bGCM\b|Poly1305|ChaCha20|"
+    r"\bFernet\b|encrypt_then_mac|\.verify\s*\(|AESSIV|MODE_EAX|MODE_OCB|MODE_CCM|verify_mac|mac_verify")
+
+
+def _py_cbc_padding_oracle(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """Unauthenticated CBC decryption -- the setup for a padding-oracle attack.
+
+    A function that decrypts with a CBC-mode cipher (and strips padding) but
+    never verifies a MAC / uses an AEAD mode. When padding validity is
+    observable to the caller (a distinct error or timing), the ciphertext can
+    be decrypted or forged without the key."""
+    if not rel.endswith(".py"):
+        return []
+    out: list[Finding] = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        body = "\n".join(text.splitlines()[fn.lineno - 1: getattr(fn, "end_lineno", fn.lineno)])
+        if not (_CBC_MODE.search(body) and ".decrypt" in body):
+            continue
+        if _AEAD_OR_MAC.search(body):
+            continue
+        dec_line = next((fn.lineno + i for i, ln in enumerate(body.splitlines()) if ".decrypt" in ln), fn.lineno)
+        out.append(_finding(
+            "cbc-padding-oracle", "Unauthenticated CBC decryption (padding-oracle risk)", "medium", 0.5, rel, dec_line,
+            f"`{fn.name}` decrypts with a CBC-mode cipher and strips padding but verifies no MAC. If padding validity is observable to a "
+            f"caller, an attacker can decrypt or forge ciphertext without the key (padding oracle), and CBC without a MAC is malleable.",
+            cwe="CWE-649", owasp="A02:2021-Cryptographic Failures",
+            reasoning="Matched a CBC-mode decryption with no MAC/AEAD in the same function. A MAC verified elsewhere, or a transport that "
+                      "hides the padding result, would make it safe: confirm no authentication precedes this decrypt and that the outcome is observable.",
+            remediation="Use an authenticated mode (AES-GCM, ChaCha20-Poly1305) or encrypt-then-MAC, and verify the MAC in constant time "
+                        "before decrypting. Return one identical error for any decryption failure.",
+            impact="An attacker who can submit ciphertexts and observe padding results can recover plaintext or forge valid ciphertext "
+                   "without the key.",
+            evidence=[f"{rel}:{dec_line} — {_line(text, dec_line)}"],
+            category="crypto", nist="SC-13"))
+    return out
+
+
 def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: bool | None = None) -> list[Finding]:
     tracked = tracked if tracked is not None else rk.tracked_files(repo)
     # The general declared-vs-actual engine's HTTP-route case (declared-read-mutates)
@@ -1057,9 +1724,14 @@ def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: 
     summ, by_name = _summaries(funcs)
     out += _py_untrusted_query(mods, funcs, summ, by_name)
     out += _py_declared_read_writes(mods, funcs, declared_read_routes)
+    out += _py_command_injection(mods, funcs, _cmd_summaries(funcs))
     for rel, (text, tree) in mods.items():
         out += _py_regex_allowlist(rel, text, tree) + _py_quoted_identifier(rel, text, tree) + _py_fail_open(rel, text, tree)
         out += _py_optional_tenant(rel, text, tree) + _py_logged(rel, text, tree) + _getenv(rel, text, "python")
+        out += _py_mass_assignment(rel, text, tree) + _py_sensitive_response(rel, text, tree)
+        out += _py_user_enumeration(rel, text, tree)
+        out += _xxe(rel, text) + _jwt_weak(rel, text, tree)
+        out += _py_cbc_padding_oracle(rel, text, tree)
     for rel in tracked[:60000]:
         low = rel.lower()
         if rk.is_non_prod(rel) and not low.endswith(".ipynb"):
@@ -1076,6 +1748,10 @@ def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: 
             text = rk.read_text(repo, rel)
             if text:
                 out += _notebook(rel, text)
+        if low.endswith(_SIGNING_EXT) and not low.endswith(_SIGNING_SKIP):
+            text = rk.read_text(repo, rel)
+            if text:
+                out += _signing_secret(rel, text)
     seen, uniq = set(), []
     for f in out:
         key = (f.rule_id, f.file, f.line)

@@ -1,0 +1,168 @@
+name: RepoMap PR review
+
+# Advisory security review on every pull request. It reviews only what the PR changed,
+# posts ONE sticky comment (updated in place on each push), and can never block a merge
+# (continue-on-error + `repomap pr-check` always exits 0; do NOT add it as a required check).
+#
+# Per-author token: the review runs on the *PR author's own* Claude Code subscription.
+# Each developer stores a repo secret named  CLAUDE_CODE_OAUTH_TOKEN_<THEIR_GITHUB_LOGIN>
+# (generate the value once with `claude setup-token`). GitHub stores secret names
+# uppercased and matches them case-insensitively, so login `shansita24` -> secret
+# `CLAUDE_CODE_OAUTH_TOKEN_SHANSITA24`. If no matching secret exists (a new dev, a fork
+# PR which gets no secrets, or a login containing '-' which cannot be a secret name),
+# the token is empty and pr-check degrades to a scanner-only review — it still comments
+# and still exits 0.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write          # to post the review comment
+
+concurrency:
+  group: repomap-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true      # a new push cancels the in-flight review: one review per branch at a time
+
+jobs:
+  review:
+    name: RepoMap review (advisory)
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    env:
+      # ---- the PR author's own Claude Code token -------------------------------------
+      # Looks up the secret CLAUDE_CODE_OAUTH_TOKEN_<AUTHOR-LOGIN>. Only this one secret is
+      # ever materialized (no dumping of the whole secrets context). For logins that contain
+      # '-' see the "hyphenated logins" note at the bottom of this file.
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', github.event.pull_request.user.login)] }}
+      # --------------------------------------------------------------------------------
+      REPOMAP_MAX_USAGE: ${{ vars.REPOMAP_MAX_USAGE || '0.8' }}   # stop at this share of the author's 5h/7d window; '0' = no cap
+      REPOMAP_VERDICT_CACHE: "1"
+      TOKEN_BUDGET: ${{ vars.REPOMAP_TOKEN_BUDGET || '150000' }}  # hard cap on hosted-model tokens for the run
+      TIME_LIMIT:   ${{ vars.REPOMAP_TIME_LIMIT   || '900' }}     # seconds
+      PR_SCOPE:     ${{ vars.REPOMAP_PR_SCOPE     || 'new' }}     # 'new' = full-repo base scan; 'slice' = impact slice only
+      PR_AUTHOR:    ${{ github.event.pull_request.user.login }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0          # pr-check diffs against the merge base
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+
+      - name: install RepoMap + Python scanners
+        run: |
+          # RepoMap is not on PyPI — install from its repo. A PRIVATE repo needs a token with
+          # read access; store it as secret REPOMAP_INSTALL_TOKEN and use the line below it.
+          pip install "repomap[triage,external] @ git+https://github.com/shansita24/RepoMap@feat/generic-engine"
+          # private repo variant:
+          # pip install "repomap[triage,external] @ git+https://x-access-token:${{ secrets.REPOMAP_INSTALL_TOKEN }}@github.com/shansita24/RepoMap@feat/generic-engine"
+          pip install semgrep bandit checkov
+
+      - name: install gitleaks (pinned release, checksum verified)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks gitleaks.tgz
+
+      - name: install Claude Code CLI (only when this author has a token)
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@2.1.346"
+
+      - name: scanner preflight (reported as coverage gaps in the comment if a scanner is broken)
+        continue-on-error: true
+        run: repomap preflight --grammars | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: restore RepoMap cache (parse results keyed by file content)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: ~/.repomap
+          key: repomap-pr-${{ runner.os }}-${{ github.head_ref }}-${{ github.sha }}
+          restore-keys: |
+            repomap-pr-${{ runner.os }}-${{ github.head_ref }}-
+            repomap-pr-${{ runner.os }}-
+
+      - name: RepoMap pr-check (changed code + its callers, AI verification, hard budget, always exit 0)
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::notice::AI review on @$PR_AUTHOR's Claude Code token"
+            export REPOMAP_HYPOTHESIS_PROVIDER=claude-code   REPOMAP_HYPOTHESIS_MODEL=sonnet
+            export REPOMAP_VERIFICATION_PROVIDER=claude-code REPOMAP_VERIFICATION_MODEL=opus
+            export REPOMAP_PREFILTER_PROVIDER=none REPOMAP_CONFIDENCE_PROVIDER=none
+          else
+            echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN_${PR_AUTHOR} secret — scanner-only review (still advisory, still comments)"
+          fi
+          export REPOMAP_VERDICT_CACHE_DIR="$HOME/.repomap/verdict-cache"
+          repomap pr-check . --base auto \
+            --token-budget "$TOKEN_BUDGET" --max-seconds "$TIME_LIMIT" \
+            --scope "$PR_SCOPE" --discovery -o repomap-pr
+
+      - name: show the comment in the job summary
+        if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
+        run: cat repomap-pr/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: attach the full report to the run
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: repomap-review-${{ github.run_id }}
+          path: |
+            repomap-pr/triage/*/triage-report.html
+            repomap-pr/triage/*/triage-report.json
+            repomap-pr/triage/*/triage-report.sarif
+            repomap-pr/pr-comment.md
+          retention-days: 30
+
+      - name: post / update the sticky review comment
+        if: always() && hashFiles('repomap-pr/pr-comment.md') != ''
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        with:
+          script: |
+            const fs = require('fs');
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const where = process.env.ARTIFACT_URL ? `[download the full report](${process.env.ARTIFACT_URL})` : `see the artifacts of [this run](${run})`;
+            const text = fs.readFileSync('repomap-pr/pr-comment.md', 'utf8').trim();
+            const body = `${text}\n\n**Full report:** ${where} (kept 30 days). Advisory only — this check never blocks a merge.`;
+            const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: context.issue.number, per_page: 100 });
+            const mine = comments.find(c => c.body.startsWith('<!-- repomap-review -->'));
+            if (mine) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
+
+# ---------------------------------------------------------------------------------------
+# Hyphenated GitHub logins
+# ---------------------------------------------------------------------------------------
+# GitHub secret names cannot contain '-', so `CLAUDE_CODE_OAUTH_TOKEN_<login>` can't exist
+# for a login like `jane-doe`, and the lookup above returns empty (-> scanner-only review).
+# To support every login, replace the single CLAUDE_CODE_OAUTH_TOKEN env line with a step
+# that sanitizes the login and selects from all secrets (values are masked in logs):
+#
+#   # (remove the CLAUDE_CODE_OAUTH_TOKEN line from env: above)
+#   - name: select the PR author's Claude Code token
+#     env:
+#       ALL_SECRETS: ${{ toJSON(secrets) }}
+#     run: |
+#       key="CLAUDE_CODE_OAUTH_TOKEN_$(printf '%s' "$PR_AUTHOR" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_')"
+#       token=$(printf '%s' "$ALL_SECRETS" | jq -r --arg k "$key" '.[$k] // ""')
+#       echo "::add-mask::$token"
+#       echo "CLAUDE_CODE_OAUTH_TOKEN=$token" >> "$GITHUB_ENV"
+#       echo "SECRET_KEY=$key" >> "$GITHUB_STEP_SUMMARY"
+#   # devs then name their secret with '-' replaced by '_' (e.g. CLAUDE_CODE_OAUTH_TOKEN_JANE_DOE)
+#
+# Note: `toJSON(secrets)` exposes every repo/org secret to that step (masked). It is safe
+# here because the job never executes the PR's code (RepoMap is installed as a package and
+# the target repo is only parsed/read, not built or run). Keep it that way — do not add a
+# `pip install -e .` of the checked-out PR, or any step that runs code from the PR.

@@ -126,4 +126,7 @@ def test_the_cli_runs_with_no_ai_even_when_no_model_is_available(tmp_path, monke
     monkeypatch.setattr("repomap.triage.config.load_config", lambda path=None, env=None: TriageConfig(thresholds=Thresholds(clef_low=0.3, clef_high=0.85), history=False))
     assert cli.main(["security", str(root), "--agentic", "--no-ai", "--run-id", "na2", "-o", str(tmp_path / "o"), "--quiet"]) == 0
     assert "0 confirmed" in capsys.readouterr().out and (tmp_path / "o" / "triage" / "na2" / "triage-report.md").is_file()
-    assert cli.main(["security", str(root), "--agentic", "--run-id", "na3", "-o", str(tmp_path / "o2"), "--quiet"]) == 2     # without --no-ai it still refuses
+    # without --no-ai it no longer refuses: AI is the default, so a missing model
+    # degrades to the deterministic scan (exit 0) with a warning instead of exit 2
+    assert cli.main(["security", str(root), "--agentic", "--run-id", "na3", "-o", str(tmp_path / "o2"), "--quiet", "--no-external"]) == 0
+    assert "AI enabled" in capsys.readouterr().err
