@@ -38,6 +38,8 @@ Rules:
   xxe                            XML parsed with external-entity/DTD resolution enabled (lxml unsafe parser, or stdlib without defusedxml)
   jwt-none-algorithm / jwt-algorithm-confusion / jwt-verification-disabled
                                  a JWT accepted-algorithm set allows 'none', mixes asymmetric+symmetric families, or decode disables verification
+  command-injection              request input reaches an OS command, following helper hops the core source->sink taint does not
+  cbc-padding-oracle             unauthenticated CBC decryption (no MAC/AEAD) -- the setup for a padding-oracle attack
   notebook-output-secret / notebook-output-personal-data
                                  a committed notebook's saved outputs contain a credential or personal data
 """
@@ -1498,6 +1500,210 @@ def _jwt_weak(rel: str, text: str, tree: ast.Module) -> list[Finding]:
     return out
 
 
+#: OS-command execution sinks (Python). Dotted forms plus the bare names a
+#: `from os import popen, system` / `from subprocess import ...` leaves behind.
+_CMD_SINK_DOTTED = {"os.system", "os.popen", "subprocess.run", "subprocess.call",
+                    "subprocess.Popen", "subprocess.check_output", "subprocess.check_call",
+                    "subprocess.getoutput", "subprocess.getstatusoutput",
+                    "commands.getoutput", "commands.getstatusoutput"}
+_CMD_SINK_BARE = {"popen", "system", "getoutput", "check_output", "check_call"}
+
+
+def _is_cmd_sink(callee: str) -> bool:
+    if callee in _CMD_SINK_DOTTED:
+        return True
+    return "." not in callee and callee in _CMD_SINK_BARE
+
+
+def _expr_flow(e: ast.AST | None, tainted: set[str], http: bool) -> bool:
+    """True if `e` carries a tainted name or (when http) reads an HTTP request."""
+    if e is None:
+        return False
+    if _names_in(e) & tainted:
+        return True
+    if not http:
+        return False
+    try:
+        return bool(_HTTP_INPUT.search(ast.unparse(e)))
+    except Exception:                                           # noqa: BLE001
+        return False
+
+
+def _flow_names(fn: ast.AST, seeds: set[str], http: bool) -> set[str]:
+    """Names in `fn` that carry `seeds` (and, when http, HTTP request input),
+    propagated across assignments / loops / with-items (two passes for loops)."""
+    t = set(seeds)
+    for _ in range(2):
+        for node in ast.walk(fn):
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                val = node.value
+                if val is None:
+                    continue
+                tg = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if _expr_flow(val, t, http) or (isinstance(node, ast.AugAssign) and _expr_flow(node.target, t, http)):
+                    for x in tg:
+                        t.update(_targets(x))
+            elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+                if _expr_flow(node.iter, t, http):
+                    t.update(_targets(node.target))
+            elif isinstance(node, ast.withitem) and node.optional_vars is not None and _expr_flow(node.context_expr, t, http):
+                t.update(_targets(node.optional_vars))
+    return t
+
+
+def _shell_exec(callee: str, node: ast.Call) -> bool:
+    """Will this call interpret its argument through a shell? os.system/os.popen
+    (and bare popen/system) and the py2 `commands` module always do. subprocess
+    only does with shell=True -- an argument vector (list) with shell=False is
+    not shell-injectable, so passing tainted data in it is not command injection."""
+    last = callee.rsplit(".", 1)[-1]
+    if callee in ("os.system", "os.popen", "commands.getoutput", "commands.getstatusoutput"):
+        return True
+    if "." not in callee and last in ("popen", "system"):          # `from os import popen, system`
+        return True
+    if callee.startswith("subprocess.") or last in ("run", "call", "Popen", "check_output", "check_call", "getoutput"):
+        return any(k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True for k in node.keywords)
+    return False
+
+
+def _cmd_call_hit(node: ast.Call, tainted: set[str], summ: dict[str, set[int]], http: bool) -> str | None:
+    """Does this call put tainted/HTTP input into an OS command THROUGH A SHELL
+    -- directly, or through a helper summarised as running its Nth argument as a
+    shell command?"""
+    callee = _dotted(node.func)
+    last = callee.rsplit(".", 1)[-1]
+    if _is_cmd_sink(callee) and _shell_exec(callee, node):
+        if any(not _is_const_str(a) and _expr_flow(a, tainted, http) for a in node.args) \
+                or any(not _is_const_str(k.value) and _expr_flow(k.value, tainted, http) for k in node.keywords):
+            return callee
+    idx = summ.get(last)
+    if idx and last not in _STOP_NAMES:
+        for i, a in enumerate(node.args):
+            if i in idx and not _is_const_str(a) and _expr_flow(a, tainted, http):
+                return f"{last}(…)"
+    return None
+
+
+def _cmd_summaries(funcs: list[_FuncInfo]) -> dict[str, set[int]]:
+    """name -> positional-parameter indexes the function runs as an OS command,
+    directly or through another summarised helper (fixpoint, like _summaries)."""
+    count: dict[str, int] = {}
+    for f in funcs:
+        count[f.name] = count.get(f.name, 0) + 1
+    unique = {f.name for f in funcs if count[f.name] == 1 and f.name not in _STOP_NAMES}
+    summ: dict[str, set[int]] = {}
+    for _ in range(4):
+        changed = False
+        for f in funcs:
+            if f.kind is not None or f.name not in unique or not f.positional:
+                continue
+            for i, p in enumerate(f.positional):
+                if i in summ.get(f.name, set()):
+                    continue
+                t = _flow_names(f.node, {p}, http=False)
+                if any(isinstance(n, ast.Call) and _cmd_call_hit(n, t, summ, http=False)
+                       for n in ast.walk(f.node)):
+                    summ.setdefault(f.name, set()).add(i)
+                    changed = True
+        if not changed:
+            break
+    return summ
+
+
+def _py_command_injection(mods, funcs, cmd_summ: dict[str, set[int]]) -> list[Finding]:
+    """Request input reaching an OS command, following one or more helper hops.
+
+    Complements the core taint engine: it catches the case where the source
+    reaches the command sink only through a wrapper (`rp(cmd)` -> `popen(cmd)`),
+    which the core source->sink pass does not follow."""
+    out: list[Finding] = []
+    for f in funcs:
+        text = mods[f.file][0]
+        body = "\n".join(text.splitlines()[f.node.lineno - 1: getattr(f.node, "end_lineno", f.node.lineno)])
+        if not _HTTP_INPUT.search(body):
+            continue
+        tainted = _flow_names(f.node, set(_positional(f.node)), http=True)
+        seen: set[int] = set()
+        for n in ast.walk(f.node):
+            if not isinstance(n, ast.Call):
+                continue
+            # Only the helper-hop case: a call to a function summarised as running
+            # its Nth argument as a shell command, with request input in that
+            # argument. Direct os.system/popen/subprocess(shell=True) calls are
+            # left to the core source->sink taint engine, so this never
+            # double-reports what that engine already finds.
+            last = _dotted(n.func).rsplit(".", 1)[-1]
+            idx = cmd_summ.get(last)
+            if not (idx and last not in _STOP_NAMES):
+                continue
+            if not any(i in idx and not _is_const_str(a) and _expr_flow(a, tainted, http=True) for i, a in enumerate(n.args)):
+                continue
+            via = f"{last}(…)"
+            if n.lineno not in seen:
+                seen.add(n.lineno)
+                out.append(_finding(
+                    "command-injection", "Untrusted input reaches an OS command", "critical", 0.7, f.file, n.lineno,
+                    f"`{f.name}` reads HTTP request input and it reaches an OS command execution ({via}). An attacker can inject shell "
+                    f"metacharacters to run arbitrary commands on the host.",
+                    cwe="CWE-78", owasp="A03:2021-Injection",
+                    reasoning="Followed request input through this handler (and any helper summarised as running its argument as a command) "
+                              "to an os.system/popen/subprocess call with a non-constant argument. A caller-side allowlist or full shell "
+                              "escaping would make it safe: confirm the argument is not constrained before the call.",
+                    remediation="Never build a shell string from request input. Pass a fixed program and an argument list "
+                                "(subprocess.run([...], shell=False)); if a value must vary, validate it against a strict allowlist.",
+                    impact="Remote code execution: the attacker runs arbitrary OS commands as the server process.",
+                    evidence=[f"{f.file}:{f.node.lineno} — handler `{f.name}` reads request input",
+                              f"{f.file}:{n.lineno} — {_line(text, n.lineno)}"],
+                    category="command-injection", nist="SI-10", mitre="T1059"))
+    return out
+
+
+#: CBC block-cipher mode -- malleable, and (without a MAC) vulnerable to a
+#: padding oracle when decryption reveals padding validity.
+_CBC_MODE = re.compile(r"\bMODE_CBC\b|modes\.CBC\b|['\"]AES[-/]?CBC['\"]|['\"]CBC['\"]")
+_DECRYPT_CALL = re.compile(r"\.decrypt\w*\s*\(|\bunpad\s*\(")
+#: any sign the ciphertext is authenticated (AEAD, or encrypt-then-MAC): then
+#: a padding oracle does not arise.
+_AEAD_OR_MAC = re.compile(
+    r"(?i)\bhmac\b|HMAC|compare_digest|MODE_GCM|AESGCM|\bGCM\b|Poly1305|ChaCha20|"
+    r"\bFernet\b|encrypt_then_mac|\.verify\s*\(|AESSIV|MODE_EAX|MODE_OCB|MODE_CCM|verify_mac|mac_verify")
+
+
+def _py_cbc_padding_oracle(rel: str, text: str, tree: ast.Module) -> list[Finding]:
+    """Unauthenticated CBC decryption -- the setup for a padding-oracle attack.
+
+    A function that decrypts with a CBC-mode cipher (and strips padding) but
+    never verifies a MAC / uses an AEAD mode. When padding validity is
+    observable to the caller (a distinct error or timing), the ciphertext can
+    be decrypted or forged without the key."""
+    if not rel.endswith(".py"):
+        return []
+    out: list[Finding] = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        body = "\n".join(text.splitlines()[fn.lineno - 1: getattr(fn, "end_lineno", fn.lineno)])
+        if not (_CBC_MODE.search(body) and ".decrypt" in body):
+            continue
+        if _AEAD_OR_MAC.search(body):
+            continue
+        dec_line = next((fn.lineno + i for i, ln in enumerate(body.splitlines()) if ".decrypt" in ln), fn.lineno)
+        out.append(_finding(
+            "cbc-padding-oracle", "Unauthenticated CBC decryption (padding-oracle risk)", "medium", 0.5, rel, dec_line,
+            f"`{fn.name}` decrypts with a CBC-mode cipher and strips padding but verifies no MAC. If padding validity is observable to a "
+            f"caller, an attacker can decrypt or forge ciphertext without the key (padding oracle), and CBC without a MAC is malleable.",
+            cwe="CWE-649", owasp="A02:2021-Cryptographic Failures",
+            reasoning="Matched a CBC-mode decryption with no MAC/AEAD in the same function. A MAC verified elsewhere, or a transport that "
+                      "hides the padding result, would make it safe: confirm no authentication precedes this decrypt and that the outcome is observable.",
+            remediation="Use an authenticated mode (AES-GCM, ChaCha20-Poly1305) or encrypt-then-MAC, and verify the MAC in constant time "
+                        "before decrypting. Return one identical error for any decryption failure.",
+            impact="An attacker who can submit ciphertexts and observe padding results can recover plaintext or forge valid ciphertext "
+                   "without the key.",
+            evidence=[f"{rel}:{dec_line} — {_line(text, dec_line)}"],
+            category="crypto", nist="SC-13"))
+    return out
+
+
 def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: bool | None = None) -> list[Finding]:
     tracked = tracked if tracked is not None else rk.tracked_files(repo)
     # The general declared-vs-actual engine's HTTP-route case (declared-read-mutates)
@@ -1512,12 +1718,14 @@ def scan(repo: Path, tracked: list[str] | None = None, *, declared_read_routes: 
     summ, by_name = _summaries(funcs)
     out += _py_untrusted_query(mods, funcs, summ, by_name)
     out += _py_declared_read_writes(mods, funcs, declared_read_routes)
+    out += _py_command_injection(mods, funcs, _cmd_summaries(funcs))
     for rel, (text, tree) in mods.items():
         out += _py_regex_allowlist(rel, text, tree) + _py_quoted_identifier(rel, text, tree) + _py_fail_open(rel, text, tree)
         out += _py_optional_tenant(rel, text, tree) + _py_logged(rel, text, tree) + _getenv(rel, text, "python")
         out += _py_mass_assignment(rel, text, tree) + _py_sensitive_response(rel, text, tree)
         out += _py_user_enumeration(rel, text, tree)
         out += _xxe(rel, text) + _jwt_weak(rel, text, tree)
+        out += _py_cbc_padding_oracle(rel, text, tree)
     for rel in tracked[:60000]:
         low = rel.lower()
         if rk.is_non_prod(rel) and not low.endswith(".ipynb"):
